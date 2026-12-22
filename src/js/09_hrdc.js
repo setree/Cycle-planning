@@ -98,12 +98,27 @@ function computeActivityHrCurve(hrArr, timeArr, opts = {}) {
   for (const d of HRDC_DURATIONS) {
     roundedBest[d] = best[d] != null ? Math.round(best[d]) : null;
   }
+  const validSec = Math.round(validSpanSec);
+  let skipReason = null;
+  if (validSec === 0 && timeArr.length >= 2) {
+    let dtSum = 0, dtCnt = 0;
+    for (let i = 1; i < timeArr.length; i++) {
+      const dti = Number(timeArr[i]) - Number(timeArr[i - 1]);
+      if (Number.isFinite(dti) && dti > 0) { dtSum += dti; dtCnt++; }
+    }
+    if (dtCnt > 0) {
+      const avgDt = dtSum / dtCnt;
+      if (avgDt > 500) skipReason = `疑似毫秒级时间戳（平均间隔 ${Math.round(avgDt)}），需为秒级 time 流`;
+      else if (avgDt > 5) skipReason = `采样间隔过稀（平均 ${avgDt.toFixed(1)}s > 5s）`;
+    }
+  }
   return {
     best: roundedBest,
-    validSec: Math.round(validSpanSec),
+    validSec,
     totalSegments,
     droppedSpikes,
-    maxHrSeen: Math.round(maxHrSeen)
+    maxHrSeen: Math.round(maxHrSeen),
+    ...(skipReason ? { skipReason } : {})
   };
 }
 
@@ -143,12 +158,17 @@ function aggregateHrDurationCurve(cacheActs, activities, opts = {}) {
     // V8: Exclude ghost cache entries whose activity no longer exists in STATE.activities
     const act = actById[id];
     if (!act) continue;
-    const dStr = String(entry.date || act.start_date_local || '').slice(0, 10);
-    if (!isoRe.test(dStr)) continue;
+    // H1/AN-01: Strict per-entry fingerprint validation (schemaVersion, maxHr, movingTime, date, type)
+    if (entry.schemaVersion !== 2) continue;
+    if ((Number(entry.maxHr) || 0) !== maxHrSetting) continue;
+    const actMt = Math.round(Number(act.moving_time) || 0);
+    if (Math.abs((Number(entry.movingTime) || 0) - actMt) > 5) continue;
+    const actDate = String(act.start_date_local || '').slice(0, 10);
+    if (!isoRe.test(actDate) || entry.date !== actDate) continue;
+    if (!isRideType(act.type) || entry.type !== act.type) continue;
+    const dStr = actDate;
     const age = dateDiffDays(endDateStr, dStr);
     if (age < 0 || age >= windowDays) continue;
-    if (!isRideType(act.type)) continue;
-    if (entry.type && !isRideType(entry.type)) continue;
 
     sampleCount++;
     totalValidSec += Number(entry.validSec) || 0;
@@ -283,7 +303,7 @@ async function fetchAndComputeHrCurve(forceRefresh = false) {
   if (btnCancel) btnCancel.classList.remove('hidden');
   if (pWrap) pWrap.classList.remove('hidden');
 
-  let done = 0, okCnt = 0, skipCnt = 0;
+  let done = 0, okCnt = 0, noStreamCnt = 0, netErrCnt = 0;
   const total = todo.length;
   const updateProg = msg => {
     const pct = total > 0 ? Math.round(done * 100 / total) : 100;
@@ -300,13 +320,13 @@ async function fetchAndComputeHrCurve(forceRefresh = false) {
       const aid = String(a.id);
       try {
         const res = await icuFetch(`/api/v1/activity/${encodeURIComponent(aid)}/streams?types=heartrate,time`, { signal }, 20000);
-        if (!res.ok) { skipCnt++; }
+        if (!res.ok) { netErrCnt++; }
         else {
           const streams = await res.json();
           const hrStream = Array.isArray(streams) ? streams.find(s => s.type === 'heartrate') : null;
           const timeStream = Array.isArray(streams) ? streams.find(s => s.type === 'time') : null;
           if (!hrStream?.data || !timeStream?.data) {
-            skipCnt++;
+            noStreamCnt++;
           } else {
             const derived = computeActivityHrCurve(hrStream.data, timeStream.data, { maxHr: STATE.settings.maxHr });
             if (derived && derived.validSec >= 60) {
@@ -320,29 +340,37 @@ async function fetchAndComputeHrCurve(forceRefresh = false) {
               };
               okCnt++;
             } else {
-              skipCnt++;
+              noStreamCnt++;
             }
           }
         }
       } catch (err) {
         if (err.name === 'AbortError') break;
-        skipCnt++;
+        netErrCnt++;
       } finally {
         done++;
-        updateProg(`已处理 ${done}/${total} 场 · 成功 ${okCnt} / 跳过 ${skipCnt}`);
+        updateProg(`已处理 ${done}/${total} 场 · 成功 ${okCnt} / 无流 ${noStreamCnt} / 异常 ${netErrCnt}`);
       }
     }
   };
 
   try {
     await Promise.all([worker(), worker()]);
+    const allNetFailed = !signal.aborted && okCnt === 0 && netErrCnt > 0;
     STATE.hrCurveCache.computedAt = new Date().toISOString();
-    STATE.hrCurveCache.lastError = signal.aborted ? '用户已取消' : null;
+    STATE.hrCurveCache.lastError = signal.aborted ? '用户已取消' : (allNetFailed ? `拉取失败：网络或接口异常，0/${total} 成功，请重试` : null);
     saveState();
     const isVis = !document.getElementById('tab-analytics').classList.contains('hidden') && activeAnalyticsSubtab === 'hr';
     renderHrCurveCard(isVis);
-    if (signal.aborted) toast(`已取消心率流拉取（已保留完成缓存 ${okCnt} 场）`, 'warn');
-    else toast(`90 天心率曲线更新完成：成功 ${okCnt} 场，跳过 ${skipCnt} 场`, 'ok');
+    if (allNetFailed) {
+      const stEl = document.getElementById('hrdc-status');
+      if (stEl) stEl.innerHTML = `<span class="text-rose-400 font-semibold">拉取失败：网络或接口异常，0/${total} 成功，请重试</span>`;
+      toast(`拉取失败：网络或接口异常，0/${total} 成功，请重试`, 'err');
+    } else if (signal.aborted) {
+      toast(`已取消心率流拉取（已保留完成缓存 ${okCnt} 场）`, 'warn');
+    } else {
+      toast(`90 天心率曲线更新完成：成功 ${okCnt} 场，无流 ${noStreamCnt} 场${netErrCnt ? `，异常 ${netErrCnt} 场` : ''}`, netErrCnt > 0 ? 'warn' : 'ok');
+    }
   } finally {
     hrCurveAbortCtrl = null;
     if (btnCalc) btnCalc.disabled = false;

@@ -2,14 +2,14 @@
 function parseRemoteCycleTag(ev) {
   if (!ev) return { planId: null, weekNum: null, totalWeeks: null, hasTag: false, tagConflict: false };
   const ext = String(ev.external_id || '');
-  const mExt = ext.match(/cad_plan_([a-z0-9_]+)_w(\d+)(?:of(\d+))?_/i);
+  const mExt = ext.match(/(?:cp|cad)_plan_([a-z0-9_]+)_w(\d+)(?:of(\d+))?_/i);
   const name = String(ev.name || '');
-  const mName = name.match(/\[CAD\s+W(\d+)(?:\/(\d+))?\]/i);
+  const mName = name.match(/\[(?:CP|CAD)\s+W(\d+)(?:\/(\d+))?\]/i);
   const extW = mExt ? +mExt[2] : null;
   const nameW = mName ? +mName[1] : null;
   const tagConflict = !!(extW != null && nameW != null && extW !== nameW);
   if (mName || mExt) {
-    // B4: When external_id and visible title [CAD Wx/Y] conflict, prefer visible title & flag conflict
+    // B4: When external_id and visible title [CP Wx/Y] (or legacy [CAD Wx/Y]) conflict, prefer visible title & flag conflict
     const weekNum = nameW != null ? nameW : extW;
     const totalWeeks = (mName && mName[2]) ? +mName[2] : ((mExt && mExt[3]) ? +mExt[3] : null);
     return { planId: mExt ? mExt[1] : null, weekNum, totalWeeks, hasTag: true, tagConflict };
@@ -26,7 +26,7 @@ function mondayOfDateStr(dateStr) {
 }
 
 function resolveRemoteWorkoutToLocal(ev) {
-  const cleanName = String(ev.name || '').replace(/^\[CAD[^\]]*\]\s*/i, '').trim();
+  const cleanName = String(ev.name || '').replace(/^\[(?:CP|CAD)[^\]]*\]\s*/i, '').trim();
   const byName = WORKOUT_CATALOG.find(w => w.n === cleanName || w.id === cleanName);
   if (byName) return { workout: byName, isStub: false };
   const stubId = 'REMOTE_' + String(ev.id || Math.random().toString(36).slice(2, 8)).replace(/[^a-zA-Z0-9_]/g, '');
@@ -165,7 +165,7 @@ function continuePlanFromRemote({ anchorWeekNum = 1, totalWeeks = null, continue
     const ancEnd = addDays(lastAnc.startDate, 6);
     const ancActs = STATE.activities.filter(a => {
       const dt = (a.start_date_local || '').slice(0, 10);
-      return dt >= lastAnc.startDate && dt <= ancEnd && (a.type === 'Ride' || a.type === 'VirtualRide');
+      return dt >= lastAnc.startDate && dt <= ancEnd && isRideType(a.type);
     });
     const ancPlanTss = lastAnc.targetWkTss || getWeekSummary(lastAnc, cfg.filters).sumTss;
     if (ancActs.length && ancPlanTss > 0) {
@@ -248,7 +248,7 @@ function openContinueFromRemoteModal() {
   }
   const defAnchor = rem.detectedWeekNum || 1;
   const conflictWarn = rem.tagConflict
-    ? `<div class="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/35 rounded-lg px-3 py-2">注意：检测到云端事件 <code>external_id</code> 与标题 <code>[CAD Wx/Y]</code> 周号不一致，已优先按可见标题识别为 W${defAnchor}，请核对下方周次。</div>` : '';
+    ? `<div class="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/35 rounded-lg px-3 py-2">注意：检测到云端事件 <code>external_id</code> 与标题 <code>[CP Wx/Y]</code> 周号不一致，已优先按可见标题识别为 W${defAnchor}，请核对下方周次。</div>` : '';
   const cycleDoneWarn = (rem.detectedTotalWeeks && defAnchor >= rem.detectedTotalWeeks)
     ? `<div class="text-xs text-sky-300 bg-sky-500/10 border border-sky-500/35 rounded-lg px-3 py-2">提示：云端已达原定第 ${defAnchor}/${rem.detectedTotalWeeks} 周末。如需继续延伸可调大总周数，或直接前往「排课工具」开启新周期。</div>` : '';
   const defTotal = Math.max(defAnchor + 1, Math.min(24, rem.detectedTotalWeeks || STATE.planConfig.weeks || 12));
@@ -256,7 +256,7 @@ function openContinueFromRemoteModal() {
   const remRangeTxt = rem.weeks.map(w => w.startDate.slice(5)).join('、');
   const tagHint = rem.hasCycleTag
     ? `<div class="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3 py-2">已自动识别周期标签：云端最后一周为 <strong>W${defAnchor}</strong>${rem.detectedTotalWeeks ? ` / 共 ${rem.detectedTotalWeeks} 周` : ''}（可按需手动调整）。</div>`
-    : `<div class="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/35 rounded-lg px-3 py-2">未检测到周期周数标签（[CAD Wx/Y]），请手动指定续写起始日期与当前所处周次。</div>`;
+    : `<div class="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/35 rounded-lg px-3 py-2">未检测到周期周数标签（[CP Wx/Y]），请手动指定续写起始日期与当前所处周次。</div>`;
 
   const body = `
     <div class="space-y-3">
@@ -390,9 +390,9 @@ function computeExecutionScore(act, plan = STATE.plan, remoteEvents = STATE.remo
   const zt = act.icu_zone_times || [];
   let tizRatio = null;
   if (zt.length >= 5) {
-    const totZ = zt.slice(0, 7).reduce((s, z) => s + (z.secs || 0), 0);
+    const totZ = zt.slice(0, 7).reduce((s, z) => s + zoneSec(z), 0);
     if (totZ > 300) {
-      const inBand = bSpec.idxs.reduce((s, idx) => s + ((zt[idx] && zt[idx].secs) || 0), 0);
+      const inBand = bSpec.idxs.reduce((s, idx) => s + zoneSec(zt[idx]), 0);
       tizRatio = (inBand / totZ) / bSpec.exp;
     }
   }
@@ -473,6 +473,9 @@ function auditPlanInvariants(plan = STATE.plan, cfg = STATE.planConfig) {
     if (hardDays.length > 3 || (!wk.isTaper && !wk.partial && sesCnt >= 4 && wkTss > 0 && (hardTss / wkTss) > 0.60)) {
       violations.hard_share_cap.push(`W${wk.weekNum}:${hardDays.length}堂/${Math.round(hardTss*100/Math.max(1,wkTss))}%`);
     }
+    if (!wk.isTaper && !wk.isDeload && !wk.partial && !wk.locked && sesCnt >= 6 && wkMin > 0 && (wkTss / (wkMin / 60)) > 65) {
+      violations.hard_share_cap.push(`W${wk.weekNum}:密度${Math.round(wkTss / (wkMin / 60))}TSS/h>65`);
+    }
     for (let i = 0; i < hardDays.length; i++) {
       for (let j = i + 1; j < hardDays.length; j++) {
         if (Math.abs(hardDays[i] - hardDays[j]) < 2) violations.hard_day_spacing.push(`W${wk.weekNum}`);
@@ -524,7 +527,7 @@ function computeCapacityFloorFtp(activities = STATE.activities, currentFtp = STA
   const todayStr = localDateStr(new Date());
   let best = null;
   for (const a of (activities || [])) {
-    if (a.type !== 'Ride' && a.type !== 'VirtualRide') continue;
+    if (!isRideType(a.type)) continue;
     const dt = (a.start_date_local || '').slice(0, 10);
     if (!dt) continue;
     const daysSince = dt <= todayStr ? Math.round((new Date(todayStr + 'T00:00:00') - new Date(dt + 'T00:00:00')) / 86400000) : 0;
@@ -575,7 +578,7 @@ function buildPlanProposals() {
   const prod = computeProductiveState();
   const curWk = STATE.plan.weeks.find(w => todayStr >= w.startDate && todayStr <= addDays(w.startDate, 6)) || getActiveWeek();
 
-  // v17.0 + v0.1.9.2: 3-tier Body Red-Flag & Injury Interceptor
+  // v17.0 + v0.1.9.3: 3-tier Body Red-Flag & Injury Interceptor (with locked-week guard & 7d lookahead)
   const inj = evaluateInjuryStatus(STATE.bodyStatus, STATE.injuryLog, todayStr);
   const bf = inj.code;
   const suppressMissedHi = inj.level === 'red' || (bf === 'joint' && ((inj.vas != null && inj.vas >= 3) || inj.redFlags || inj.isChronic));
@@ -587,21 +590,45 @@ function buildPlanProposals() {
       (inj.restriction === 'no_hi' && todayDay.role === 'HI')
     );
     if (shouldIntercept) {
-      const pid = `body_redflag_${curWk.weekNum}_${todayDay.dayIdx}_${todayStr}_${bf}_${inj.restriction}_${inj.site || 'none'}_${inj.vas ?? 'na'}_${inj.redFlags ? 1 : 0}`;
+      const pid = `body_redflag_${curWk.weekNum}_${todayDay.dayIdx}_${todayStr}_${bf}_${inj.restriction}_${inj.site || 'none'}_${inj.vas ?? 'na'}_${inj.redFlags ? 1 : 0}_${curWk.locked ? 'lk' : 'op'}`;
       if (!dismissed.has(pid)) {
+        const isLocked = !!curWk.locked;
+        const lockNote = isLocked ? '【云端锁定周】当前周已锁定，请前往 Intervals.icu 手动休整/跳过。' : '';
         const meta = inj.restriction === 'rest'
-          ? { title: `${inj.label} · 今日强制休整`, desc: inj.advice, action: 'rest' }
+          ? { title: `${inj.label} · 今日${isLocked ? '休整提醒（锁定周）' : '强制休整建议'}`, desc: `${inj.advice}${lockNote ? ' ' + lockNote : ''}`, action: 'rest' }
           : (bf === 'joint'
-            ? { title: `${inj.label} · 今日降级保护`, desc: inj.advice, action: 'easy' }
-            : { title: '颈上轻症 · 今日高强降阶建议', desc: inj.advice, action: 'easy' });
-        proposals.push({ id: pid, kind: 'body_redflag', weekNum: curWk.weekNum, dayIdx: todayDay.dayIdx, bfAction: meta.action, title: meta.title, desc: meta.desc });
+            ? { title: `${inj.label} · 今日${isLocked ? '降级提醒（锁定周）' : '降级保护建议'}`, desc: `${inj.advice}${lockNote ? ' ' + lockNote : ''}`, action: 'easy' }
+            : { title: `颈上轻症 · 今日高强降阶${isLocked ? '提醒（锁定周）' : '建议'}`, desc: `${inj.advice}${lockNote ? ' ' + lockNote : ''}`, action: 'easy' });
+        proposals.push({ id: pid, kind: 'body_redflag', locked: isLocked, weekNum: curWk.weekNum, dayIdx: todayDay.dayIdx, bfAction: meta.action, title: meta.title, desc: meta.desc });
+      }
+    }
+    // CO-03: For active joint restriction, also check upcoming 7 days (excl. today) for HI/LONG sessions
+    if (bf === 'joint' && (inj.level === 'red' || inj.level === 'yellow')) {
+      const next7End = addDays(todayStr, 6);
+      const upcomingRestricted = [];
+      for (const wk of STATE.plan.weeks) {
+        for (const d of (wk.days || [])) {
+          if (d.date > todayStr && d.date <= next7End && d.workoutId && !d.skipped && (d.role === 'HI' || d.role === 'LONG')) {
+            upcomingRestricted.push(`${d.date.slice(5)}(${DAY_NAMES[d.dayIdx]} ${d.role === 'HI' ? '高强' : '长骑'})`);
+          }
+        }
+      }
+      if (upcomingRestricted.length) {
+        const upPid = `inj_7d_warn_${todayStr}_${bf}_${inj.level}_${upcomingRestricted.length}`;
+        if (!dismissed.has(upPid)) {
+          proposals.push({
+            id: upPid, kind: 'injury_7d_advisory', locked: true, weekNum: curWk.weekNum, dayIdx: 0,
+            title: `${inj.label} · 未来 7 天受限课提醒`,
+            desc: `未来 7 天内安排了 ${upcomingRestricted.length} 堂重点课：${upcomingRestricted.join('、')}。如疼痛未缓解，建议提前降载为轻松 Z1/Z2 或休整。`
+          });
+        }
       }
     }
   }
 
   const createdDay = (STATE.plan.createdAt || '').slice(0, 10);
   if (curWk && STATE.activities.length && !suppressMissedHi) {
-    const rideDates = new Set(STATE.activities.filter(a => (a.type === 'Ride' || a.type === 'VirtualRide') && (a.moving_time || 0) >= 1200).map(a => (a.start_date_local || '').slice(0, 10)));
+    const rideDates = new Set(STATE.activities.filter(a => isRideType(a.type) && (a.moving_time || 0) >= 1200).map(a => (a.start_date_local || '').slice(0, 10)));
     const missedHi = curWk.days.find(d => d.role === 'HI' && d.workoutId && !d.skipped && d.date < todayStr && (!createdDay || d.date >= createdDay) && !rideDates.has(d.date));
     if (missedHi) {
       const otherHiIdxs = curWk.days.filter(d => d.role === 'HI' && d.date !== missedHi.date && !d.skipped).map(d => d.dayIdx);
@@ -880,16 +907,21 @@ function renderHistoryTab() {
     <div class="bg-[#0B0E11] border border-[#262E3A] rounded p-3"><div class="text-[11px] text-[#8B949E]">达成率评估</div><div class="font-mono font-bold text-[#F39C12] mt-0.5">${(wkActs.length && adherence != null) ? adherence + '%' : '--'}</div></div>
     <div class="bg-[#0B0E11] border border-[#262E3A] rounded p-3"><div class="text-[11px] text-[#8B949E]">下周排课建议</div><div class="font-semibold text-xs text-[#00A8E8] mt-1">${adviceTxt}</div></div>`;
 
-  // Filter activities
+  // Filter activities (sorted newest-first; paginate 40 with expand-all button)
   const fType = document.getElementById('hist-type-filter').value;
-  const filtered = STATE.activities.filter(a => fType === 'ALL' || a.type === fType);
+  const filtered = STATE.activities
+    .filter(a => fType === 'ALL' || a.type === fType)
+    .slice()
+    .sort((a, b) => String(b.start_date_local || '').localeCompare(String(a.start_date_local || '')));
   const hList = document.getElementById('hist-list');
   if (!filtered.length) {
     hList.innerHTML = '<div class="text-xs text-slate-500 py-8 text-center">暂无记录。请在「系统设置」配置 Intervals.icu 凭证后点击「同步数据」。</div>';
     return;
   }
+  if (typeof window._histShowAll === 'undefined') window._histShowAll = false;
+  const showList = window._histShowAll ? filtered : filtered.slice(0, 40);
   hList.innerHTML = '';
-  filtered.slice(0, 40).forEach(a => {
+  showList.forEach(a => {
     const dt = (a.start_date_local || '').slice(0, 10);
     const active = a.id === STATE.selectedActivityId;
     const tag = a.type === 'Ride' ? '户外' : a.type === 'VirtualRide' ? '室内' : a.type === 'Workout' ? '候选射箭' : a.type;
@@ -907,6 +939,15 @@ function renderHistoryTab() {
     item.addEventListener('click', () => { STATE.selectedActivityId = a.id; renderHistoryDetail(a); renderHistoryTab(); });
     hList.appendChild(item);
   });
+  if (!window._histShowAll && filtered.length > 40) {
+    const moreBtn = document.createElement('button');
+    moreBtn.type = 'button';
+    moreBtn.id = 'btn-hist-show-more';
+    moreBtn.className = 'w-full mt-2 py-2 rounded-lg border border-garmin-border bg-[#0d131d] hover:bg-slate-800 text-xs font-semibold text-sky-300 transition';
+    moreBtn.textContent = `显示更多（已显示 40 / 共 ${filtered.length} 条）`;
+    moreBtn.addEventListener('click', () => { window._histShowAll = true; renderHistoryTab(); });
+    hList.appendChild(moreBtn);
+  }
 }
 
 function renderHistoryDetail(a) {
@@ -946,7 +987,7 @@ function renderHistoryDetail(a) {
     type: 'bar',
     data: {
       labels: zt.length ? zt.slice(0,7).map(z => z.id) : ['Z1','Z2','Z3','Z4','Z5','Z6','Z7'],
-      datasets: [{ label: '分钟', data: zt.length ? zt.slice(0,7).map(z => +(z.secs/60).toFixed(1)) : [0,0,0,0,0,0,0], backgroundColor: ['#64748b','#0ea5e9','#10b981','#f59e0b','#f97316','#ef4444','#a855f7'] }]
+      datasets: [{ label: '分钟', data: zt.length ? zt.slice(0,7).map(z => +(zoneSec(z)/60).toFixed(1)) : [0,0,0,0,0,0,0], backgroundColor: ['#64748b','#0ea5e9','#10b981','#f59e0b','#f97316','#ef4444','#a855f7'] }]
     },
     options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#94a3b8' } }, y: { ticks: { color: '#94a3b8' }, grid: { color: '#1e293b' } } } }
   });

@@ -19,11 +19,11 @@
               <span id="ana-growth-badge" class="pill bg-sky-500/15 text-sky-300">体能维持</span>
             </div>
           </div>
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-            <div><div class="text-[11px] text-slate-400">CTL 体能</div><div id="ana-ctl" class="text-lg font-mono font-bold text-sky-400">--</div></div>
-            <div><div class="text-[11px] text-slate-400">ATL 疲劳</div><div id="ana-atl" class="text-lg font-mono font-bold text-amber-400">--</div></div>
-            <div><div class="text-[11px] text-slate-400" title="EWMA 急性/慢性负荷比 (ATL ÷ CTL)">ACWR(EWMA)</div><div id="ana-acwr" class="text-lg font-mono font-bold text-emerald-400">--</div></div>
-            <div><div class="text-[11px] text-slate-400">准备度</div><div id="ana-ready" class="text-lg font-mono font-bold text-purple-400">--</div></div>
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <div class="min-w-0"><div class="text-[11px] text-slate-400">CTL 体能</div><div id="ana-ctl" class="text-lg font-mono font-bold text-sky-400">--</div></div>
+            <div class="min-w-0"><div class="text-[11px] text-slate-400">ATL 疲劳</div><div id="ana-atl" class="text-lg font-mono font-bold text-amber-400">--</div></div>
+            <div class="min-w-0"><div class="text-[11px] text-slate-400 truncate" title="EWMA 急性/慢性负荷比 (ATL ÷ CTL)">ACWR</div><div id="ana-acwr" class="text-lg font-mono font-bold text-emerald-400">--</div></div>
+            <div class="min-w-0"><div class="text-[11px] text-slate-400">准备度</div><div id="ana-ready" class="text-lg font-mono font-bold text-purple-400">--</div></div>
           </div>
           <div id="ana-wellness-line" class="text-[11px] font-mono text-slate-400">睡眠 -- · HRV -- · 静息心率 --</div>
           <p id="ana-prod-desc" class="text-xs text-slate-300 leading-relaxed">同步 Intervals 后自动核算 5×6 二维状态矩阵，解耦单日保护与周负荷方向。</p>
@@ -369,7 +369,7 @@
         <div id="meta-panel-lactate" class="space-y-3">
           <div class="flex flex-wrap items-end gap-2 bg-[#0d131d] border border-garmin-border rounded-lg p-3">
             <div>
-              <label class="block text-[11px] text-slate-400 mb-1">功率 (W)</label>
+              <label for="lac-inp-power" class="block text-[11px] text-slate-400 mb-1">功率 (W)</label>
               <input type="number" id="lac-inp-power" min="50" max="600" step="5" placeholder="例如 180" class="w-24 px-2.5 py-1.5 text-xs font-mono">
             </div>
             <div>
@@ -413,11 +413,11 @@
           <div class="flex flex-wrap items-end justify-between gap-2 bg-[#0d131d] border border-garmin-border rounded-lg p-3">
             <div class="flex flex-wrap items-end gap-2.5">
               <div>
-                <label class="block text-[11px] text-slate-400 mb-1">VO2max 覆写 (ml/kg/min，可选)</label>
+                <label for="mader-vo2-override" class="block text-[11px] text-slate-400 mb-1">VO2max 覆写 (ml/kg/min，可选)</label>
                 <input type="number" id="mader-vo2-override" min="30" max="88" step="0.5" placeholder="留空自动推算" class="w-36 px-2.5 py-1.5 text-xs font-mono">
               </div>
               <div>
-                <label class="block text-[11px] text-slate-400 mb-1">VLamax 覆写 (mmol/L/s，可选)</label>
+                <label for="mader-vla-override" class="block text-[11px] text-slate-400 mb-1">VLamax 覆写 (mmol/L/s，可选)</label>
                 <input type="number" id="mader-vla-override" min="0.20" max="1.00" step="0.02" placeholder="留空由 FTP 反解" class="w-36 px-2.5 py-1.5 text-xs font-mono">
               </div>
               <button type="button" id="btn-mader-reset" class="ana-seg-btn px-3 py-1.5">清除覆写</button>
@@ -439,7 +439,7 @@
             <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
               <div class="text-[11px] text-slate-400">MLSS 代理值（基于 FTP 估算）</div>
               <div id="mader-kpi-mlss" class="text-base font-mono font-bold text-amber-400 mt-0.5">--</div>
-              <div class="text-[10px] font-mono text-slate-500 mt-0.5">与实测存在 ±5–10% 偏差</div>
+              <div class="text-[10px] font-mono text-slate-500 mt-0.5">基于 FTP 锚定估算（非实测）</div>
             </div>
             <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
               <div class="text-[11px] text-slate-400">FatMax 峰值（估算）</div>

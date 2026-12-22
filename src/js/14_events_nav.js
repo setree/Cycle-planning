@@ -14,19 +14,26 @@ function switchTab(tabName) {
 }
 
 document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+function findLatestTodayJoint(today) {
+  const cur = (STATE.bodyStatus && STATE.bodyStatus.date === today && STATE.bodyStatus.code === 'joint') ? STATE.bodyStatus : null;
+  if (cur && (cur.site != null || cur.vas != null || cur.redFlags === true)) return cur;
+  const list = Array.isArray(STATE.injuryLog) ? STATE.injuryLog : [];
+  const sameDay = list.filter(x => x && x.date === today && x.code === 'joint');
+  return sameDay.length ? sameDay[sameDay.length - 1] : null;
+}
+
 document.querySelectorAll('#body-flag-group button[data-bflag]').forEach(btn => {
   btn.addEventListener('click', () => {
     const code = btn.dataset.bflag;
     const today = localDateStr(new Date());
     if (code === 'joint') {
-      const prev = (STATE.bodyStatus && STATE.bodyStatus.date === today && STATE.bodyStatus.code === 'joint') ? STATE.bodyStatus : {};
-      STATE.bodyStatus = {
-        code: 'joint',
-        date: today,
-        site: prev.site || 'knee_ant',
-        vas: prev.vas != null ? prev.vas : 4,
-        redFlags: !!prev.redFlags
-      };
+      // QA-02 & QA-03: Only expand detail bar without auto-writing default knee_ant/VAS 4; preserve same-day saved entry if present
+      const prev = findLatestTodayJoint(today);
+      STATE.bodyStatus = prev
+        ? { code: 'joint', date: today, site: prev.site ?? null, vas: prev.vas ?? null, redFlags: prev.redFlags === true }
+        : { code: 'joint', date: today, site: null, vas: null, redFlags: false };
+    } else if (code === 'neck_down') {
+      STATE.bodyStatus = { code: 'neck_down', date: today, redFlags: true };
       recordInjuryLog(STATE.bodyStatus);
     } else {
       STATE.bodyStatus = { code, date: today };
@@ -37,8 +44,8 @@ document.querySelectorAll('#body-flag-group button[data-bflag]').forEach(btn => 
 document.querySelectorAll('#injury-detail-bar [data-inj-site]').forEach(btn => {
   btn.addEventListener('click', () => {
     const today = localDateStr(new Date());
-    const prev = (STATE.bodyStatus && STATE.bodyStatus.date === today && STATE.bodyStatus.code === 'joint') ? STATE.bodyStatus : { code: 'joint', date: today, vas: 4, redFlags: false };
-    STATE.bodyStatus = { ...prev, code: 'joint', date: today, site: btn.dataset.injSite || 'other' };
+    const prev = findLatestTodayJoint(today) || { code: 'joint', date: today, site: null, vas: null, redFlags: false };
+    STATE.bodyStatus = { code: 'joint', date: today, site: btn.dataset.injSite || 'other', vas: prev.vas ?? null, redFlags: prev.redFlags === true };
     recordInjuryLog(STATE.bodyStatus);
     saveState(); renderAll();
   });
@@ -46,8 +53,9 @@ document.querySelectorAll('#injury-detail-bar [data-inj-site]').forEach(btn => {
 document.querySelectorAll('#injury-detail-bar [data-inj-vas]').forEach(btn => {
   btn.addEventListener('click', () => {
     const today = localDateStr(new Date());
-    const prev = (STATE.bodyStatus && STATE.bodyStatus.date === today && STATE.bodyStatus.code === 'joint') ? STATE.bodyStatus : { code: 'joint', date: today, site: 'knee_ant', redFlags: false };
-    STATE.bodyStatus = { ...prev, code: 'joint', date: today, vas: Number(btn.dataset.injVas) || 4 };
+    const prev = findLatestTodayJoint(today) || { code: 'joint', date: today, site: 'other', vas: null, redFlags: false };
+    const nextSite = prev.site || 'other';
+    STATE.bodyStatus = { code: 'joint', date: today, site: nextSite, vas: Number(btn.dataset.injVas), redFlags: prev.redFlags === true };
     recordInjuryLog(STATE.bodyStatus);
     saveState(); renderAll();
   });
@@ -56,10 +64,19 @@ const injRedChk = document.getElementById('inj-redflags');
 if (injRedChk) {
   injRedChk.addEventListener('change', () => {
     const today = localDateStr(new Date());
-    const prev = (STATE.bodyStatus && STATE.bodyStatus.date === today && STATE.bodyStatus.code === 'joint') ? STATE.bodyStatus : { code: 'joint', date: today, site: 'knee_ant', vas: 4 };
-    STATE.bodyStatus = { ...prev, code: 'joint', date: today, redFlags: !!injRedChk.checked };
+    const prev = findLatestTodayJoint(today) || { code: 'joint', date: today, site: 'other', vas: null, redFlags: false };
+    const nextSite = prev.site || 'other';
+    STATE.bodyStatus = { code: 'joint', date: today, site: nextSite, vas: prev.vas ?? null, redFlags: !!injRedChk.checked };
     recordInjuryLog(STATE.bodyStatus);
     saveState(); renderAll();
+  });
+}
+const btnInjClear = document.getElementById('btn-injury-clear');
+if (btnInjClear) {
+  btnInjClear.addEventListener('click', () => {
+    clearInjuryRedFlags(localDateStr(new Date()));
+    saveState(); renderAll();
+    toast('已清除当前及近 7 天粘性红灯标记，恢复正常评估', 'ok');
   });
 }
 
@@ -110,6 +127,7 @@ function bindAutoSave(id, setter, rerender = false, numBounds = null) {
         el.value = clamped;
         setter(clamped);
         saveState();
+        if (Math.round(num) !== clamped) toast(`输入超出范围 [${numBounds[0]}–${numBounds[1]}]，已按允许范围调整为 ${clamped}`, 'warn');
         if (rerender) renderAll();
       }
     });
@@ -154,6 +172,7 @@ function applyFtpUpdate(nv, source = 'manual', cert = 'self_reported') {
     const clamped = Math.max(80, Math.min(450, Math.round(num)));
     ftpEl.value = clamped;
     applyFtpUpdate(clamped);
+    if (Math.round(num) !== clamped) toast(`FTP 超出允许范围 [80–450W]，已按允许范围调整为 ${clamped}W`, 'warn');
   };
   ftpEl.addEventListener('blur', commitFtp);
   ftpEl.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ftpEl.blur(); } });
@@ -426,7 +445,13 @@ bindAutoSave('set-garmin-key', v => STATE.settings.garminKey = v);
       }
       const auditColor = res.auditDegraded ? 'text-[#E74C3C]' : (res.afterAudit.passed === res.afterAudit.total ? 'text-[#2ECC71]' : 'text-[#F39C12]');
       const failedDiff = res.afterAudit.items.filter(x => !x.ok).map(x => `${x.name}(${x.detail})`).join('；');
+      const decV = res.decision?.verdict;
+      const decCls = decV?.code === 'RED' ? 'text-[#E74C3C]' : (decV?.code === 'YELLOW' ? 'text-[#F39C12]' : 'text-[#2ECC71]');
+      const injWarn = (res.inj && (res.inj.level === 'red' || res.inj.level === 'yellow'))
+        ? `<div class="text-xs ${res.inj.level === 'red' ? 'text-[#E74C3C]' : 'text-[#F39C12]'}">伤病门控：${esc(res.inj.label)} — ${esc(res.inj.advice)}</div>` : '';
       const previewHtml = `
+        ${decV ? `<div class="text-xs font-semibold ${decCls}">引擎判定：${esc(decV.label)}${decV.reasons?.length ? ' · ' + esc(decV.reasons.join(' / ')) : ''}</div>` : ''}
+        ${injWarn}
         ${parsed.summary ? `<div class="text-xs text-[#00A8E8]">解析意图：${esc(parsed.summary)}</div>` : ''}
         <ul class="space-y-1 text-xs font-mono bg-[#0B0E11] border border-[#262E3A] rounded p-2.5 text-[#F3F4F6]">
           ${res.applied.map(s => `<li>• ${esc(s)}</li>`).join('')}
@@ -440,11 +465,16 @@ bindAutoSave('set-garmin-key', v => STATE.settings.garminKey = v);
           label: '确认应用变更',
           cls: 'px-4 py-1.5 rounded bg-[#007CC3] hover:bg-[#0095E8] text-xs font-semibold text-white',
           onClick: () => {
-            res.affectedWeekNums.forEach(wn => { const wOrig = getWeekByNum(wn); if (wOrig) pushUndoSnapshot(wOrig); });
-            STATE.plan = res.previewPlan;
+            const recheck = dryRunPlanEditIntent(parsed, STATE.plan, STATE.planConfig);
+            if (!recheck.ok) {
+              toast(`应用前复检未通过：${recheck.reason || recheck.rejected.join('；') || '健康或审计门禁拦截'}`, 'err');
+              return;
+            }
+            recheck.affectedWeekNums.forEach(wn => { const wOrig = getWeekByNum(wn); if (wOrig) pushUndoSnapshot(wOrig); });
+            STATE.plan = recheck.previewPlan;
             if (inpNlEdit) inpNlEdit.value = '';
             saveState(); renderAll();
-            toast(`已应用 ${res.applied.length} 项改课（可在微调页一键撤销）`, 'ok');
+            toast(`已应用 ${recheck.applied.length} 项改课（可在微调页一键撤销）`, 'ok');
           }
         });
       }
@@ -707,6 +737,24 @@ document.getElementById('btn-generate-plan').addEventListener('click', () => {
     ]);
     return;
   }
+  if (STATE.plan && Array.isArray(STATE.plan.weeks) && STATE.plan.weeks.length) {
+    openModal(
+      '确认重新生成训练计划',
+      `<p class="text-xs text-slate-300">当前已存在 <strong>${STATE.plan.weeks.length} 周</strong> 训练计划。重新生成将<strong>覆盖当前计划、所有手工微调与撤销栈</strong>，是否继续？</p>`,
+      [
+        { label: '取消' },
+        {
+          label: '确认覆盖并重新生成',
+          cls: 'px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white',
+          onClick: () => {
+            generateFullPlan(); renderAll(); switchTab('workouts');
+            toast(`已使用本地确定性引擎生成 ${STATE.planConfig.weeks} 周计划！`, 'ok');
+          }
+        }
+      ]
+    );
+    return;
+  }
   generateFullPlan(); renderAll(); switchTab('workouts');
   toast(`已使用本地确定性引擎生成 ${STATE.planConfig.weeks} 周计划！`, 'ok');
 });
@@ -737,7 +785,7 @@ document.getElementById('btn-sunday-refresh').addEventListener('click', () => {
   const wkEnd = addDays(curWk.startDate, 6);
   const wkActs = STATE.activities.filter(a => {
     const dt = (a.start_date_local || '').slice(0, 10);
-    return dt >= curWk.startDate && dt <= wkEnd && (a.type === 'Ride' || a.type === 'VirtualRide');
+    return dt >= curWk.startDate && dt <= wkEnd && isRideType(a.type);
   });
   const crossTssS = (STATE.weeklyCrossByWeek[curWk.weekNum] || []).filter(c => c.checked).reduce((a, c) => a + c.stackedTss, 0);
   const actTss = Math.round(wkActs.reduce((acc, a) => acc + (a.icu_training_load || 0), 0)) + crossTssS;

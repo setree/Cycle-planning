@@ -17,9 +17,10 @@ function getCarbMatrixPerHr(durationMin, zone = 'Z3') {
   if (durationMin <= 150) return { Z2: 45, Z3: 60, Z4: 65, 'Z5+': 65 }[z];
   return { Z2: 55, Z3: 70, Z4: 85, 'Z5+': 90 }[z];
 }
+const FUEL_ZONE_IF_BOUNDS = { z3Min: 0.76, z4Min: 0.91, z5Min: 1.05 };
 function inferZoneFromIf(ifVal) {
   const v = +ifVal || 0.75;
-  return v >= 0.96 ? 'Z5+' : (v >= 0.87 ? 'Z4' : (v >= 0.76 ? 'Z3' : 'Z2'));
+  return v > FUEL_ZONE_IF_BOUNDS.z5Min ? 'Z5+' : (v >= FUEL_ZONE_IF_BOUNDS.z4Min ? 'Z4' : (v >= FUEL_ZONE_IF_BOUNDS.z3Min ? 'Z3' : 'Z2'));
 }
 function evidenceCards(goalMode, isLong = false) {
   const keys = goalMode === 'maintain' ? ['tid', 'recovery', 'progression']
@@ -240,7 +241,7 @@ function renderWorkoutsTab() {
       }
     };
   }
-  // Body Red-Flag selector sync (v17.0 + v0.1.9.2 Injury Management)
+  // Body Red-Flag selector sync (v17.0 + v0.1.9.3 Injury Management)
   const todayBfStr = localDateStr(new Date());
   const injEval = evaluateInjuryStatus(STATE.bodyStatus, STATE.injuryLog, todayBfStr);
   const curBf = injEval.code;
@@ -249,10 +250,10 @@ function renderWorkoutsTab() {
     doms: { cls: 'bg-sky-500/20 text-sky-300 border-sky-500/50', hint: '肌肉轻度酸痛：充分热身，关注后程体感' },
     joint: {
       cls: injEval.level === 'red' ? 'bg-rose-500/25 text-rose-300 border-rose-500/55' : (injEval.level === 'green' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50' : 'bg-amber-500/25 text-amber-300 border-amber-500/50'),
-      hint: injEval.level === 'red' ? '伤痛红灯：已拦截今日全部课表，建议停练休整' : (injEval.level === 'green' ? '轻度不适：观察热身响应，不强制取消常规课' : '伤痛黄灯：已拦截今日高强/长骑，建议降级保护')
+      hint: injEval.level === 'red' ? (injEval.stickyRed ? '伤痛红灯持续：建议停练休整（待确认）' : '伤痛红灯：建议拦截今日全部课表，待确认') : (injEval.level === 'green' ? '轻度不适：观察热身响应，不强制取消常规课' : (injEval.pendingDetail ? '请选择部位/严重度以完成伤痛评估' : '伤痛黄灯：建议拦截今日高强/长骑，待确认'))
     },
-    neck_up: { cls: 'bg-amber-500/20 text-amber-200 border-amber-500/45', hint: '颈部以上轻症：建议今日降为轻松 Z1/Z2，禁高强' },
-    neck_down: { cls: 'bg-rose-500/25 text-rose-300 border-rose-500/55', hint: '医学红线（颈下/发烧）：严禁训练，已弹出今日休整提案' }
+    neck_up: { cls: 'bg-amber-500/20 text-amber-200 border-amber-500/45', hint: '颈部以上轻症：建议今日降为轻松 Z1/Z2，待确认' },
+    neck_down: { cls: 'bg-rose-500/25 text-rose-300 border-rose-500/55', hint: '医学红线（颈下/发烧）：严禁训练，建议拦截今日课表（待确认）' }
   };
   document.querySelectorAll('#body-flag-group button[data-bflag]').forEach(btn => {
     const on = btn.dataset.bflag === curBf;
@@ -260,15 +261,17 @@ function renderWorkoutsTab() {
   });
   const bfHintEl = document.getElementById('body-flag-hint');
   if (bfHintEl) bfHintEl.textContent = (bfMeta[curBf] || bfMeta.ok).hint;
+  const clearInjBtn = document.getElementById('btn-injury-clear');
+  if (clearInjBtn) clearInjBtn.classList.toggle('hidden', !(injEval.stickyRed || injEval.level === 'red' || curBf === 'joint' || curBf === 'neck_down'));
   const injBar = document.getElementById('injury-detail-bar');
   if (injBar) {
     const showInj = curBf === 'joint';
     injBar.classList.toggle('hidden', !showInj);
     if (showInj) {
-      const curSite = injEval.site || 'other';
+      const curSite = injEval.site || null;
       const curVas = injEval.vas;
       injBar.querySelectorAll('[data-inj-site]').forEach(b => {
-        const on = b.dataset.injSite === curSite;
+        const on = curSite != null && b.dataset.injSite === curSite;
         b.className = `px-2 py-1 rounded border text-[11px] transition ${on ? 'bg-amber-500/25 text-amber-200 border-amber-500/60 font-semibold' : 'bg-[#151A21] text-slate-400 border-garmin-border hover:text-white'}`;
       });
       injBar.querySelectorAll('[data-inj-vas]').forEach(b => {
@@ -298,8 +301,12 @@ function renderWorkoutsTab() {
       props.forEach(p => {
         const box = document.createElement('div');
         box.className = 'bg-amber-500/10 border border-amber-500/35 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5';
-        box.innerHTML = `<div class="text-xs"><div class="font-bold text-amber-300">${esc(p.title)}</div><div class="text-slate-300 mt-0.5">${esc(p.desc)}</div></div><div class="flex items-center gap-2 shrink-0"><button data-act="accept" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition">采纳调整</button><button data-act="dismiss" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs transition">忽略</button></div>`;
-        box.querySelector('[data-act="accept"]').addEventListener('click', () => applyPlanProposal(p));
+        const actBtnHtml = p.locked
+          ? `<span class="px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-600/60 text-slate-300 text-[11px]">${p.kind === 'injury_7d_advisory' ? '7日提醒' : '锁定周·请云端操作'}</span>`
+          : `<button data-act="accept" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition">采纳调整</button>`;
+        box.innerHTML = `<div class="text-xs"><div class="font-bold text-amber-300">${esc(p.title)}</div><div class="text-slate-300 mt-0.5">${esc(p.desc)}</div></div><div class="flex items-center gap-2 shrink-0">${actBtnHtml}<button data-act="dismiss" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs transition">忽略</button></div>`;
+        const accBtn = box.querySelector('[data-act="accept"]');
+        if (accBtn) accBtn.addEventListener('click', () => applyPlanProposal(p));
         box.querySelector('[data-act="dismiss"]').addEventListener('click', () => dismissPlanProposal(p.id));
         propBar.appendChild(box);
       });

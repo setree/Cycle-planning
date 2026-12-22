@@ -141,11 +141,19 @@ function buildDecisionPacket(scope = 'health', opts = {}) {
   } else if (
     inj.level === 'yellow' ||
     prod.rCode === 'tired' ||
+    prod.rCode === 'stale' ||
+    (wellnessAgeDays != null && wellnessAgeDays > 3) ||
     prod.gCode === 'overreaching' ||
     (prod.wkScale != null && prod.wkScale < 0.95) ||
     gs.some(g => g.code === 'G1' || g.code === 'G2' || g.code === 'G4')
   ) {
-    code = 'YELLOW'; label = '黄灯 · 建议降阶保护'; allowedActions = ['downgrade_to_z2', 'reduce_reps', 'skip_hi'];
+    const isStale = (prod.rCode === 'stale' || (wellnessAgeDays != null && wellnessAgeDays > 3));
+    code = 'YELLOW';
+    label = (isStale && inj.level !== 'yellow' && prod.rCode !== 'tired' && prod.gCode !== 'overreaching')
+      ? '数据过期 · 建议先同步'
+      : '黄灯 · 建议降阶保护';
+    allowedActions = isStale ? ['sync_wellness', 'downgrade_to_z2', 'skip_hi'] : ['downgrade_to_z2', 'reduce_reps', 'skip_hi'];
+    if (isStale) reasons.push(`wellness 数据过期（距今 ${wellnessAgeDays} 天 > 3 天），已禁止基于旧数据给出绿灯评价`);
     if (bf === 'joint') reasons.push(inj.label);
     if (bf === 'neck_up') reasons.push('今日身体红旗：颈上轻症');
     if (prod.rCode === 'tired') reasons.push(`轻度疲劳 (准备度 ${prod.readiness ?? '--'})`);
@@ -618,15 +626,22 @@ function extractJsonFromLlm(rawText) {
   }
 }
 
-// v18.0 + v18.0.1 Module 1: Deterministic dry-run validator with audit gate & compliant-pool swap guard
+// v18.0 + v18.0.1 + v0.1.9.3 Module 1: Deterministic dry-run validator with DecisionPacket & Injury hard gate
 function dryRunPlanEditIntent(intent, plan = STATE.plan, cfg = STATE.planConfig) {
+  const todayStr = localDateStr(new Date());
+  const decision = buildDecisionPacket('health');
+  const inj = evaluateInjuryStatus(STATE.bodyStatus, STATE.injuryLog, todayStr);
   if (!plan || !Array.isArray(plan.weeks) || !plan.weeks.length) {
-    return { ok: false, auditDegraded: false, applied: [], rejected: ['尚未生成训练计划'], warnings: [], beforeAudit: null, afterAudit: null, previewPlan: null, affectedWeekNums: [] };
+    return { ok: false, auditDegraded: false, reason: '尚未生成训练计划', decision, inj, applied: [], rejected: ['尚未生成训练计划'], warnings: [], beforeAudit: null, afterAudit: null, previewPlan: null, affectedWeekNums: [] };
   }
   const actions = Array.isArray(intent) ? intent : (Array.isArray(intent && intent.actions) ? intent.actions : []);
   if (!actions.length) {
-    return { ok: false, auditDegraded: false, applied: [], rejected: ['未解析出可执行的操作'], warnings: [], beforeAudit: auditPlanInvariants(plan, cfg), afterAudit: null, previewPlan: null, affectedWeekNums: [] };
+    return { ok: false, auditDegraded: false, reason: '未解析出可执行的操作', decision, inj, applied: [], rejected: ['未解析出可执行的操作'], warnings: [], beforeAudit: auditPlanInvariants(plan, cfg), afterAudit: null, previewPlan: null, affectedWeekNums: [] };
   }
+  const isRed = decision.verdict.code === 'RED' || inj.level === 'red';
+  const isYellow = !isRed && (decision.verdict.code === 'YELLOW' || inj.level === 'yellow');
+  const isRestrictedDate = dt => dt === todayStr;
+  const isHardRoleOrW = (role, w) => role === 'HI' || role === 'LONG' || (w && (w.int === 'HIGH' || (w.realDm || w.dm) >= 105));
   const beforeAudit = auditPlanInvariants(plan, cfg);
   const clone = JSON.parse(JSON.stringify(plan));
   const flt = cfg.filters, lim = cfg.limits || {};
@@ -657,6 +672,16 @@ function dryRunPlanEditIntent(intent, plan = STATE.plan, cfg = STATE.planConfig)
       if (!src || !dst) { rejected.push(`调课日期无效：${act.fromDate} → ${act.toDate}`); continue; }
       if (src.wk.locked || dst.wk.locked) { rejected.push(`云端锁定周不可改课（${src.d.date} / ${dst.d.date}）`); continue; }
       if (src.d.past || dst.d.past) { rejected.push(`已过去日期不可改课（${src.d.date} / ${dst.d.date}）`); continue; }
+      const srcHasWork = !!(src.d.workoutId && !src.d.skipped);
+      const dstHasWork = !!(dst.d.workoutId && !dst.d.skipped);
+      const srcW = src.d.workoutId ? CATALOG_BY_ID[src.d.workoutId] : null;
+      const dstW = dst.d.workoutId ? CATALOG_BY_ID[dst.d.workoutId] : null;
+      if (isRed && ((isRestrictedDate(dst.d.date) && srcHasWork) || (isRestrictedDate(src.d.date) && dstHasWork))) {
+        rejected.push(`健康红灯（${decision.verdict.label}）：禁止将训练移入受限日 ${todayStr}，仅允许跳过/休息`); continue;
+      }
+      if (isYellow && ((isRestrictedDate(dst.d.date) && srcHasWork && isHardRoleOrW(src.d.role, srcW)) || (isRestrictedDate(src.d.date) && dstHasWork && isHardRoleOrW(dst.d.role, dstW)))) {
+        rejected.push(`健康黄灯（${decision.verdict.label}）：禁止将 HI/LONG 高强或长骑移入受限日 ${todayStr}`); continue;
+      }
       const beforeS = dayBrief(src.d), beforeD = dayBrief(dst.d);
       const tmp = { workoutId: dst.d.workoutId, role: dst.d.role, mod: { ...(dst.d.mod || {}) }, skipped: !!dst.d.skipped };
       dst.d.workoutId = src.d.workoutId; dst.d.role = src.d.role; dst.d.mod = { ...(src.d.mod || {}) }; dst.d.skipped = !!src.d.skipped;
@@ -677,6 +702,9 @@ function dryRunPlanEditIntent(intent, plan = STATE.plan, cfg = STATE.planConfig)
       const hit = findByDate(String(act.date || '').slice(0, 10));
       if (!hit || !hit.d.workoutId || hit.d.skipped) { rejected.push(`无可调整的课表：${act.date}`); continue; }
       if (hit.wk.locked || hit.d.past) { rejected.push(`锁定或过去日期不可调整（${hit.d.date}）`); continue; }
+      if (isRed && isRestrictedDate(hit.d.date) && ((act.z2DeltaMin != null && Number(act.z2DeltaMin) > 0) || (act.repDelta != null && Number(act.repDelta) > 0))) {
+        rejected.push(`健康红灯（${decision.verdict.label}）：禁止在受限日 ${todayStr} 加量或加组`); continue;
+      }
       const before = dayBrief(hit.d);
       hit.d.mod = hit.d.mod || { stretchBand: 5, repDelta: 0, z2DeltaMin: 0 };
       if (act.z2DeltaMin != null && !isNaN(Number(act.z2DeltaMin))) {
@@ -696,6 +724,12 @@ function dryRunPlanEditIntent(intent, plan = STATE.plan, cfg = STATE.planConfig)
       if (!hit) { rejected.push(`日期不在计划内：${act.date}`); continue; }
       if (hit.wk.locked || hit.d.past) { rejected.push(`锁定或过去日期不可换课（${hit.d.date}）`); continue; }
       if (!w) { rejected.push(`课程库中不存在 ID「${cleanUntrustedText(wid, 30)}」，已拦截`); continue; }
+      if (isRed && isRestrictedDate(hit.d.date)) {
+        rejected.push(`健康红灯（${decision.verdict.label}）：禁止在受限日 ${todayStr} 换入/新增训练，仅允许跳过/休息`); continue;
+      }
+      if (isYellow && isRestrictedDate(hit.d.date) && isHardRoleOrW(null, w)) {
+        rejected.push(`健康黄灯（${decision.verdict.label}）：禁止在受限日 ${todayStr} 换入/新增 HI/LONG 课程「${w.id}」`); continue;
+      }
       if (!compliantPoolIds.has(w.id)) { rejected.push(`课程「${w.id}」不在当前合规课程池内（测试课或被过滤开关排除），已拦截`); continue; }
       const wm = calcMetricsFromSegments(getEffectiveSegments(w, flt, {}));
       const isLongSlot = hit.d.role === 'LONG';
@@ -717,7 +751,8 @@ function dryRunPlanEditIntent(intent, plan = STATE.plan, cfg = STATE.planConfig)
     const newFails = afterAudit.items.filter(x => !x.ok).map(x => `${x.name}(${x.detail})`).join('；');
     rejected.push(`审计变差（${beforeAudit.passed}/${beforeAudit.total} → ${afterAudit.passed}/${afterAudit.total}：${newFails}），已禁止直接应用`);
   }
-  return { ok: applied.length > 0 && !auditDegraded, auditDegraded, applied, rejected, warnings, beforeAudit, afterAudit, previewPlan: clone, affectedWeekNums: [...affected] };
+  const reason = (applied.length === 0 && rejected.length) ? rejected[0] : (auditDegraded ? '12项不变量审计变差' : '');
+  return { ok: applied.length > 0 && !auditDegraded, auditDegraded, reason, decision, inj, applied, rejected, warnings, beforeAudit, afterAudit, previewPlan: clone, affectedWeekNums: [...affected] };
 }
 
 // v18.0 + v18.0.1 Module 2: Deterministic pool filter & ranker enforcing daily duration/TSS caps & HI-drop warning

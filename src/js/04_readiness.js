@@ -1,6 +1,6 @@
 // ==================== 5. PRODUCTIVE STATE & LOAD FOCUS ENGINE ====================
 function computeCyclingOnlyCtl(activities) {
-  const rides = (activities || []).filter(a => a.type === 'Ride' || a.type === 'VirtualRide');
+  const rides = (activities || []).filter(a => isRideType(a.type));
   if (!rides.length) return { cyclingCtl: null, cycling28dWeekly: 0, maxRecentRideMin: 0 };
   const byDate = {};
   let maxRecentRideMin = 0;
@@ -75,13 +75,13 @@ function computeProductiveState() {
   let zLow = 0, zHigh = 0, zAna = 0;
   const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 28);
   const cutStr = localDateStr(cutoff);
-  const recActs = STATE.activities.filter(a => (a.start_date_local || '').slice(0, 10) >= cutStr && (a.type === 'Ride' || a.type === 'VirtualRide'));
+  const recActs = STATE.activities.filter(a => (a.start_date_local || '').slice(0, 10) >= cutStr && isRideType(a.type));
   for (const a of recActs) {
     const zt = a.icu_zone_times || [];
     if (zt.length >= 5) {
-      zLow += (zt[0]?.secs || 0) + (zt[1]?.secs || 0);
-      zHigh += (zt[2]?.secs || 0) + (zt[3]?.secs || 0);
-      zAna += (zt[4]?.secs || 0) + (zt[5]?.secs || 0) + (zt[6]?.secs || 0);
+      zLow += zoneSec(zt[0]) + zoneSec(zt[1]);
+      zHigh += zoneSec(zt[2]) + zoneSec(zt[3]);
+      zAna += zoneSec(zt[4]) + zoneSec(zt[5]) + zoneSec(zt[6]);
     } else {
       const m = a.moving_time || 3600;
       const iff = (a.icu_intensity || 70) / 100;
@@ -146,10 +146,10 @@ function computeProductiveState() {
   for (const a of STATE.activities) {
     const dt = (a.start_date_local || '').slice(0, 10);
     if (dt in dailyMap) dailyMap[dt] += Number(a.icu_training_load || 0);
-    if (dt >= cut48Str && dt <= todayStr && (a.type === 'Ride' || a.type === 'VirtualRide')) {
+    if (dt >= cut48Str && dt <= todayStr && isRideType(a.type)) {
       const zt = a.icu_zone_times || [];
       if (zt.length >= 5) {
-        z5Plus48hSec += (zt[4]?.secs || 0) + (zt[5]?.secs || 0) + (zt[6]?.secs || 0);
+        z5Plus48hSec += zoneSec(zt[4]) + zoneSec(zt[5]) + zoneSec(zt[6]);
       } else if ((a.icu_intensity || 0) >= 105) {
         z5Plus48hSec += Math.round((a.moving_time || 0) * 0.35);
       }
@@ -216,11 +216,21 @@ function computeProductiveState() {
   let wkScale = 1.00, allowVo2 = true, useStretch = false, flatLong = false;
   let focusHint = '准备度与体能趋势均衡，按 3:1 递进斜坡执行。';
 
+  const lastWDateStr = latestW ? String(latestW.date || latestW.id || '').slice(0, 10) : '';
+  const wellnessAgeDays = /^\d{4}-\d{2}-\d{2}$/.test(lastWDateStr) ? Math.max(0, dateDiffDays(todayStr, lastWDateStr)) : null;
+  const isStaleWellness = !!(hasWellness && wellnessAgeDays != null && wellnessAgeDays > 3);
+
   if (!hasWellness) {
     rCode = 'neutral'; rLabel = '待同步'; rBadgeCls = 'bg-slate-700/60 text-slate-300 border border-slate-600';
     gCode = 'maintaining'; gLabel = '待同步'; gBadgeCls = 'bg-slate-700/60 text-slate-300 border border-slate-600';
     stateCode = 'UNSYNCED'; status = '待同步数据'; badgeCls = 'bg-slate-700/60 text-slate-300 border border-slate-600';
     focusHint = '尚未同步 Intervals.icu 数据，当前按排班天数与时长/TSS 预算比例排课。';
+  } else if (isStaleWellness) {
+    rCode = 'stale'; rLabel = '数据过期'; rBadgeCls = 'bg-slate-700/60 text-slate-300 border border-slate-600';
+    gCode = 'maintaining'; gLabel = '待同步'; gBadgeCls = 'bg-slate-700/60 text-slate-300 border border-slate-600';
+    stateCode = 'STALE'; status = '数据过期 · 待同步'; badgeCls = 'bg-slate-700/60 text-slate-300 border border-slate-600';
+    wkScale = 1.0; allowVo2 = true; useStretch = false; flatLong = false;
+    focusHint = `最新 wellness 距今已 ${wellnessAgeDays} 天（>3 天），已暂停使用陈旧 HRV/RHR/睡眠计算准备度，请同步最新数据。`;
   } else {
     // Axis 1: Readiness (5 levels) -> controls single-day protection
     if (readiness < 45 || tsb < -28) {
@@ -307,7 +317,8 @@ function computeProductiveState() {
     lowPct, highPct, anaPct,
     rCode, rLabel, rBadgeCls, gCode, gLabel, gBadgeCls,
     stateCode, status, badgeCls, wkScale, allowVo2, useStretch, flatLong, focusHint,
-    hasRealData: hasWellness || recActs.length > 0, readiness: hasWellness ? readiness : null,
+    hasRealData: hasWellness || recActs.length > 0, readiness: (hasWellness && !isStaleWellness) ? readiness : null,
+    wellnessAgeDays, isStaleWellness,
     lastSleep, avgSleep, lastHrv, hrvRecentMed, avgHrv, hrvDeviationSd, lastRhr, rhrRecentMed, rhrDeltaBpm,
     monotony, z5Plus48hMin, treffPi, guardrails, wellnessSummary
   };

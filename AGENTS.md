@@ -1,6 +1,6 @@
-# CP (Cycle planning) (v0.1.9.2) — Antigravity 架构交接书与开发规则
+# CP (Cycle planning) (v0.1.9.3) — Antigravity 架构交接书与开发规则
 
-本项目是 **CP (Cycle planning)（当前版本 v0.1.9.2）**：单文件、零后端、纯前端的骑行 + 射箭自适应训练规划系统，直连 Intervals.icu API，基于佳明数据体系与智能骑行台，支持室内外骑行、补给计算器、本周海报截图分享与反曲/复合弓射箭跨项负荷管理。
+本项目是 **CP (Cycle planning)（当前版本 v0.1.9.3）**：单文件、零后端、纯前端的骑行 + 射箭自适应训练规划系统，直连 Intervals.icu API，基于佳明数据体系与智能骑行台，支持室内外骑行、补给计算器、本周海报截图分享与反曲/复合弓射箭跨项负荷管理。
 
 ## 一、五条开发铁律（修改前必读）
 
@@ -9,7 +9,7 @@
 3. **保护核心数据契约**：
    - `WORKOUT_CATALOG` 必须保持 136 堂课（133 Riduck + 3 户外课，常规池上限 132），0 DSL 错误，0 韩文残留。
    - `auditPlanInvariants()` 的 12 项独立审计 ID 不可随意删减或弱化。
-   - 云端同步命名与 ID 契约不可破坏：`[CAD Wx/Y] 课程名` 与 `external_id = cad_plan_{id}_w{X}of{Y}_{date}`。
+   - 云端同步命名与 ID 契约不可破坏：新写 `[CP Wx/Y] 课程名` 与 `external_id = cp_plan_{id}_w{X}of{Y}_{date}`，并兼容读取/识别旧 `[CAD Wx/Y]` 与 `cad_plan_...`；本地存储新键 `CP_PLANNING_V21_STATE` / `CP_PLANNING_SESSION_SECRETS`（为空时平滑回退迁移旧 `CAD_PLANNING_*`）。
 4. **尊重硬件与训练边界**：
    - Intervals.icu 推送默认采用 **±3% 且总宽度 ≤15W** 的对称功率区间（`Math.floor(7.5/ftp*100)` 封顶），并保留 `singlePointPower` 单点开关；`FTP_RAMP_*` 台阶输出精确单点 `%`，`FTP_TEST_20` 主段保持 `freeride`，短 `SPRINT` 固定单点功率（适配佳明数据体系与智能骑行台 ERG）。
    - 课程库中 91/136 堂为原生自由踏频课（45 堂带目标踏频），`#set-auto-cadence` 自动补踏频默认关闭，不可强制改写原库踏频意图。
@@ -72,7 +72,7 @@ src/
 
 ### 2. 排课器与日历推送契约（v11–v14）
 - **CTL 周响应反演**：`CTL_INV_K ≈ 6.52`，维持期支持 `ctl_floor`，三层 Net CTL 补齐 + 双向 Net CTL 向下裁剪（12 周目标 `maintain 0 / build +4 / breakthrough +7`）。
-- **节假日与第三方保护**：遵循 Intervals.icu 独占 `end_date_local`（`cur < eDt`）；推送时自动跳过已完成骑行、节假日和第三方非 CAD 课表，支持可选 0-TSS 节假日 NOTE 占位。
+- **节假日与第三方保护**：遵循 Intervals.icu 独占 `end_date_local`（`cur < eDt`）；推送时自动跳过已完成骑行、节假日和第三方非 CP/CAD 课表，支持可选 0-TSS 节假日 NOTE 占位。
 - **中途周与补给**：正确处理 `d.past` / `wk.partial`；≥90 分钟课程自动提示 60–90 g/h 碳水补给卡片。
 - **SVG 交互预览**：课程功率图支持悬停提示 `#svg-seg-tooltip`。
 
@@ -83,12 +83,12 @@ src/
 
 ### 4. 云端课表镜像、对账与延续排课（R1–R4，v15）
 - **R1 云端镜像**：同步时并行拉取 `-28d ~ +28d` 的 `WORKOUT` 事件至 `STATE.remotePlannedEvents`。
-- **R2 标题与 ID 标记**：推送课表带 `[CAD Wx/Y]` 前缀与 `external_id`，回读时自动识别当前周序号与总周期。
+- **R2 标题与 ID 标记**：推送课表带 `[CP Wx/Y]` 前缀与 `cp_plan_` `external_id`，回读时同时兼容识别旧 `[CAD Wx/Y]` / `cad_plan_` 并自动提取当前周序号与总周期。
 - **R3 非静默漂移检测**：当 Intervals.icu 当周课表与本地不一致时，弹出 `remote_sync_drift` 提案，不静默覆写。
 - **R4 延续排课与 v16 加固**：`openContinueFromRemoteModal` + `continuePlanFromRemote`：
   - 按真实日历周差对齐锚定周（自动排除 `<W1` 历史旧周与重叠周），`REMOTE_*` 临时课表持久化至 `STATE.remoteWorkoutStubs`；
   - 统一 `getActiveWeek()` / `getWeekByNum()` 解耦 `weekNum` 与数组下标，周日滚动刷新保留 `cycleStartDate`；
-  - 推送采用「先 POST 并校验全部返回 `id`，再清理旧 `cad_plan_` 未配对事件」零丢课机制；
+  - 推送采用「先 POST 并校验全部返回 `id`，再清理旧 `cp_plan_` / `cad_plan_` 未配对事件」零丢课机制；
   - 支持 JSON 档案导出与导入恢复（自动保留现有 API Key）、离线 CSS 兜底、强正则 `validateDsl` 语法校验。
 
 ## 四、关键函数索引（位于 `src/js/` 各模块）
@@ -98,7 +98,8 @@ src/
 - `sanitizeLactateTests(arr)`：v0.1.9.2 共享乳酸样本清洗函数（仅保留有限 `50–600 W` / `0.4–20 mmol/L` 有效条目，防止 DOM XSS 与空指针）
 - `computeActivityHrCurve(hrArr, timeArr, opts)` / `aggregateHrDurationCurve(cacheActs, activities, opts)`：v0.1.9.2 HRDC v2（真实时间戳 1Hz 重采样、固定宽生理边界 `[20, 250]`、缓存 schema v2 指纹失效、排除幽灵活动、阈值努力门槛 LTHR 推算）
 - `computeLactateFitModel(rawPoints)` / `computeMaderMetabolicModel(opts)` / `computeDurabilitySim(opts)`：v0.1.9.2 代谢与耐久实验室（≥5 点与病态过冲护栏、Mader 无平衡根返回 `outside_model_range`、扁平 PDC 仅看 `!vlaOvr`、糖原动态功率与外源糖守恒）
-- `evaluateInjuryStatus(bodyStatus, injuryLog, todayStr)` / `getInjuryChronicStatus(injuryLog, site, todayStr)` / `recordInjuryLog(entry)`：v0.1.9.2 骑行高频伤痛三级拦截、30 天日志与慢性劳损升级，联动 `buildPlanProposals()`（P0 `missed_hi` 抑制）与 `DecisionPacket.injuryContext`
+- `evaluateInjuryStatus(bodyStatus, injuryLog, todayStr)` / `getInjuryChronicStatus(injuryLog, site, todayStr)` / `recordInjuryLog(entry)` / `clearInjuryRedFlags(todayStr)` / `sanitizeInjuryLog(arr)` / `sanitizeBodyStatus(bs)`：v0.1.9.3 骑行高频伤痛三级拦截、严格清洗与原型键防护、粘性 RED + 恢复确认、30 天日志与慢性劳损按去重日期统计，联动 `buildPlanProposals()`（锁定周提示、7日受限提醒与 P0 `missed_hi` 抑制）与 `DecisionPacket.injuryContext`
+- `zoneSec(z)`：v0.1.9.3 共享分区时长适配器（兼容数值秒数组与 `{secs}` 对象）
 - `switchAnalyticsSubtab(subtab)` / `renderAnalyticsTab()`：数据分析 4 子 Tab（体能与负荷 / 功率档案 / 心率与效率 / 代谢与耐久）与惰性 Chart.js 渲染
 - `calcArcheryLoad(o)`：射箭 A-TSS 四分量计算
 - `calcFuelingPlan(cfg, weightKg, ftp)`：v18.2 纯本地确定性补给计算引擎（室内/室外/比赛三模式、共享二维碳水矩阵 `getCarbMatrixPerHr`、SGLT1 每小时单糖当量护栏、水壶碳水封顶与清水瓶拆分、随车水壶上限与补水点一键修正、骑后净脱水补液上限 ≤3000ml 与三档恢复分级、赛前/途中早餐与上管补给贴纸）

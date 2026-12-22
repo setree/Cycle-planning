@@ -39,6 +39,7 @@
   /* Touch Targets on Mobile (<1024px) */
   @media (max-width: 1023px) {
     .gc-tap, #week-tabs button, #body-flag-group button,
+    #btn-sync-mobile, #injury-detail-bar button, #modal-close,
     .ana-subtab-btn, .ana-seg-btn,
     #tab-settings input:not([type="checkbox"]):not([type="radio"]), #tab-settings select,
     #tab-planner input[type="date"], #tab-planner select,
@@ -53,7 +54,6 @@
   input:focus, select:focus, textarea:focus { outline: none; border-color: var(--gc-blue); box-shadow: none; }
   .pill { font-size: 11px; padding: 2px 7px; border-radius: 4px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
   /* O1: Comprehensive offline fallback CSS when Tailwind CDN is unreachable (no !important on .hidden) */
-  .hidden { display: none; }
   .block { display: block; }
   .inline-flex { display: inline-flex; }
   .flex { display: flex; }
@@ -134,6 +134,10 @@
   .p-3 { padding: 0.75rem; }
   .p-4 { padding: 1rem; }
   .p-5 { padding: 1.25rem; }
+  .p-8 { padding: 2rem; }
+  .min-h-\[36px\] { min-height: 36px; }
+  .min-h-\[44px\] { min-height: 44px; }
+  .min-w-\[44px\] { min-width: 44px; }
   .px-2 { padding-left: 0.5rem; padding-right: 0.5rem; }
   .px-2\.5 { padding-left: 0.625rem; padding-right: 0.625rem; }
   .px-3 { padding-left: 0.75rem; padding-right: 0.75rem; }
@@ -224,3 +228,13 @@
     .card { min-width: 0; max-width: 100%; overflow-x: hidden; }
     #plan-active-wrapper, #tab-workouts, #tab-planner, #tab-fueling, #tab-history, #tab-analytics, #tab-settings, #tab-coach { max-width: 100%; min-width: 0; }
   }
+  /* UX-01: Keep .hidden last in cascade so it overrides .flex/.inline-flex/.grid and responsive display classes without !important */
+  .hidden,
+  .hidden.block,
+  .hidden.inline-flex,
+  .hidden.flex,
+  .hidden.grid,
+  .hidden.sm\:inline,
+  .hidden.sm\:inline-flex,
+  .hidden.md\:flex,
+  .hidden.lg\:flex { display: none; }

@@ -97,7 +97,7 @@ async function syncIntervalsData() {
     if (rRemEv.status === 'fulfilled' && rRemEv.value.ok) {
       const rawRem = await rRemEv.value.json();
       STATE.remotePlannedEvents = (rawRem || [])
-        .filter(e => String(e.category || '').toUpperCase() === 'WORKOUT' && (!e.type || e.type === 'Ride' || e.type === 'VirtualRide'))
+        .filter(e => String(e.category || '').toUpperCase() === 'WORKOUT' && (!e.type || isRideType(e.type)))
         .map(e => ({
           id: e.id,
           external_id: e.external_id || '',
@@ -176,11 +176,16 @@ async function pushEventsToIntervals(daysToPush, deleteFromDate = null) {
   // §6 #1 Calendar Push Contract: skip dates with completed cycling rides (>=20m) or remote HOLIDAY/SICK/INJURED events
   const completedDates = new Set(
     (STATE.activities || [])
-      .filter(a => (a.type === 'Ride' || a.type === 'VirtualRide') && (a.moving_time || 0) >= 1200)
+      .filter(a => isRideType(a.type) && (a.moving_time || 0) >= 1200)
       .map(a => (a.start_date_local || '').slice(0, 10))
   );
-  const cadPrefixAny = 'cad_plan_';
-  const planPrefixCheck = `cad_plan_${STATE.plan.id}_`;
+  const cpPrefixAny = 'cp_plan_';
+  const legacyPrefixAny = 'cad_plan_';
+  const isOwnedPlanExt = (extId) => {
+    const s = String(extId || '');
+    return s.startsWith(cpPrefixAny) || s.startsWith(legacyPrefixAny);
+  };
+  const planPrefixCheck = `cp_plan_${STATE.plan.id}_`;
   const occupiedDates = new Set();
   const holidayDates = new Set();
   const holidayFirstDays = new Set();
@@ -196,7 +201,7 @@ async function pushEventsToIntervals(daysToPush, deleteFromDate = null) {
           const cat = String(e.category || '').toUpperCase();
           const sDt = (e.start_date_local || '').slice(0, 10);
           if (!sDt) continue;
-          const isCadOwned = (e.external_id || '').startsWith(cadPrefixAny);
+          const isCadOwned = isOwnedPlanExt(e.external_id);
           if (['HOLIDAY', 'SICK', 'INJURED'].includes(cat)) {
             holidayFirstDays.add(sDt);
             // P1-1: Intervals.icu end_date_local is exclusive; default missing end to 1 day
@@ -228,7 +233,7 @@ async function pushEventsToIntervals(daysToPush, deleteFromDate = null) {
         holNoteAdded.add(d.date);
         payloads.push({
           _expectSteps: 0, category: 'NOTE', start_date_local: `${d.date}T00:00:00`,
-          name: '[CAD] 假期休整占位', external_id: `${planPrefixCheck}hol_${d.date}`,
+          name: '[CP] 假期休整占位', external_id: `${planPrefixCheck}hol_${d.date}`,
           description: '日历契约占位：假期日自动跳过结构化排课（0 TSS）。'
         });
       }
@@ -252,8 +257,8 @@ async function pushEventsToIntervals(daysToPush, deleteFromDate = null) {
       category: 'WORKOUT',
       type: 'Ride',
       start_date_local: `${d.date}T00:00:00`,
-      name: `[CAD W${wk.weekNum}/${STATE.planConfig.weeks || STATE.plan.weeks.length}] ${w.n}`,
-      external_id: `cad_plan_${STATE.plan.id}_w${wk.weekNum}of${STATE.planConfig.weeks || STATE.plan.weeks.length}_${d.date}`,
+      name: `[CP W${wk.weekNum}/${STATE.planConfig.weeks || STATE.plan.weeks.length}] ${w.n}`,
+      external_id: `cp_plan_${STATE.plan.id}_w${wk.weekNum}of${STATE.planConfig.weeks || STATE.plan.weeks.length}_${d.date}`,
       description: dsl
     });
   }
@@ -261,7 +266,7 @@ async function pushEventsToIntervals(daysToPush, deleteFromDate = null) {
 
   const targetDates = new Set(payloads.map(p => p.start_date_local.slice(0, 10)));
   const previewHtml = `
-    <p class="text-xs text-slate-300">${deleteFromDate ? `将先安全写入新课表并校验成功，再清理 <strong>${deleteFromDate}</strong> 起未配对/未完成的旧 CAD 课表（避免失败丢课）。本次` : '将'}写入以下 <strong>${payloads.length}</strong> 堂课表（已通过推送前纯 ASCII 校验，下发后执行步数对齐自检）：</p>
+    <p class="text-xs text-slate-300">${deleteFromDate ? `将先安全写入新课表并校验成功，再清理 <strong>${deleteFromDate}</strong> 起未配对/未完成的旧 CP/CAD 课表（避免失败丢课）。本次` : '将'}写入以下 <strong>${payloads.length}</strong> 堂课表（已通过推送前纯 ASCII 校验，下发后执行步数对齐自检）：</p>
     <ul class="space-y-1 text-xs font-mono text-sky-300 bg-[#0b1018] p-3 rounded-lg border border-garmin-border">
       ${payloads.map(p => `<li>${p.start_date_local.slice(0,10)} · ${esc(p.name)} (${p._expectSteps} 步)</li>`).join('')}
     </ul>
@@ -292,7 +297,7 @@ async function pushEventsToIntervals(daysToPush, deleteFromDate = null) {
               failed.push(`${p.start_date_local.slice(5,10)}(${eItem.message})`);
             }
           }
-          // Only clean up old unpaired/uncompleted CAD events after ALL POSTs return valid IDs (zero data loss)
+          // Only clean up old unpaired/uncompleted CP/CAD events after ALL POSTs return valid IDs (zero data loss)
           if (!failed.length && createdIds.size === payloads.length && (deleteFromDate || existingCadEvents.length)) {
             const rangeEnd = daysToPush.length === 1 ? maxPushDate : addDays(wk.startDate, 6);
             const rangeStart = deleteFromDate || minPushDate;
@@ -303,7 +308,7 @@ async function pushEventsToIntervals(daysToPush, deleteFromDate = null) {
                 const toDel = evs.filter(e => {
                   const sDt = (e.start_date_local || '').slice(0, 10);
                   const inScope = deleteFromDate ? (sDt >= deleteFromDate && sDt <= rangeEnd && sDt >= todayPushStr) : targetDates.has(sDt);
-                  return inScope && (e.external_id || '').startsWith(cadPrefixAny) && !e.paired_activity_id && !completedDates.has(sDt) && !createdIds.has(String(e.id));
+                  return inScope && isOwnedPlanExt(e.external_id) && !e.paired_activity_id && !completedDates.has(sDt) && !createdIds.has(String(e.id));
                 });
                 for (const e of toDel) {
                   const dr = await icuFetch(`/api/v1/athlete/${id}/events/${e.id}`, { method: 'DELETE' });

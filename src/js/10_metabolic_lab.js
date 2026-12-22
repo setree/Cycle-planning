@@ -58,6 +58,16 @@ function computeLactateFitModel(rawPoints) {
     };
   }
   // V7: Monotonicity / decreasing sample guard
+  const minY = Math.min(...pts.map(p => p.lactate));
+  const maxY = Math.max(...pts.map(p => p.lactate));
+  if (maxY - minY < 0.2) {
+    return {
+      version: 'lactate_fit_v2',
+      status: 'unreliable',
+      reason: `样本血乳酸变化幅度过小（极差 ${(maxY - minY).toFixed(2)} mmol/L < 0.20），呈全平台/近平特征，不输出阈值结果`,
+      points: pts, coeffs: null, r2: null, curve: [], lt1LogLog: null, lt1Base05: null, lt2ModDmax: null, obla2: null, obla4: null
+    };
+  }
   if (pts[pts.length - 1].lactate < pts[0].lactate) {
     return {
       version: 'lactate_fit_v2',
@@ -86,7 +96,8 @@ function computeLactateFitModel(rawPoints) {
     return coeffs[0] + coeffs[1] * u + coeffs[2] * u * u + coeffs[3] * u * u * u;
   };
 
-  // V7: Check dense grid for pathological overshoot (< 0 or > 25 mmol/L)
+  // V7 & M1/AN-02: Check dense grid for pathological overshoot (< 0 or > 25 mmol/L) or significant interior decline (oscillation)
+  let prevGridY = null;
   for (let p = minP; p <= maxP; p++) {
     const v = evalP(p);
     if (!Number.isFinite(v) || v < 0 || v > 25) {
@@ -97,6 +108,15 @@ function computeLactateFitModel(rawPoints) {
         points: pts, coeffs: null, r2: null, curve: [], lt1LogLog: null, lt1Base05: null, lt2ModDmax: null, obla2: null, obla4: null
       };
     }
+    if (prevGridY != null && (v - prevGridY) < -0.1) {
+      return {
+        version: 'lactate_fit_v2',
+        status: 'unreliable',
+        reason: `拟合曲线在 ${p}W 处出现显著内部下降（Δ = ${(v - prevGridY).toFixed(2)} mmol/L），存在振荡过拟合风险，不输出阈值结果`,
+        points: pts, coeffs: null, r2: null, curve: [], lt1LogLog: null, lt1Base05: null, lt2ModDmax: null, obla2: null, obla4: null
+      };
+    }
+    prevGridY = v;
   }
 
   const yMean = ys.reduce((s, v) => s + v, 0) / ys.length;
@@ -106,6 +126,14 @@ function computeLactateFitModel(rawPoints) {
     ssRes += Math.pow(ys[i] - evalP(pts[i].power), 2);
   }
   const r2 = ssTot > 1e-12 ? +Math.max(0, Math.min(1, 1 - ssRes / ssTot)).toFixed(4) : null;
+  if (r2 != null && r2 < 0.85) {
+    return {
+      version: 'lactate_fit_v2',
+      status: 'unreliable',
+      reason: `拟合优度过低（R² = ${r2.toFixed(3)} < 0.85），请检查离群点或补充有效阶梯数据`,
+      points: pts, coeffs: null, r2, curve: [], lt1LogLog: null, lt1Base05: null, lt2ModDmax: null, obla2: null, obla4: null
+    };
+  }
 
   const curve = [];
   const step = Math.max(1, Math.round(span / 80));
@@ -190,6 +218,15 @@ function computeLactateFitModel(rawPoints) {
     }
   }
 
+  if (lt1LogLog != null && lt2ModDmax != null && lt1LogLog > lt2ModDmax) {
+    return {
+      version: 'lactate_fit_v2',
+      status: 'unreliable',
+      reason: `计算阈值自相矛盾（LT1 ${lt1LogLog}W > LT2 ${lt2ModDmax}W），请检查测试点分布`,
+      points: pts, coeffs: null, r2, curve: [], lt1LogLog: null, lt1Base05: null, lt2ModDmax: null, obla2: null, obla4: null
+    };
+  }
+
   return {
     version: 'lactate_fit_v2',
     status: 'ready',
@@ -272,8 +309,12 @@ function computeMaderMetabolicModel(opts = {}) {
     const ss = vLaSsAt(p, vlamax);
     const ox = vLaOxAt(p);
     const net = ss - ox;
-    if (prevNet != null && prevNet <= 0 && net >= 0 && (net - prevNet) > 1e-9 && mlssWatts == null) {
-      mlssWatts = Math.round(prevP + (p - prevP) * (-prevNet / (net - prevNet)));
+    if (mlssWatts == null) {
+      if (Math.abs(net) <= 0.05) {
+        mlssWatts = Math.round(p);
+      } else if (prevNet != null && prevNet <= 0 && net >= 0 && (net - prevNet) > 1e-9) {
+        mlssWatts = Math.round(prevP + (p - prevP) * (-prevNet / (net - prevNet)));
+      }
     }
     prevNet = net; prevP = p;
 
@@ -293,7 +334,7 @@ function computeMaderMetabolicModel(opts = {}) {
     curve.push({ watts: p, vLaSs: +ss.toFixed(2), vLaOx: +ox.toFixed(2), netLa: +net.toFixed(2), fatGPerHr, carbGPerHr });
   }
 
-  // V3: Never fabricate mlssWatts = Math.round(ftp) when no equilibrium root is found
+  // V3 & M2/AN-06: Never fabricate mlssWatts or FatMax when outside model equilibrium range
   if (mlssWatts == null) {
     return {
       version: 'mader_v2',
@@ -302,8 +343,8 @@ function computeMaderMetabolicModel(opts = {}) {
       vo2max: +vo2max.toFixed(1),
       vlamax: +vlamax.toFixed(2),
       mlssWatts: null,
-      fatMaxWatts,
-      fatMaxGPerHr: fatMaxGPerHr > 0 ? fatMaxGPerHr : 0,
+      fatMaxWatts: null,
+      fatMaxGPerHr: null,
       curve
     };
   }
@@ -419,17 +460,29 @@ function computeDurabilitySim(opts = {}) {
     ? Math.max(0, bonkMidVal - noCarbVal)
     : (noCarbVal != null && bonkMidVal == null ? (360 - noCarbVal) : 0);
 
+  const lockedEffWatts = Math.round(targetWatts * 0.62);
+  const lockedOx = calcOxAtWatts(lockedEffWatts);
+  const lockedChoOxPerHr = +(lockedOx.totalChoPerMin * 60).toFixed(1);
+  const lockedFatOxPerHr = +(lockedOx.fatPerMin * 60).toFixed(1);
+
   const notices = [];
   if (rawExo > exoCap) notices.push(`吸收上限约 ${exoCap} g/h，超出部分未计入有效氧化。${exoDualSource ? '' : '勾选 1:0.8 双源可将上限提升至 90 g/h。'}`);
   if (unoxidizedExoPerHr > 0.5 && effExoPerHr < cappedExoPerHr) {
     notices.push(`设定补碳 (${rawExo} g/h) 超过目标强度总碳水氧化需求 (${choOxPerHr} g/h)，约 ${unoxidizedExoPerHr} g/h 未氧化（可能带来胃肠负担），未计入有效糖原节省。`);
   }
   if (powerPct >= 88) notices.push('当前强度接近阈值/甜区，高糖酵解消耗会导致糖原快速下降，建议按区间窗保守端安排补碳。');
+  if (bonkMidVal != null) {
+    const exoCoversLocked = cappedExoPerHr >= lockedChoOxPerHr;
+    notices.push(`第 ${bonkMidVal}m 进入受限阶段（功率降至 ${lockedEffWatts}W），碳水/脂肪氧化降至 ${lockedChoOxPerHr} / ${lockedFatOxPerHr} g/h${exoCoversLocked ? '，外源补碳覆盖全部需求故平台停滞' : ''}。`);
+  }
 
   return {
     version: 'durability_sim_v2',
     status: 'ready',
     targetWatts,
+    lockedEffWatts,
+    lockedChoOxPerHr,
+    lockedFatOxPerHr,
     effExoPerHr,
     unoxidizedExoPerHr,
     exoCap,
@@ -488,10 +541,12 @@ function renderMetabolicLab(allowChart = false) {
   renderLactatePointsList();
   const ftp = Math.max(50, Number(STATE.settings.ftp) || 180);
   const wt = Math.max(35, Number(STATE.settings.weight) || 68);
-  // V13: Only treat P5m as measured when 90d PDC actually covers >= 300s
-  const maxPdcSec = (STATE.powerCurve90d && Array.isArray(STATE.powerCurve90d.secs) && STATE.powerCurve90d.secs.length)
-    ? Math.max(...STATE.powerCurve90d.secs) : 0;
-  const p5m = maxPdcSec >= 300 ? expectedPowerFromCurve(STATE.powerCurve90d, 300) : null;
+  // V13 & M5/AN-09: Only treat P5m as measured when 90d PDC spans across 300s (min <= 300 && max >= 300)
+  const pdcSecs = (STATE.powerCurve90d && Array.isArray(STATE.powerCurve90d.secs) && STATE.powerCurve90d.secs.length)
+    ? STATE.powerCurve90d.secs.map(Number).filter(Number.isFinite) : [];
+  const minPdcSec = pdcSecs.length ? Math.min(...pdcSecs) : Infinity;
+  const maxPdcSec = pdcSecs.length ? Math.max(...pdcSecs) : 0;
+  const p5m = (minPdcSec <= 300 && maxPdcSec >= 300) ? expectedPowerFromCurve(STATE.powerCurve90d, 300) : null;
 
   const lacRes = computeLactateFitModel(STATE.lactateTests);
   const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
@@ -539,7 +594,7 @@ function renderMetabolicLab(allowChart = false) {
       dSimState.vlamaxOverride > 0 ? `VLamax 覆写=${dSimState.vlamaxOverride}` : ''
     ].filter(Boolean).join('、');
     if (madRes.status === 'ready') {
-      madSt.innerHTML = `<span class="text-emerald-300 font-semibold">启发式模拟就绪</span> · 基于 ${p5m ? `90d P5m=${p5m}W（实测覆盖）` : '1.20×FTP 估算（曲线不足 5m）'} 与 FTP=${ftp}W、体重 ${wt}kg${ovrNote ? `（已生效：${esc(ovrNote)}）` : ''}。非血乳酸实测，MLSS 代理值与实测偏差约 ±5–10%。`;
+      madSt.innerHTML = `<span class="text-emerald-300 font-semibold">启发式模拟就绪</span> · 基于 ${p5m ? `90d P5m=${p5m}W（实测覆盖）` : '1.20×FTP 估算（曲线未覆盖 5m）'} 与 FTP=${ftp}W、体重 ${wt}kg${ovrNote ? `（已生效：${esc(ovrNote)}）` : ''}。由 FTP 锚定的启发式构造值（未实测血乳酸）。`;
     } else if (madRes.status === 'outside_model_range') {
       madSt.innerHTML = `<span class="text-amber-300 font-semibold">超出模型平衡范围</span> · ${esc(madRes.reason)}`;
     } else {

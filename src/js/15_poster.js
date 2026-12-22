@@ -390,7 +390,7 @@ function renderWeekShareCanvas(wk, opts = {}) {
   ctx.fillText('CP (Cycle planning) · 自适应骑行训练系统', W / 2, footY + 33);
   ctx.textAlign = 'left';
 
-  const filename = `cad_plan_W${wk.weekNum}_${wk.startDate || 'week'}.png`;
+  const filename = `cp_plan_W${wk.weekNum}_${wk.startDate || 'week'}.png`;
   return { canvas, dataUrl: canvas.toDataURL('image/png'), filename };
 }
 
@@ -703,7 +703,7 @@ document.getElementById('btn-export-backup').addEventListener('click', () => {
   safeCopy.settings.icuKey = ''; safeCopy.settings.llmKey = ''; safeCopy.settings.garminKey = '';
   safeCopy.coachChat = [];
   const blob = new Blob([JSON.stringify(safeCopy, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `cad_planning_backup_${localDateStr(new Date())}.json`; a.click();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `cp_planning_backup_${localDateStr(new Date())}.json`; a.click();
   toast('已导出本地档案（已自动脱敏 API Key 与 AI 对话记录）', 'ok');
 });
 const btnImpBk = document.getElementById('btn-import-backup');
@@ -714,9 +714,17 @@ if (btnImpBk && inpImpBk) {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     const prevState = STATE;
+    const prevCatalogLen = WORKOUT_CATALOG.length;
+    const addedCatalogIds = [];
+    const addedStubIds = [];
     try {
       const parsed = JSON.parse(await file.text());
-      if (!parsed || typeof parsed !== 'object' || !parsed.planConfig) throw new Error('非有效 CP (Cycle planning) 备份文件');
+      if (!parsed || typeof parsed !== 'object' || !parsed.planConfig || typeof parsed.planConfig !== 'object') {
+        throw new Error('非有效 CP (Cycle planning) 备份文件');
+      }
+      if (parsed.plan != null && (typeof parsed.plan !== 'object' || !Array.isArray(parsed.plan.weeks))) {
+        throw new Error('备份文件中的计划结构无效（缺少 weeks 数组）');
+      }
       const curKeys = { icuKey: STATE.settings.icuKey, llmKey: STATE.settings.llmKey, garminKey: STATE.settings.garminKey };
       STATE = {
         ...defaultState(),
@@ -735,23 +743,31 @@ if (btnImpBk && inpImpBk) {
           activities: { ...((parsed.hrCurveCache && typeof parsed.hrCurveCache.activities === 'object') ? parsed.hrCurveCache.activities : {}) }
         },
         lactateTests: sanitizeLactateTests(parsed.lactateTests),
-        injuryLog: Array.isArray(parsed.injuryLog) ? parsed.injuryLog.filter(x => x && typeof x === 'object' && typeof x.date === 'string') : [],
+        injuryLog: sanitizeInjuryLog(parsed.injuryLog),
+        bodyStatus: sanitizeBodyStatus(parsed.bodyStatus),
         durabilitySim: {
           ...defaultState().durabilitySim,
           ...(parsed.durabilitySim && typeof parsed.durabilitySim === 'object' ? parsed.durabilitySim : {})
         }
       };
       if (STATE.remoteWorkoutStubs && typeof STATE.remoteWorkoutStubs === 'object') {
-        Object.values(STATE.remoteWorkoutStubs).forEach(st => { if (st && st.id && !CATALOG_BY_ID[st.id]) CATALOG_BY_ID[st.id] = st; });
+        Object.values(STATE.remoteWorkoutStubs).forEach(st => {
+          if (st && st.id && !CATALOG_BY_ID[st.id]) { CATALOG_BY_ID[st.id] = st; addedStubIds.push(st.id); }
+        });
       }
       if (Array.isArray(STATE.customWorkouts)) {
-        STATE.customWorkouts.forEach(cw => { if (cw && cw.id && !CATALOG_BY_ID[cw.id]) { WORKOUT_CATALOG.push(cw); CATALOG_BY_ID[cw.id] = cw; } });
+        STATE.customWorkouts.forEach(cw => {
+          if (cw && cw.id && !CATALOG_BY_ID[cw.id]) { WORKOUT_CATALOG.push(cw); CATALOG_BY_ID[cw.id] = cw; addedCatalogIds.push(cw.id); }
+        });
       }
       if (STATE.weeklyCrossByWeek) { Object.values(STATE.weeklyCrossByWeek).forEach(arr => { if (Array.isArray(arr)) arr.forEach(migrateArcheryItem); }); backfillCrossDates(STATE.plan); }
       renderAll();
       saveState();
       toast('已成功导入备份档案（原有 API Key 已自动保留）！', 'ok');
     } catch (err) {
+      WORKOUT_CATALOG.length = prevCatalogLen;
+      addedCatalogIds.forEach(id => { delete CATALOG_BY_ID[id]; });
+      addedStubIds.forEach(id => { delete CATALOG_BY_ID[id]; });
       STATE = prevState;
       try { renderAll(); } catch (_) {}
       toast(`导入备份失败：${err.message}`, 'err');
@@ -890,6 +906,17 @@ const bindMaderInp = (id, field, minV, maxV) => {
     saveState();
     renderMetabolicLab(true);
   });
+  el.addEventListener('blur', () => {
+    if (!STATE.durabilitySim) STATE.durabilitySim = defaultState().durabilitySim;
+    const raw = el.value.trim();
+    if (raw === '') return;
+    const val = Number(raw);
+    if (!Number.isFinite(val) || val < minV || val > maxV) {
+      const activeVal = STATE.durabilitySim[field];
+      el.value = activeVal > 0 ? String(activeVal) : '';
+      toast(`参数超出允许范围 [${minV}–${maxV}]，已恢复为当前生效值${activeVal > 0 ? ` (${activeVal})` : '（自动推算）'}`, 'warn');
+    }
+  });
 };
 bindMaderInp('mader-vo2-override', 'vo2maxOverride', 30, 88);
 bindMaderInp('mader-vla-override', 'vlamaxOverride', 0.20, 1.00);
@@ -934,11 +961,13 @@ if (btnDurSync) btnDurSync.addEventListener('click', () => {
     if (!STATE.durabilitySim) STATE.durabilitySim = defaultState().durabilitySim;
     const hrs = Math.max(0.5, (plan.durationMin || 60) / 60);
     STATE.durabilitySim.exoCarbPerHr = Math.min(90, Math.round((plan.totalCarbPlanned || 0) / hrs / 5) * 5);
-    // V12: Infer real dual-source status from selected FUEL_PRESETS items
+    // NU-05: Respect user's actual dual-source checkbox state (fallback to FUEL_PRESETS only when field is missing)
     const fc = STATE.fuelingConfig || {};
-    const gelMainDual = !!(FUEL_PRESETS?.gelMain?.[fc.gelMain?.preset]?.dual ?? fc.gelMain?.dual);
-    const gelCaffDual = !!(fc.gelCaff?.enabled && (FUEL_PRESETS?.gelCaff?.[fc.gelCaff?.preset]?.dual ?? fc.gelCaff?.dual));
-    const drinkDual = !!(FUEL_PRESETS?.drink?.[fc.drink?.preset]?.dual ?? fc.drink?.dual);
+    const isIndoorFuel = fc.mode === 'indoor';
+    const gelMainDual = !!(fc.gelMain?.dual ?? FUEL_PRESETS?.gelMain?.[fc.gelMain?.preset]?.dual);
+    const caffEnabled = isIndoorFuel ? !!fc.indoorCaffEnabled : !!fc.gelCaff?.enabled;
+    const gelCaffDual = !!(caffEnabled && (fc.gelCaff?.dual ?? FUEL_PRESETS?.gelCaff?.[fc.gelCaff?.preset]?.dual));
+    const drinkDual = !!(fc.drink?.dual ?? FUEL_PRESETS?.drink?.[fc.drink?.preset]?.dual);
     STATE.durabilitySim.exoDualSource = gelMainDual || gelCaffDual || drinkDual;
     saveState();
     renderMetabolicLab(true);

@@ -304,7 +304,12 @@ let STATE = defaultState();
 let _saveWarned = false;
 function loadState() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    let raw = localStorage.getItem(STORAGE_KEY);
+    let migratedLegacy = false;
+    if (!raw) {
+      const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (legacyRaw) { raw = legacyRaw; migratedLegacy = true; }
+    }
     if (raw) {
       let parsed = null;
       try {
@@ -313,6 +318,9 @@ function loadState() {
         try { localStorage.setItem(STORAGE_KEY + '_corrupt', raw); } catch (_) {}
         setTimeout(() => toast('本地档案损坏，已备份原文至 _corrupt 键并重置默认状态', 'err'), 300);
         return;
+      }
+      if (migratedLegacy) {
+        try { localStorage.setItem(STORAGE_KEY, raw); } catch (_) {}
       }
       STATE = {
         ...defaultState(),
@@ -331,7 +339,8 @@ function loadState() {
           activities: { ...((parsed.hrCurveCache && typeof parsed.hrCurveCache.activities === 'object') ? parsed.hrCurveCache.activities : {}) }
         },
         lactateTests: sanitizeLactateTests(parsed.lactateTests),
-        injuryLog: Array.isArray(parsed.injuryLog) ? parsed.injuryLog.filter(x => x && typeof x === 'object' && typeof x.date === 'string') : [],
+        injuryLog: sanitizeInjuryLog(parsed.injuryLog),
+        bodyStatus: sanitizeBodyStatus(parsed.bodyStatus),
         durabilitySim: {
           ...defaultState().durabilitySim,
           ...(parsed.durabilitySim && typeof parsed.durabilitySim === 'object' ? parsed.durabilitySim : {})
@@ -358,12 +367,20 @@ function loadState() {
       STATE.settings.ftpBasis = { value: STATE.settings.ftp || 180, source: 'manual', cert: 'self_reported', appliedAt: '', alternatives: {} };
     }
     if (STATE.settings.icuKeySessionOnly) {
-      const sRaw = sessionStorage.getItem(SESSION_SECRET_KEY);
+      let sRaw = sessionStorage.getItem(SESSION_SECRET_KEY);
+      let migratedLegacySecret = false;
+      if (!sRaw) {
+        const legacySRaw = sessionStorage.getItem(LEGACY_SESSION_SECRET_KEY);
+        if (legacySRaw) { sRaw = legacySRaw; migratedLegacySecret = true; }
+      }
       if (sRaw) {
         const sec = JSON.parse(sRaw);
         STATE.settings.icuKey = sec.icuKey || '';
         STATE.settings.llmKey = sec.llmKey || '';
         STATE.settings.garminKey = sec.garminKey || '';
+        if (migratedLegacySecret) {
+          try { sessionStorage.setItem(SESSION_SECRET_KEY, sRaw); } catch (_) {}
+        }
       }
     }
   } catch (e) {
@@ -411,7 +428,39 @@ function toast(msg, type = 'info') {
   setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3400);
 }
 
+let _modalPrevFocus = null;
+function _getModalFocusable() {
+  const dlg = document.getElementById('modal-backdrop');
+  if (!dlg) return [];
+  return Array.from(dlg.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+    .filter(el => el.offsetParent !== null);
+}
+function _onModalKeydown(e) {
+  const bd = document.getElementById('modal-backdrop');
+  if (!bd || bd.classList.contains('hidden')) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    closeModal();
+    return;
+  }
+  if (e.key === 'Tab') {
+    const focusables = _getModalFocusable();
+    if (!focusables.length) return;
+    const first = focusables[0], last = focusables[focusables.length - 1];
+    if (e.shiftKey) {
+      if (document.activeElement === first || !bd.contains(document.activeElement)) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (document.activeElement === last || !bd.contains(document.activeElement)) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+}
 function openModal(title, bodyHtml, actions) {
+  const bd = document.getElementById('modal-backdrop');
+  if (bd.classList.contains('hidden')) _modalPrevFocus = document.activeElement || null;
   document.getElementById('modal-title').textContent = title;
   document.getElementById('modal-body').innerHTML = bodyHtml;
   const actBox = document.getElementById('modal-actions');
@@ -423,9 +472,20 @@ function openModal(title, bodyHtml, actions) {
     btn.addEventListener('click', () => { if (a.onClick) a.onClick(); if (!a.keepOpen) closeModal(); });
     actBox.appendChild(btn);
   });
-  document.getElementById('modal-backdrop').classList.remove('hidden');
+  bd.classList.remove('hidden');
+  document.addEventListener('keydown', _onModalKeydown);
+  const focusables = _getModalFocusable();
+  if (focusables.length) focusables[0].focus();
 }
-function closeModal() { document.getElementById('modal-backdrop').classList.add('hidden'); }
+function closeModal() {
+  const bd = document.getElementById('modal-backdrop');
+  if (bd) bd.classList.add('hidden');
+  document.removeEventListener('keydown', _onModalKeydown);
+  if (_modalPrevFocus && typeof _modalPrevFocus.focus === 'function') {
+    try { _modalPrevFocus.focus(); } catch (_) {}
+  }
+  _modalPrevFocus = null;
+}
 document.getElementById('modal-close').addEventListener('click', closeModal);
 document.getElementById('modal-backdrop').addEventListener('click', e => { if (e.target.id === 'modal-backdrop' || e.target.id === 'modal-center') closeModal(); });
 

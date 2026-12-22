@@ -3,10 +3,16 @@ const WORKOUT_CATALOG = __CATALOG_JSON__;
 const CATALOG_BY_ID = Object.fromEntries(WORKOUT_CATALOG.map(w => [w.id, w]));
 
 // ==================== 2. PERSISTENT STATE (AUTO-SAVE) ====================
-const APP_VERSION = 'v0.1.9.2';
+const APP_VERSION = 'v0.1.9.3';
 const isRideType = t => /Ride$/i.test(String(t || ''));
-const STORAGE_KEY = 'CAD_PLANNING_V21_STATE';
-const SESSION_SECRET_KEY = 'CAD_PLANNING_SESSION_SECRETS';
+const zoneSec = z => { const v = (typeof z === 'number') ? z : (z && z.secs != null ? z.secs : 0); return (Number.isFinite(Number(v)) && Number(v) > 0) ? Number(v) : 0; };
+const hasOwnKey = (obj, k) => !!(obj && typeof k === 'string' && Object.prototype.hasOwnProperty.call(obj, k));
+const VALID_BODY_CODES = new Set(['ok', 'doms', 'joint', 'neck_up', 'neck_down']);
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const STORAGE_KEY = 'CP_PLANNING_V21_STATE';
+const LEGACY_STORAGE_KEY = 'CAD_PLANNING_V21_STATE';
+const SESSION_SECRET_KEY = 'CP_PLANNING_SESSION_SECRETS';
+const LEGACY_SESSION_SECRET_KEY = 'CAD_PLANNING_SESSION_SECRETS';
 const DAY_NAMES = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 
@@ -60,30 +66,100 @@ const INJURY_SITE_META = {
   }
 };
 
+function sanitizeInjuryLog(arr) {
+  if (!Array.isArray(arr)) return [];
+  const out = [];
+  for (const x of arr) {
+    if (!x || typeof x !== 'object') continue;
+    const date = typeof x.date === 'string' ? x.date.slice(0, 10) : '';
+    if (!ISO_DATE_RE.test(date)) continue;
+    const code = VALID_BODY_CODES.has(x.code) ? x.code : null;
+    if (code !== 'joint' && code !== 'neck_down') continue;
+    let site = null;
+    if (code === 'joint') {
+      site = (typeof x.site === 'string' && hasOwnKey(INJURY_SITE_META, x.site)) ? x.site : 'other';
+    }
+    let vas = null;
+    if (code === 'joint' && x.vas != null && x.vas !== '') {
+      const nv = Number(x.vas);
+      if (Number.isFinite(nv) && nv >= 0 && nv <= 10) vas = nv;
+    }
+    const redFlags = code === 'neck_down' ? true : (x.redFlags === true);
+    const cleared = x.cleared === true;
+    out.push({ date, code, site, vas, redFlags, ...(cleared ? { cleared: true } : {}) });
+  }
+  return out;
+}
+
+function sanitizeBodyStatus(bs) {
+  if (!bs || typeof bs !== 'object') return { code: 'ok', date: '' };
+  const code = VALID_BODY_CODES.has(bs.code) ? bs.code : 'ok';
+  const date = (typeof bs.date === 'string' && ISO_DATE_RE.test(bs.date.slice(0, 10))) ? bs.date.slice(0, 10) : '';
+  if (code === 'joint') {
+    const site = (typeof bs.site === 'string' && hasOwnKey(INJURY_SITE_META, bs.site)) ? bs.site : null;
+    let vas = null;
+    if (bs.vas != null && bs.vas !== '') {
+      const nv = Number(bs.vas);
+      if (Number.isFinite(nv) && nv >= 0 && nv <= 10) vas = nv;
+    }
+    return { code: 'joint', date, site, vas, redFlags: bs.redFlags === true };
+  }
+  if (code === 'neck_down') {
+    return { code: 'neck_down', date, redFlags: true };
+  }
+  return { code, date };
+}
+
 function recordInjuryLog(entry) {
-  if (!entry || !entry.date || entry.code !== 'joint') return;
+  if (!entry || !entry.date || !ISO_DATE_RE.test(String(entry.date).slice(0, 10))) return;
+  if (entry.code !== 'joint' && entry.code !== 'neck_down') return;
   if (!Array.isArray(STATE.injuryLog)) STATE.injuryLog = [];
-  const site = INJURY_SITE_META[entry.site] ? entry.site : 'other';
-  const rec = {
-    date: String(entry.date).slice(0, 10),
-    code: 'joint',
-    site,
-    vas: (entry.vas != null && Number.isFinite(Number(entry.vas))) ? Number(entry.vas) : null,
-    redFlags: !!entry.redFlags
-  };
-  const idx = STATE.injuryLog.findIndex(x => x && x.date === rec.date && (x.site || 'other') === rec.site);
-  if (idx >= 0) STATE.injuryLog[idx] = rec;
-  else STATE.injuryLog.push(rec);
-  const cutoff = addDays(rec.date, -30);
+  const date = String(entry.date).slice(0, 10);
+  if (entry.code === 'neck_down') {
+    const rec = { date, code: 'neck_down', site: null, vas: null, redFlags: true, cleared: false };
+    const idx = STATE.injuryLog.findIndex(x => x && x.date === date && x.code === 'neck_down');
+    if (idx >= 0) STATE.injuryLog[idx] = rec;
+    else STATE.injuryLog.push(rec);
+  } else {
+    const site = (typeof entry.site === 'string' && hasOwnKey(INJURY_SITE_META, entry.site)) ? entry.site : 'other';
+    const rawVas = (entry.vas != null && entry.vas !== '' && Number.isFinite(Number(entry.vas)) && Number(entry.vas) >= 0 && Number(entry.vas) <= 10) ? Number(entry.vas) : null;
+    const newRed = entry.redFlags === true;
+    const idx = STATE.injuryLog.findIndex(x => x && x.date === date && x.code === 'joint' && (x.site || 'other') === site);
+    if (idx >= 0 && !entry._reset) {
+      const old = STATE.injuryLog[idx];
+      const oldVas = (old.vas != null && Number.isFinite(Number(old.vas))) ? Number(old.vas) : null;
+      const mergedVas = (oldVas != null && rawVas != null) ? Math.max(oldVas, rawVas) : (rawVas != null ? rawVas : oldVas);
+      const mergedRed = (old.redFlags === true) || newRed;
+      STATE.injuryLog[idx] = { date, code: 'joint', site, vas: mergedVas, redFlags: mergedRed, cleared: false };
+    } else {
+      STATE.injuryLog.push({ date, code: 'joint', site, vas: rawVas, redFlags: newRed, cleared: false });
+    }
+  }
+  const cutoff = addDays(date, -30);
   STATE.injuryLog = STATE.injuryLog.filter(x => x && typeof x.date === 'string' && x.date >= cutoff);
+}
+
+function clearInjuryRedFlags(todayStr) {
+  const tStr = (typeof todayStr === 'string' && ISO_DATE_RE.test(todayStr.slice(0, 10))) ? todayStr.slice(0, 10) : localDateStr(new Date());
+  const winStart = addDays(tStr, -6);
+  if (Array.isArray(STATE.injuryLog)) {
+    for (const x of STATE.injuryLog) {
+      if (!x || typeof x.date !== 'string') continue;
+      const d = x.date.slice(0, 10);
+      if (d >= winStart && d <= tStr) {
+        x.cleared = true;
+      }
+    }
+  }
+  STATE.bodyStatus = { code: 'ok', date: tStr };
 }
 
 function getInjuryChronicStatus(injuryLog, site, todayStr) {
   const list = Array.isArray(injuryLog) ? injuryLog : [];
-  const targetSite = site || 'other';
+  const targetSite = (typeof site === 'string' && hasOwnKey(INJURY_SITE_META, site)) ? site : 'other';
   const relevant = list.filter(x =>
-    x && x.date && (x.site || 'other') === targetSite &&
-    ((x.vas != null && Number(x.vas) >= 3) || x.redFlags)
+    x && x.date && x.code === 'joint' && (x.site || 'other') === targetSite &&
+    ((x.vas != null && Number(x.vas) >= 3) || x.redFlags === true)
   );
   const daySet = new Set(relevant.map(x => String(x.date).slice(0, 10)));
   let consecutiveDays = 0;
@@ -93,25 +169,51 @@ function getInjuryChronicStatus(injuryLog, site, todayStr) {
     cur = addDays(cur, -1);
   }
   const winStart = todayStr ? addDays(String(todayStr).slice(0, 10), -13) : '';
-  const recurrences14d = relevant.filter(x => {
+  const winDaySet = new Set();
+  for (const x of relevant) {
     const d = String(x.date).slice(0, 10);
-    return (!winStart || d >= winStart) && (!todayStr || d <= todayStr);
-  }).length;
+    if ((!winStart || d >= winStart) && (!todayStr || d <= todayStr)) winDaySet.add(d);
+  }
+  const recurrences14d = winDaySet.size;
   const isChronic = consecutiveDays >= 3 || recurrences14d >= 3;
   return { isChronic, consecutiveDays, recurrences14d };
 }
 
+function getUnclearedStickyRed(injuryLog, todayStr) {
+  const list = Array.isArray(injuryLog) ? injuryLog : [];
+  if (!todayStr || !ISO_DATE_RE.test(String(todayStr).slice(0, 10))) return null;
+  const tStr = String(todayStr).slice(0, 10);
+  const winStart = addDays(tStr, -6);
+  const candidates = list.filter(x => {
+    if (!x || typeof x.date !== 'string' || x.cleared === true) return false;
+    const d = x.date.slice(0, 10);
+    if (d < winStart || d > tStr) return false;
+    return x.code === 'neck_down' || x.redFlags === true || (x.code === 'joint' && x.vas != null && Number(x.vas) >= 6);
+  }).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  return candidates.length ? candidates[0] : null;
+}
+
 function evaluateInjuryStatus(bodyStatus, injuryLog, todayStr) {
-  const bs = (bodyStatus && bodyStatus.date === todayStr) ? bodyStatus : { code: 'ok', date: '' };
+  const bs = (bodyStatus && bodyStatus.date === todayStr) ? sanitizeBodyStatus(bodyStatus) : { code: 'ok', date: '' };
   const code = bs.code || 'ok';
+  const stickyRec = getUnclearedStickyRed(injuryLog, todayStr);
   if (code === 'neck_down') {
-    return { code, level: 'red', site: null, vas: null, redFlags: true, isChronic: false, consecutiveDays: 0, recurrences14d: 0, restriction: 'rest', advice: '出现发烧、胸闷或颈部以下症状时严禁训练，请充分休息并必要时就医。', label: '医学红线（颈下/发烧）' };
+    return { code, level: 'red', site: null, vas: null, redFlags: true, isChronic: false, consecutiveDays: 0, recurrences14d: 0, stickyRed: true, restriction: 'rest', advice: '出现发烧、胸闷或颈部以下症状时严禁训练，请充分休息并必要时就医。恢复后请点击「已评估/恢复确认」。', label: '医学红线（颈下/发烧）' };
   }
   if (code === 'joint') {
+    if (bs.site == null && bs.vas == null && bs.redFlags !== true) {
+      return {
+        code, level: 'yellow', site: null, vas: null, redFlags: false, pendingDetail: true, stickyRed: false,
+        isChronic: false, consecutiveDays: 0, recurrences14d: 0,
+        restriction: 'no_hi_long',
+        advice: '请选择具体不适部位、严重度或红旗症状以完成评估并写入伤病日志（暂按保守黄灯保护提示）。',
+        label: '伤痛待确认（请选择部位/严重度）'
+      };
+    }
     const hasVas = bs.vas != null && Number.isFinite(Number(bs.vas));
     const vas = hasVas ? Number(bs.vas) : null;
-    const redFlags = !!bs.redFlags;
-    const site = INJURY_SITE_META[bs.site] ? bs.site : 'other';
+    const redFlags = bs.redFlags === true;
+    const site = (typeof bs.site === 'string' && hasOwnKey(INJURY_SITE_META, bs.site)) ? bs.site : 'other';
     const meta = INJURY_SITE_META[site];
     const chronic = getInjuryChronicStatus(injuryLog, site, todayStr);
     const siteHint = `${meta.label}：${meta.avoid}；Fit 排查：${meta.fit}。`;
@@ -122,32 +224,58 @@ function evaluateInjuryStatus(bodyStatus, injuryLog, todayStr) {
         chronic.isChronic ? `慢性劳损警示（连续 ${chronic.consecutiveDays} 天 / 14 天复发 ${chronic.recurrences14d} 次）` : ''
       ].filter(Boolean).join(' · ');
       return {
-        code, level: 'red', site, vas, redFlags, ...chronic,
+        code, level: 'red', site, vas, redFlags, ...chronic, stickyRed: true,
         restriction: 'rest',
-        advice: `红灯停练：${why}。${siteHint}${chronic.isChronic ? ' 建议停练评估并做专业 Bike Fit 排查。' : ''}`,
+        advice: `红灯停练：${why}。${siteHint}${chronic.isChronic ? ' 建议停练评估并做专业 Bike Fit 排查。' : ''} 恢复后请点击「已评估/恢复确认」。`,
         label: `伤痛红灯（${meta.label}）`
       };
     }
     if (vas == null || vas >= 3) {
+      if (stickyRec) {
+        return {
+          code, level: 'red', site, vas, redFlags, ...chronic, stickyRed: true,
+          restriction: 'rest',
+          advice: `过去 7 天内存在未清除红灯记录（${stickyRec.date}），当前保持红灯保护。待评估确认恢复后可点击「已评估/恢复确认」。${siteHint}`,
+          label: `伤痛红灯持续（待复核 · ${meta.label}）`
+        };
+      }
       return {
-        code, level: 'yellow', site, vas, redFlags, ...chronic,
+        code, level: 'yellow', site, vas, redFlags, ...chronic, stickyRed: false,
         restriction: 'no_hi_long',
-        advice: `黄灯降级：拦截今日高强/长骑。${siteHint}${vas == null ? '（旧存档未记录严重度，按保守黄灯处理）' : ''}`,
+        advice: `黄灯降级：建议拦截今日高强/长骑。${siteHint}${vas == null ? '（未记录严重度，按保守黄灯处理）' : ''}`,
         label: `伤痛黄灯（${meta.label}）`
       };
     }
+    if (stickyRec) {
+      return {
+        code, level: 'red', site, vas, redFlags, ...chronic, stickyRed: true,
+        restriction: 'rest',
+        advice: `过去 7 天内存在未清除红灯记录（${stickyRec.date}），当前保持红灯保护。待评估确认恢复后可点击「已评估/恢复确认」。${siteHint}`,
+        label: `伤痛红灯持续（待复核 · ${meta.label}）`
+      };
+    }
     return {
-      code, level: 'green', site, vas, redFlags, ...chronic,
+      code, level: 'green', site, vas, redFlags, ...chronic, stickyRed: false,
       restriction: 'monitor',
       advice: `轻度观察（VAS ${vas}）：不强制取消常规课，热身阶段留意疼痛变化，如加重立即降阶。${siteHint}`,
       label: `轻度不适（${meta.label}）`
     };
   }
+  if (stickyRec) {
+    const sLabel = stickyRec.code === 'neck_down' ? '医学红线（颈下/发烧）' : (INJURY_SITE_META[stickyRec.site] ? INJURY_SITE_META[stickyRec.site].label : '伤痛');
+    return {
+      code: stickyRec.code, level: 'red', site: stickyRec.site || null, vas: stickyRec.vas ?? null,
+      redFlags: stickyRec.redFlags === true, isChronic: false, consecutiveDays: 0, recurrences14d: 0,
+      stickyRed: true, stickyDate: stickyRec.date, restriction: 'rest',
+      advice: `过去 7 天（${stickyRec.date}）存在未清除的红灯记录（${sLabel}），系统保持粘性红灯保护。若已完全恢复，请点击「已评估/恢复确认」。`,
+      label: `红灯持续（待复核 · ${sLabel}）`
+    };
+  }
   if (code === 'neck_up') {
-    return { code, level: 'yellow', site: null, vas: null, redFlags: false, isChronic: false, consecutiveDays: 0, recurrences14d: 0, restriction: 'no_hi', advice: '颈部以上轻症：建议降为轻松 Z1/Z2，禁高强。', label: '颈上轻症' };
+    return { code, level: 'yellow', site: null, vas: null, redFlags: false, isChronic: false, consecutiveDays: 0, recurrences14d: 0, stickyRed: false, restriction: 'no_hi', advice: '颈部以上轻症：建议降为轻松 Z1/Z2，禁高强。', label: '颈上轻症' };
   }
   if (code === 'doms') {
-    return { code, level: 'green', site: null, vas: null, redFlags: false, isChronic: false, consecutiveDays: 0, recurrences14d: 0, restriction: 'monitor', advice: '肌肉轻度酸痛：充分热身，关注后程体感。', label: '轻度酸痛' };
+    return { code, level: 'green', site: null, vas: null, redFlags: false, isChronic: false, consecutiveDays: 0, recurrences14d: 0, stickyRed: false, restriction: 'monitor', advice: '肌肉轻度酸痛：充分热身，关注后程体感。', label: '轻度酸痛' };
   }
-  return { code: 'ok', level: 'none', site: null, vas: null, redFlags: false, isChronic: false, consecutiveDays: 0, recurrences14d: 0, restriction: 'none', advice: '身体信号正常，按计划执行。', label: '状态正常' };
+  return { code: 'ok', level: 'none', site: null, vas: null, redFlags: false, isChronic: false, consecutiveDays: 0, recurrences14d: 0, stickyRed: false, restriction: 'none', advice: '身体信号正常，按计划执行。', label: '状态正常' };
 }

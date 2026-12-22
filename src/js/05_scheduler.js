@@ -230,8 +230,16 @@ function buildWeekPlan(wNum, pool, prod, recentIds, contextOpts = {}) {
   // P2-2: G4 ACWR > 1.50 linkage -> reduce 1 HI slot & scale weekly TSS x0.85 on active live week
   const g4Window = (contextOpts.applyLiveState !== undefined) ? contextOpts.applyLiveState : (wNum <= 2);
   const g4Active = !!(g4Window && !isDeload && !isTaper && prod.acwr != null && prod.acwr > 1.50);
+  const liveCriticalRest = !!(applyLiveState && (prod.rCode === 'critical_rest' || (prod.tsb != null && prod.tsb <= -28) || (prod.acwr != null && prod.acwr > 1.50)));
+  const g2Active = !!(applyLiveState && (prod.guardrails || []).some(g => g.code === 'G2'));
   const effHiPref = (isDeload && cfg.gentleDeload) ? '1' : (g4Active ? (cfg.hiPref === '3' ? '2' : '1') : cfg.hiPref);
   const roles = allocateWeeklyRoles(cfg.trainDays, cfg.longDays, effHiPref);
+  // CO-06: On critical_rest / TSB <= -28 / ACWR > 1.5, downgrade all W1 HI slots to REC/LOW (Z1-Z2)
+  if (liveCriticalRest && !isDeload && !isTaper) {
+    for (let ri = 0; ri < roles.length; ri++) {
+      if (roles[ri].startsWith('HI')) roles[ri] = (ri % 2 === 0 ? 'REC' : 'LOW');
+    }
+  }
   // Q1: On 6-7 day high-frequency schedules, convert 1 non-key LOW/REC day to full REST during deload weeks
   const rawTrainCount = roles.filter(r => r !== 'REST').length;
   let deloadDayDrop = false;
@@ -321,6 +329,14 @@ function buildWeekPlan(wNum, pool, prod, recentIds, contextOpts = {}) {
     else if (lim.wkTssEn) targetWkTss = Math.min(lim.wkTssMax, targetWkTss);
     targetWkTss = Math.min(targetWkTss, capMax);
     if (needConsolidate) targetWkTss = Math.min(targetWkTss, Math.round(Math.min(lim.wkTssEn ? lim.wkTssMax : capMax, capMax) * 0.90));
+    // CO-07: Cap first week after deload to min(prevBuildTss, round(deloadTss * 1.35))
+    if (contextOpts.prevDeloadTss != null && contextOpts.prevDeloadTss > 0) {
+      const postDeloadCap = Math.min(
+        contextOpts.prevBuildTss > 0 ? contextOpts.prevBuildTss : Infinity,
+        Math.round(contextOpts.prevDeloadTss * 1.35)
+      );
+      targetWkTss = Math.min(targetWkTss, postDeloadCap);
+    }
   } else {
     // v17.3 (Q2): Wire gentleDeload 0.60 directly into deload target
     targetWkTss = Math.round(refBuild * (cfg.gentleDeload ? 0.60 : (deloadDayDrop ? 0.61 : (goalMode === 'maintain' ? 0.68 : 0.73))));
@@ -340,20 +356,27 @@ function buildWeekPlan(wNum, pool, prod, recentIds, contextOpts = {}) {
 
   const minWorkHiSec = (isDeload || isTaper) ? 0 : Math.min(900, Math.round(wdMax * 60 * 0.24));
   // Taper keeps short sharp intensity (does NOT forbid VO2!), while deload & maintain forbid VO2
-  const forbidVo2 = (goalMode === 'maintain' || isDeload || !liveAllowVo2) ? ['VO2MAX', 'APP_VO2'] : [];
+  // CO-06: When G2 / G4 / !liveAllowVo2 triggers, forbid ALL Z4+ high-intensity purposes (not just VO2MAX/APP_VO2)
+  const ALL_HI_PURPOSES = ['VO2MAX', 'APP_VO2', 'ANAEROBIC', 'HIIT', 'THRD', 'OVER_UNDER', 'SST', 'HILL_REPEATS', 'APP_HILL', 'SPRINT', 'APP_SPRINT', 'SPT', 'APP_CRIT', 'APP_ROAD', 'APP_FTP', 'APP_TT', 'APP_CLIMB', 'APP_GRAVEL', 'APP_GROUP', 'FTP_TEST', 'LOW_CADENCE_TORQUE'];
+  const forbidAllHi = !!(g2Active || g4Active || (applyLiveState && !liveAllowVo2));
+  const forbidVo2 = forbidAllHi ? ALL_HI_PURPOSES : ((goalMode === 'maintain' || isDeload || !liveAllowVo2) ? ['VO2MAX', 'APP_VO2'] : []);
   const forbidIds = (isCrossTransfer && wNum <= 6) ? ['THRD_1X40', 'THRD_2X25'] : [];
 
-  let hi1Purposes = isDeload
-    ? (cfg.gentleDeload ? ['APP_BASE', 'BASE', 'TEMPO'] : ['APP_FTP', 'APP_BASE', 'TEMPO', 'SST'])
-    : (phase === '阈值与有氧上限期' || phase === '峰值整合期' ? ['THRD', 'APP_FTP', 'SST', 'APP_TT'] : ['SST', 'APP_FTP', 'THRD', 'TEMPO']);
-  let hi2Purposes = isDeload
-    ? (cfg.gentleDeload ? ['APP_BASE', 'BASE'] : ['APP_FTP', 'APP_BASE', 'TEMPO'])
-    : (!liveAllowVo2 ? ['SST', 'TEMPO', 'APP_FTP']
-      : (prod.anaPct < 6 ? ['VO2MAX', 'APP_VO2', 'OVER_UNDER', 'THRD']
-        : (wNum % 2 === 1 ? ['THRD', 'OVER_UNDER', 'APP_FTP'] : ['VO2MAX', 'APP_VO2', 'OVER_UNDER'])));
+  let hi1Purposes = forbidAllHi
+    ? ['BASE', 'APP_BASE', 'ENDURANCE', 'APP_AEROBIC', 'APP_RETURN', 'RECOVERY']
+    : (isDeload
+      ? (cfg.gentleDeload ? ['APP_BASE', 'BASE', 'TEMPO'] : ['APP_FTP', 'APP_BASE', 'TEMPO', 'SST'])
+      : (phase === '阈值与有氧上限期' || phase === '峰值整合期' ? ['THRD', 'APP_FTP', 'SST', 'APP_TT'] : ['SST', 'APP_FTP', 'THRD', 'TEMPO']));
+  let hi2Purposes = forbidAllHi
+    ? ['BASE', 'APP_BASE', 'ENDURANCE', 'APP_AEROBIC', 'RECOVERY']
+    : (isDeload
+      ? (cfg.gentleDeload ? ['APP_BASE', 'BASE'] : ['APP_FTP', 'APP_BASE', 'TEMPO'])
+      : (!liveAllowVo2 ? ['BASE', 'APP_BASE', 'ENDURANCE', 'APP_AEROBIC']
+        : (prod.anaPct < 6 ? ['VO2MAX', 'APP_VO2', 'OVER_UNDER', 'THRD']
+          : (wNum % 2 === 1 ? ['THRD', 'OVER_UNDER', 'APP_FTP'] : ['VO2MAX', 'APP_VO2', 'OVER_UNDER']))));
 
   let phenotypeNote = '';
-  if (!isDeload) {
+  if (!isDeload && !forbidAllHi) {
     if (isCrossTransfer && wNum <= 4) {
       hi1Purposes = ['SST', 'APP_FTP', 'TEMPO', 'APP_RETURN'];
       hi2Purposes = ['SST', 'OVER_UNDER', 'APP_FTP', 'TEMPO'];
@@ -384,7 +407,7 @@ function buildWeekPlan(wNum, pool, prod, recentIds, contextOpts = {}) {
       }
     }
   }
-  const hi3Purposes = ['SST', 'TEMPO', 'APP_FTP', 'THRD'];
+  const hi3Purposes = forbidAllHi ? ['BASE', 'APP_BASE', 'ENDURANCE', 'RECOVERY'] : ['SST', 'TEMPO', 'APP_FTP', 'THRD'];
 
   const usedThisWeek = new Set();
   const days = [];
@@ -758,9 +781,18 @@ function generateFullPlan(persist = true) {
   let recentIds = new Set();
   const usageCounts = {};
 
+  let lastBuildTss = null;
+  let prevDeloadTss = null;
   for (let wNum = 1; wNum <= cfg.weeks; wNum++) {
-    const res = buildWeekPlan(wNum, pool, prod, recentIds, { usageCounts });
+    const res = buildWeekPlan(wNum, pool, prod, recentIds, { usageCounts, prevBuildTss: lastBuildTss, prevDeloadTss });
     weeks.push(res.week);
+    const wkSumTss = getWeekSummary(res.week, cfg.filters).sumTss;
+    if (res.week.isDeload) {
+      prevDeloadTss = wkSumTss;
+    } else {
+      lastBuildTss = wkSumTss;
+      prevDeloadTss = null;
+    }
     recentIds = res.usedIds;
     res.usedIds.forEach(id => { usageCounts[id] = (usageCounts[id] || 0) + 1; });
   }
@@ -768,7 +800,7 @@ function generateFullPlan(persist = true) {
   const todayStr = localDateStr(new Date());
   const completedRideDates = new Set(
     (STATE.activities || [])
-      .filter(a => (a.type === 'Ride' || a.type === 'VirtualRide') && (a.moving_time || 0) >= 1200)
+      .filter(a => isRideType(a.type) && (a.moving_time || 0) >= 1200)
       .map(a => (a.start_date_local || '').slice(0, 10))
   );
   const w1 = weeks[0];

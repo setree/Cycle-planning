@@ -84,6 +84,7 @@ if (typeof tailwind !== 'undefined') {
   /* Touch Targets on Mobile (<1024px) */
   @media (max-width: 1023px) {
     .gc-tap, #week-tabs button, #body-flag-group button,
+    #btn-sync-mobile, #injury-detail-bar button, #modal-close,
     .ana-subtab-btn, .ana-seg-btn,
     #tab-settings input:not([type="checkbox"]):not([type="radio"]), #tab-settings select,
     #tab-planner input[type="date"], #tab-planner select,
@@ -98,7 +99,6 @@ if (typeof tailwind !== 'undefined') {
   input:focus, select:focus, textarea:focus { outline: none; border-color: var(--gc-blue); box-shadow: none; }
   .pill { font-size: 11px; padding: 2px 7px; border-radius: 4px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
   /* O1: Comprehensive offline fallback CSS when Tailwind CDN is unreachable (no !important on .hidden) */
-  .hidden { display: none; }
   .block { display: block; }
   .inline-flex { display: inline-flex; }
   .flex { display: flex; }
@@ -179,6 +179,10 @@ if (typeof tailwind !== 'undefined') {
   .p-3 { padding: 0.75rem; }
   .p-4 { padding: 1rem; }
   .p-5 { padding: 1.25rem; }
+  .p-8 { padding: 2rem; }
+  .min-h-\[36px\] { min-height: 36px; }
+  .min-h-\[44px\] { min-height: 44px; }
+  .min-w-\[44px\] { min-width: 44px; }
   .px-2 { padding-left: 0.5rem; padding-right: 0.5rem; }
   .px-2\.5 { padding-left: 0.625rem; padding-right: 0.625rem; }
   .px-3 { padding-left: 0.75rem; padding-right: 0.75rem; }
@@ -269,6 +273,16 @@ if (typeof tailwind !== 'undefined') {
     .card { min-width: 0; max-width: 100%; overflow-x: hidden; }
     #plan-active-wrapper, #tab-workouts, #tab-planner, #tab-fueling, #tab-history, #tab-analytics, #tab-settings, #tab-coach { max-width: 100%; min-width: 0; }
   }
+  /* UX-01: Keep .hidden last in cascade so it overrides .flex/.inline-flex/.grid and responsive display classes without !important */
+  .hidden,
+  .hidden.block,
+  .hidden.inline-flex,
+  .hidden.flex,
+  .hidden.grid,
+  .hidden.sm\:inline,
+  .hidden.sm\:inline-flex,
+  .hidden.md\:flex,
+  .hidden.lg\:flex { display: none; }
 </style>
 </head>
 <body class="min-h-screen pb-20 lg:pb-6 overflow-x-hidden bg-[#0B0E11] text-[#F3F4F6]">
@@ -279,8 +293,8 @@ if (typeof tailwind !== 'undefined') {
     <div class="w-8 h-8 rounded bg-[#007CC3] flex items-center justify-center text-white font-bold text-xs tracking-wider shrink-0">CP</div>
     <div class="min-w-0">
       <div class="flex items-center gap-1.5">
-        <span class="text-sm font-bold text-[#F3F4F6] tracking-tight truncate">CP (Cycle planning)</span>
-        <span id="hdr-version-badge" class="pill bg-[#151A21] text-[#8B949E] border border-[#262E3A] font-mono">v0.1.9.2</span>
+        <h1 class="text-sm font-bold text-[#F3F4F6] tracking-tight truncate">CP (Cycle planning)</h1>
+        <span id="hdr-version-badge" class="pill bg-[#151A21] text-[#8B949E] border border-[#262E3A] font-mono">v0.1.9.3</span>
       </div>
       <div class="text-[11px] text-[#8B949E] font-mono truncate mt-0.5" id="hdr-subline">FTP — · 课程池加载中</div>
     </div>
@@ -334,7 +348,7 @@ if (typeof tailwind !== 'undefined') {
   <div class="flex items-center gap-2 min-w-0">
     <div class="w-7 h-7 rounded bg-[#007CC3] flex items-center justify-center text-white font-bold text-[11px] shrink-0">CP</div>
     <span class="text-sm font-bold text-[#F3F4F6] truncate">CP (Cycle planning)</span>
-    <span class="pill bg-[#151A21] text-[#8B949E] border border-[#262E3A] font-mono shrink-0">v0.1.9.2</span>
+    <span class="pill bg-[#151A21] text-[#8B949E] border border-[#262E3A] font-mono shrink-0">v0.1.9.3</span>
   </div>
   <div class="flex items-center gap-1.5 shrink-0">
     <button type="button" id="btn-coach-mobile" data-tab="coach" class="hidden min-h-[36px] px-2.5 py-1 rounded bg-[#151A21] border border-[#007CC3] text-[#00A8E8] text-xs font-semibold shrink-0">AI教练</button>
@@ -353,7 +367,7 @@ if (typeof tailwind !== 'undefined') {
   <section id="tab-workouts" class="space-y-5">
     <!-- Empty State (No Pre-generated Plan) -->
     <div id="plan-empty-state" class="hidden card card-top-blue p-8 text-center space-y-4">
-      <div class="w-12 h-12 rounded-2xl bg-garmin-blue/20 border border-garmin-blue/40 mx-auto flex items-center justify-center text-sky-400 text-xl font-bold">CAD</div>
+      <div class="w-12 h-12 rounded-2xl bg-garmin-blue/20 border border-garmin-blue/40 mx-auto flex items-center justify-center text-sky-400 text-xl font-bold">CP</div>
       <div class="space-y-1.5 max-w-lg mx-auto">
         <h2 class="text-lg font-bold text-white">尚未生成训练计划</h2>
         <p class="text-xs md:text-sm text-slate-400">系统不会自动预生成课表或预置任何个人凭证。你可以先在「系统设置」输入 FTP 与 Intervals.icu 凭证（输入后自动本地保存），再前往「排课工具」配置约束与课程池开关后生成你的长期计划。</p>
@@ -427,6 +441,7 @@ if (typeof tailwind !== 'undefined') {
           <button type="button" data-bflag="neck_down" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">颈下/发烧</button>
         </div>
         <span id="body-flag-hint" class="text-[11px] text-slate-400 ml-auto"></span>
+        <button type="button" id="btn-injury-clear" class="hidden px-2 py-0.5 rounded border border-emerald-500/50 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-[11px] font-medium transition">已评估/恢复确认</button>
       </div>
       <!-- Progressive disclosure secondary inline bar for joint/tendon/back injuries -->
       <div id="injury-detail-bar" class="hidden flex flex-col gap-2 mt-2 p-2.5 rounded-lg bg-[#0d131d] border border-amber-500/35 text-xs">
@@ -441,9 +456,9 @@ if (typeof tailwind !== 'undefined') {
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-slate-400 shrink-0">严重度：</span>
-          <button type="button" data-inj-vas="2" class="px-2 py-1 rounded border text-[11px] transition">轻度 (1–3)</button>
-          <button type="button" data-inj-vas="4" class="px-2 py-1 rounded border text-[11px] transition">中度 (4–6)</button>
-          <button type="button" data-inj-vas="7" class="px-2 py-1 rounded border text-[11px] transition">重度/锐痛 (7–10)</button>
+          <button type="button" data-inj-vas="2" class="px-2 py-1 rounded border text-[11px] transition">轻度 (VAS 1–2)</button>
+          <button type="button" data-inj-vas="4" class="px-2 py-1 rounded border text-[11px] transition">中度 (VAS 3–5)</button>
+          <button type="button" data-inj-vas="7" class="px-2 py-1 rounded border text-[11px] transition">重度/锐痛 (VAS 6–10)</button>
           <label class="inline-flex items-center gap-1.5 text-[11px] text-rose-300 cursor-pointer ml-1">
             <input type="checkbox" id="inj-redflags" class="rounded">
             <span>伴麻木、放射痛、肿胀或静息痛</span>
@@ -758,7 +773,7 @@ if (typeof tailwind !== 'undefined') {
 
       <!-- Archery / Cross-sport CAD Stacked Load -->
       <div class="lg:col-span-5 card card-top-red p-5 space-y-4">
-        <h3 class="text-base font-bold text-white">当周射箭 / 跨项 CAD 叠加补偿</h3>
+        <h3 class="text-base font-bold text-white">当周射箭 / 跨项负荷叠加补偿</h3>
         <p class="text-xs text-slate-400">采用 <strong>A-TSS 四分量模型</strong>（等长 38% + 神经 32% + 代谢 20% + 姿势 10%），手表无胸带自动按低置信 HR 处理；A-TSS 按 <code>0.30</code> 部分计入骑行 CTL、<code>0.60</code> 计入系统疲劳，动态阈值触发次日高强度保护。</p>
         <label class="flex items-center gap-2 text-xs text-slate-300 bg-[#0d131d] border border-garmin-border rounded-lg px-2.5 py-2 cursor-pointer">
           <input type="checkbox" id="arch-count-ctl" checked class="w-4 h-4 accent-rose-500">
@@ -886,11 +901,11 @@ if (typeof tailwind !== 'undefined') {
               <span id="ana-growth-badge" class="pill bg-sky-500/15 text-sky-300">体能维持</span>
             </div>
           </div>
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-            <div><div class="text-[11px] text-slate-400">CTL 体能</div><div id="ana-ctl" class="text-lg font-mono font-bold text-sky-400">--</div></div>
-            <div><div class="text-[11px] text-slate-400">ATL 疲劳</div><div id="ana-atl" class="text-lg font-mono font-bold text-amber-400">--</div></div>
-            <div><div class="text-[11px] text-slate-400" title="EWMA 急性/慢性负荷比 (ATL ÷ CTL)">ACWR(EWMA)</div><div id="ana-acwr" class="text-lg font-mono font-bold text-emerald-400">--</div></div>
-            <div><div class="text-[11px] text-slate-400">准备度</div><div id="ana-ready" class="text-lg font-mono font-bold text-purple-400">--</div></div>
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <div class="min-w-0"><div class="text-[11px] text-slate-400">CTL 体能</div><div id="ana-ctl" class="text-lg font-mono font-bold text-sky-400">--</div></div>
+            <div class="min-w-0"><div class="text-[11px] text-slate-400">ATL 疲劳</div><div id="ana-atl" class="text-lg font-mono font-bold text-amber-400">--</div></div>
+            <div class="min-w-0"><div class="text-[11px] text-slate-400 truncate" title="EWMA 急性/慢性负荷比 (ATL ÷ CTL)">ACWR</div><div id="ana-acwr" class="text-lg font-mono font-bold text-emerald-400">--</div></div>
+            <div class="min-w-0"><div class="text-[11px] text-slate-400">准备度</div><div id="ana-ready" class="text-lg font-mono font-bold text-purple-400">--</div></div>
           </div>
           <div id="ana-wellness-line" class="text-[11px] font-mono text-slate-400">睡眠 -- · HRV -- · 静息心率 --</div>
           <p id="ana-prod-desc" class="text-xs text-slate-300 leading-relaxed">同步 Intervals 后自动核算 5×6 二维状态矩阵，解耦单日保护与周负荷方向。</p>
@@ -1236,7 +1251,7 @@ if (typeof tailwind !== 'undefined') {
         <div id="meta-panel-lactate" class="space-y-3">
           <div class="flex flex-wrap items-end gap-2 bg-[#0d131d] border border-garmin-border rounded-lg p-3">
             <div>
-              <label class="block text-[11px] text-slate-400 mb-1">功率 (W)</label>
+              <label for="lac-inp-power" class="block text-[11px] text-slate-400 mb-1">功率 (W)</label>
               <input type="number" id="lac-inp-power" min="50" max="600" step="5" placeholder="例如 180" class="w-24 px-2.5 py-1.5 text-xs font-mono">
             </div>
             <div>
@@ -1280,11 +1295,11 @@ if (typeof tailwind !== 'undefined') {
           <div class="flex flex-wrap items-end justify-between gap-2 bg-[#0d131d] border border-garmin-border rounded-lg p-3">
             <div class="flex flex-wrap items-end gap-2.5">
               <div>
-                <label class="block text-[11px] text-slate-400 mb-1">VO2max 覆写 (ml/kg/min，可选)</label>
+                <label for="mader-vo2-override" class="block text-[11px] text-slate-400 mb-1">VO2max 覆写 (ml/kg/min，可选)</label>
                 <input type="number" id="mader-vo2-override" min="30" max="88" step="0.5" placeholder="留空自动推算" class="w-36 px-2.5 py-1.5 text-xs font-mono">
               </div>
               <div>
-                <label class="block text-[11px] text-slate-400 mb-1">VLamax 覆写 (mmol/L/s，可选)</label>
+                <label for="mader-vla-override" class="block text-[11px] text-slate-400 mb-1">VLamax 覆写 (mmol/L/s，可选)</label>
                 <input type="number" id="mader-vla-override" min="0.20" max="1.00" step="0.02" placeholder="留空由 FTP 反解" class="w-36 px-2.5 py-1.5 text-xs font-mono">
               </div>
               <button type="button" id="btn-mader-reset" class="ana-seg-btn px-3 py-1.5">清除覆写</button>
@@ -1306,7 +1321,7 @@ if (typeof tailwind !== 'undefined') {
             <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
               <div class="text-[11px] text-slate-400">MLSS 代理值（基于 FTP 估算）</div>
               <div id="mader-kpi-mlss" class="text-base font-mono font-bold text-amber-400 mt-0.5">--</div>
-              <div class="text-[10px] font-mono text-slate-500 mt-0.5">与实测存在 ±5–10% 偏差</div>
+              <div class="text-[10px] font-mono text-slate-500 mt-0.5">基于 FTP 锚定估算（非实测）</div>
             </div>
             <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
               <div class="text-[11px] text-slate-400">FatMax 峰值（估算）</div>
@@ -1438,11 +1453,11 @@ if (typeof tailwind !== 'undefined') {
         </div>
         <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
           <div>
-            <label class="block text-[11px] text-[#8B949E] mb-1">当前 FTP (W)</label>
+            <label for="set-ftp" class="block text-[11px] text-[#8B949E] mb-1">当前 FTP (W)</label>
             <input type="number" id="set-ftp" value="180" min="80" max="450" class="w-full px-2.5 py-1.5 text-sm font-mono">
           </div>
           <div>
-            <label class="block text-[11px] text-[#8B949E] mb-1">体重 (kg)</label>
+            <label for="set-weight" class="block text-[11px] text-[#8B949E] mb-1">体重 (kg)</label>
             <input type="number" id="set-weight" value="68" min="35" max="150" step="0.1" class="w-full px-2.5 py-1.5 text-sm font-mono">
           </div>
           <div>
@@ -1720,10 +1735,10 @@ if (typeof tailwind !== 'undefined') {
               <div class="min-w-0">
                 <label class="block text-[11px] text-[#8B949E] mb-1">目标强度 (Z2 起算)</label>
                 <select id="fuel-out-zone" class="w-full px-2.5 py-1.5 text-sm">
-                  <option value="Z2">Z2 有氧耐力</option>
-                  <option value="Z3">Z3 节奏 / 团练拉扯</option>
-                  <option value="Z4">Z4 阈值 / 比赛主力</option>
-                  <option value="Z5+">Z5+ 高强绕圈 / 冲刺赛</option>
+                  <option value="Z2">Z2 有氧耐力 (56–75%)</option>
+                  <option value="Z3">Z3 节奏 / 团练拉扯 (76–90%)</option>
+                  <option value="Z4">Z4 阈值 / 比赛主力 (91–105%)</option>
+                  <option value="Z5+">Z5+ 高强绕圈 / 冲刺赛 (&gt;105%)</option>
                 </select>
               </div>
               <div class="min-w-0">
@@ -2013,12 +2028,12 @@ if (typeof tailwind !== 'undefined') {
 </nav>
 
 <!-- Generic In-Page Modal -->
-<div id="modal-backdrop" class="hidden fixed inset-0 z-50 bg-[#0B0E11]/85">
+<div id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title" class="hidden fixed inset-0 z-50 bg-[#0B0E11]/85">
   <div id="modal-center" class="w-full h-full flex items-center justify-center p-4">
   <div class="card max-w-xl w-full p-5 space-y-4 max-h-[85vh] overflow-y-auto">
     <div class="flex items-center justify-between border-b border-garmin-border pb-2.5">
       <h3 id="modal-title" class="text-base font-bold text-white">确认操作</h3>
-      <button id="modal-close" class="text-slate-400 hover:text-white text-lg px-2">&times;</button>
+      <button id="modal-close" type="button" aria-label="关闭弹窗" class="text-slate-400 hover:text-white text-lg min-h-[44px] min-w-[44px] flex items-center justify-center rounded">&times;</button>
     </div>
     <div id="modal-body" class="text-sm text-slate-300 space-y-3"></div>
     <div id="modal-actions" class="flex flex-wrap justify-end gap-2 pt-2 border-t border-garmin-border"></div>
@@ -2027,7 +2042,7 @@ if (typeof tailwind !== 'undefined') {
 </div>
 
 <!-- Toast Container -->
-<div id="toast-box" class="fixed top-16 right-4 z-50 space-y-2 pointer-events-none"></div>
+<div id="toast-box" aria-live="polite" role="status" class="fixed top-16 right-4 z-50 space-y-2 pointer-events-none"></div>
 
 <script>
 // ==================== 1. EMBEDDED 133 RIDUCK + 3 OUTDOOR TEMPLATES ====================
@@ -2035,10 +2050,16 @@ const WORKOUT_CATALOG = [{"id":"ANA_1MIN","f":"base","n":"ANAEROBIC 8X1 MINUTE",
 const CATALOG_BY_ID = Object.fromEntries(WORKOUT_CATALOG.map(w => [w.id, w]));
 
 // ==================== 2. PERSISTENT STATE (AUTO-SAVE) ====================
-const APP_VERSION = 'v0.1.9.2';
+const APP_VERSION = 'v0.1.9.3';
 const isRideType = t => /Ride$/i.test(String(t || ''));
-const STORAGE_KEY = 'CAD_PLANNING_V21_STATE';
-const SESSION_SECRET_KEY = 'CAD_PLANNING_SESSION_SECRETS';
+const zoneSec = z => { const v = (typeof z === 'number') ? z : (z && z.secs != null ? z.secs : 0); return (Number.isFinite(Number(v)) && Number(v) > 0) ? Number(v) : 0; };
+const hasOwnKey = (obj, k) => !!(obj && typeof k === 'string' && Object.prototype.hasOwnProperty.call(obj, k));
+const VALID_BODY_CODES = new Set(['ok', 'doms', 'joint', 'neck_up', 'neck_down']);
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const STORAGE_KEY = 'CP_PLANNING_V21_STATE';
+const LEGACY_STORAGE_KEY = 'CAD_PLANNING_V21_STATE';
+const SESSION_SECRET_KEY = 'CP_PLANNING_SESSION_SECRETS';
+const LEGACY_SESSION_SECRET_KEY = 'CAD_PLANNING_SESSION_SECRETS';
 const DAY_NAMES = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 
@@ -2092,30 +2113,100 @@ const INJURY_SITE_META = {
   }
 };
 
+function sanitizeInjuryLog(arr) {
+  if (!Array.isArray(arr)) return [];
+  const out = [];
+  for (const x of arr) {
+    if (!x || typeof x !== 'object') continue;
+    const date = typeof x.date === 'string' ? x.date.slice(0, 10) : '';
+    if (!ISO_DATE_RE.test(date)) continue;
+    const code = VALID_BODY_CODES.has(x.code) ? x.code : null;
+    if (code !== 'joint' && code !== 'neck_down') continue;
+    let site = null;
+    if (code === 'joint') {
+      site = (typeof x.site === 'string' && hasOwnKey(INJURY_SITE_META, x.site)) ? x.site : 'other';
+    }
+    let vas = null;
+    if (code === 'joint' && x.vas != null && x.vas !== '') {
+      const nv = Number(x.vas);
+      if (Number.isFinite(nv) && nv >= 0 && nv <= 10) vas = nv;
+    }
+    const redFlags = code === 'neck_down' ? true : (x.redFlags === true);
+    const cleared = x.cleared === true;
+    out.push({ date, code, site, vas, redFlags, ...(cleared ? { cleared: true } : {}) });
+  }
+  return out;
+}
+
+function sanitizeBodyStatus(bs) {
+  if (!bs || typeof bs !== 'object') return { code: 'ok', date: '' };
+  const code = VALID_BODY_CODES.has(bs.code) ? bs.code : 'ok';
+  const date = (typeof bs.date === 'string' && ISO_DATE_RE.test(bs.date.slice(0, 10))) ? bs.date.slice(0, 10) : '';
+  if (code === 'joint') {
+    const site = (typeof bs.site === 'string' && hasOwnKey(INJURY_SITE_META, bs.site)) ? bs.site : null;
+    let vas = null;
+    if (bs.vas != null && bs.vas !== '') {
+      const nv = Number(bs.vas);
+      if (Number.isFinite(nv) && nv >= 0 && nv <= 10) vas = nv;
+    }
+    return { code: 'joint', date, site, vas, redFlags: bs.redFlags === true };
+  }
+  if (code === 'neck_down') {
+    return { code: 'neck_down', date, redFlags: true };
+  }
+  return { code, date };
+}
+
 function recordInjuryLog(entry) {
-  if (!entry || !entry.date || entry.code !== 'joint') return;
+  if (!entry || !entry.date || !ISO_DATE_RE.test(String(entry.date).slice(0, 10))) return;
+  if (entry.code !== 'joint' && entry.code !== 'neck_down') return;
   if (!Array.isArray(STATE.injuryLog)) STATE.injuryLog = [];
-  const site = INJURY_SITE_META[entry.site] ? entry.site : 'other';
-  const rec = {
-    date: String(entry.date).slice(0, 10),
-    code: 'joint',
-    site,
-    vas: (entry.vas != null && Number.isFinite(Number(entry.vas))) ? Number(entry.vas) : null,
-    redFlags: !!entry.redFlags
-  };
-  const idx = STATE.injuryLog.findIndex(x => x && x.date === rec.date && (x.site || 'other') === rec.site);
-  if (idx >= 0) STATE.injuryLog[idx] = rec;
-  else STATE.injuryLog.push(rec);
-  const cutoff = addDays(rec.date, -30);
+  const date = String(entry.date).slice(0, 10);
+  if (entry.code === 'neck_down') {
+    const rec = { date, code: 'neck_down', site: null, vas: null, redFlags: true, cleared: false };
+    const idx = STATE.injuryLog.findIndex(x => x && x.date === date && x.code === 'neck_down');
+    if (idx >= 0) STATE.injuryLog[idx] = rec;
+    else STATE.injuryLog.push(rec);
+  } else {
+    const site = (typeof entry.site === 'string' && hasOwnKey(INJURY_SITE_META, entry.site)) ? entry.site : 'other';
+    const rawVas = (entry.vas != null && entry.vas !== '' && Number.isFinite(Number(entry.vas)) && Number(entry.vas) >= 0 && Number(entry.vas) <= 10) ? Number(entry.vas) : null;
+    const newRed = entry.redFlags === true;
+    const idx = STATE.injuryLog.findIndex(x => x && x.date === date && x.code === 'joint' && (x.site || 'other') === site);
+    if (idx >= 0 && !entry._reset) {
+      const old = STATE.injuryLog[idx];
+      const oldVas = (old.vas != null && Number.isFinite(Number(old.vas))) ? Number(old.vas) : null;
+      const mergedVas = (oldVas != null && rawVas != null) ? Math.max(oldVas, rawVas) : (rawVas != null ? rawVas : oldVas);
+      const mergedRed = (old.redFlags === true) || newRed;
+      STATE.injuryLog[idx] = { date, code: 'joint', site, vas: mergedVas, redFlags: mergedRed, cleared: false };
+    } else {
+      STATE.injuryLog.push({ date, code: 'joint', site, vas: rawVas, redFlags: newRed, cleared: false });
+    }
+  }
+  const cutoff = addDays(date, -30);
   STATE.injuryLog = STATE.injuryLog.filter(x => x && typeof x.date === 'string' && x.date >= cutoff);
+}
+
+function clearInjuryRedFlags(todayStr) {
+  const tStr = (typeof todayStr === 'string' && ISO_DATE_RE.test(todayStr.slice(0, 10))) ? todayStr.slice(0, 10) : localDateStr(new Date());
+  const winStart = addDays(tStr, -6);
+  if (Array.isArray(STATE.injuryLog)) {
+    for (const x of STATE.injuryLog) {
+      if (!x || typeof x.date !== 'string') continue;
+      const d = x.date.slice(0, 10);
+      if (d >= winStart && d <= tStr) {
+        x.cleared = true;
+      }
+    }
+  }
+  STATE.bodyStatus = { code: 'ok', date: tStr };
 }
 
 function getInjuryChronicStatus(injuryLog, site, todayStr) {
   const list = Array.isArray(injuryLog) ? injuryLog : [];
-  const targetSite = site || 'other';
+  const targetSite = (typeof site === 'string' && hasOwnKey(INJURY_SITE_META, site)) ? site : 'other';
   const relevant = list.filter(x =>
-    x && x.date && (x.site || 'other') === targetSite &&
-    ((x.vas != null && Number(x.vas) >= 3) || x.redFlags)
+    x && x.date && x.code === 'joint' && (x.site || 'other') === targetSite &&
+    ((x.vas != null && Number(x.vas) >= 3) || x.redFlags === true)
   );
   const daySet = new Set(relevant.map(x => String(x.date).slice(0, 10)));
   let consecutiveDays = 0;
@@ -2125,25 +2216,51 @@ function getInjuryChronicStatus(injuryLog, site, todayStr) {
     cur = addDays(cur, -1);
   }
   const winStart = todayStr ? addDays(String(todayStr).slice(0, 10), -13) : '';
-  const recurrences14d = relevant.filter(x => {
+  const winDaySet = new Set();
+  for (const x of relevant) {
     const d = String(x.date).slice(0, 10);
-    return (!winStart || d >= winStart) && (!todayStr || d <= todayStr);
-  }).length;
+    if ((!winStart || d >= winStart) && (!todayStr || d <= todayStr)) winDaySet.add(d);
+  }
+  const recurrences14d = winDaySet.size;
   const isChronic = consecutiveDays >= 3 || recurrences14d >= 3;
   return { isChronic, consecutiveDays, recurrences14d };
 }
 
+function getUnclearedStickyRed(injuryLog, todayStr) {
+  const list = Array.isArray(injuryLog) ? injuryLog : [];
+  if (!todayStr || !ISO_DATE_RE.test(String(todayStr).slice(0, 10))) return null;
+  const tStr = String(todayStr).slice(0, 10);
+  const winStart = addDays(tStr, -6);
+  const candidates = list.filter(x => {
+    if (!x || typeof x.date !== 'string' || x.cleared === true) return false;
+    const d = x.date.slice(0, 10);
+    if (d < winStart || d > tStr) return false;
+    return x.code === 'neck_down' || x.redFlags === true || (x.code === 'joint' && x.vas != null && Number(x.vas) >= 6);
+  }).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  return candidates.length ? candidates[0] : null;
+}
+
 function evaluateInjuryStatus(bodyStatus, injuryLog, todayStr) {
-  const bs = (bodyStatus && bodyStatus.date === todayStr) ? bodyStatus : { code: 'ok', date: '' };
+  const bs = (bodyStatus && bodyStatus.date === todayStr) ? sanitizeBodyStatus(bodyStatus) : { code: 'ok', date: '' };
   const code = bs.code || 'ok';
+  const stickyRec = getUnclearedStickyRed(injuryLog, todayStr);
   if (code === 'neck_down') {
-    return { code, level: 'red', site: null, vas: null, redFlags: true, isChronic: false, consecutiveDays: 0, recurrences14d: 0, restriction: 'rest', advice: '出现发烧、胸闷或颈部以下症状时严禁训练，请充分休息并必要时就医。', label: '医学红线（颈下/发烧）' };
+    return { code, level: 'red', site: null, vas: null, redFlags: true, isChronic: false, consecutiveDays: 0, recurrences14d: 0, stickyRed: true, restriction: 'rest', advice: '出现发烧、胸闷或颈部以下症状时严禁训练，请充分休息并必要时就医。恢复后请点击「已评估/恢复确认」。', label: '医学红线（颈下/发烧）' };
   }
   if (code === 'joint') {
+    if (bs.site == null && bs.vas == null && bs.redFlags !== true) {
+      return {
+        code, level: 'yellow', site: null, vas: null, redFlags: false, pendingDetail: true, stickyRed: false,
+        isChronic: false, consecutiveDays: 0, recurrences14d: 0,
+        restriction: 'no_hi_long',
+        advice: '请选择具体不适部位、严重度或红旗症状以完成评估并写入伤病日志（暂按保守黄灯保护提示）。',
+        label: '伤痛待确认（请选择部位/严重度）'
+      };
+    }
     const hasVas = bs.vas != null && Number.isFinite(Number(bs.vas));
     const vas = hasVas ? Number(bs.vas) : null;
-    const redFlags = !!bs.redFlags;
-    const site = INJURY_SITE_META[bs.site] ? bs.site : 'other';
+    const redFlags = bs.redFlags === true;
+    const site = (typeof bs.site === 'string' && hasOwnKey(INJURY_SITE_META, bs.site)) ? bs.site : 'other';
     const meta = INJURY_SITE_META[site];
     const chronic = getInjuryChronicStatus(injuryLog, site, todayStr);
     const siteHint = `${meta.label}：${meta.avoid}；Fit 排查：${meta.fit}。`;
@@ -2154,34 +2271,60 @@ function evaluateInjuryStatus(bodyStatus, injuryLog, todayStr) {
         chronic.isChronic ? `慢性劳损警示（连续 ${chronic.consecutiveDays} 天 / 14 天复发 ${chronic.recurrences14d} 次）` : ''
       ].filter(Boolean).join(' · ');
       return {
-        code, level: 'red', site, vas, redFlags, ...chronic,
+        code, level: 'red', site, vas, redFlags, ...chronic, stickyRed: true,
         restriction: 'rest',
-        advice: `红灯停练：${why}。${siteHint}${chronic.isChronic ? ' 建议停练评估并做专业 Bike Fit 排查。' : ''}`,
+        advice: `红灯停练：${why}。${siteHint}${chronic.isChronic ? ' 建议停练评估并做专业 Bike Fit 排查。' : ''} 恢复后请点击「已评估/恢复确认」。`,
         label: `伤痛红灯（${meta.label}）`
       };
     }
     if (vas == null || vas >= 3) {
+      if (stickyRec) {
+        return {
+          code, level: 'red', site, vas, redFlags, ...chronic, stickyRed: true,
+          restriction: 'rest',
+          advice: `过去 7 天内存在未清除红灯记录（${stickyRec.date}），当前保持红灯保护。待评估确认恢复后可点击「已评估/恢复确认」。${siteHint}`,
+          label: `伤痛红灯持续（待复核 · ${meta.label}）`
+        };
+      }
       return {
-        code, level: 'yellow', site, vas, redFlags, ...chronic,
+        code, level: 'yellow', site, vas, redFlags, ...chronic, stickyRed: false,
         restriction: 'no_hi_long',
-        advice: `黄灯降级：拦截今日高强/长骑。${siteHint}${vas == null ? '（旧存档未记录严重度，按保守黄灯处理）' : ''}`,
+        advice: `黄灯降级：建议拦截今日高强/长骑。${siteHint}${vas == null ? '（未记录严重度，按保守黄灯处理）' : ''}`,
         label: `伤痛黄灯（${meta.label}）`
       };
     }
+    if (stickyRec) {
+      return {
+        code, level: 'red', site, vas, redFlags, ...chronic, stickyRed: true,
+        restriction: 'rest',
+        advice: `过去 7 天内存在未清除红灯记录（${stickyRec.date}），当前保持红灯保护。待评估确认恢复后可点击「已评估/恢复确认」。${siteHint}`,
+        label: `伤痛红灯持续（待复核 · ${meta.label}）`
+      };
+    }
     return {
-      code, level: 'green', site, vas, redFlags, ...chronic,
+      code, level: 'green', site, vas, redFlags, ...chronic, stickyRed: false,
       restriction: 'monitor',
       advice: `轻度观察（VAS ${vas}）：不强制取消常规课，热身阶段留意疼痛变化，如加重立即降阶。${siteHint}`,
       label: `轻度不适（${meta.label}）`
     };
   }
+  if (stickyRec) {
+    const sLabel = stickyRec.code === 'neck_down' ? '医学红线（颈下/发烧）' : (INJURY_SITE_META[stickyRec.site] ? INJURY_SITE_META[stickyRec.site].label : '伤痛');
+    return {
+      code: stickyRec.code, level: 'red', site: stickyRec.site || null, vas: stickyRec.vas ?? null,
+      redFlags: stickyRec.redFlags === true, isChronic: false, consecutiveDays: 0, recurrences14d: 0,
+      stickyRed: true, stickyDate: stickyRec.date, restriction: 'rest',
+      advice: `过去 7 天（${stickyRec.date}）存在未清除的红灯记录（${sLabel}），系统保持粘性红灯保护。若已完全恢复，请点击「已评估/恢复确认」。`,
+      label: `红灯持续（待复核 · ${sLabel}）`
+    };
+  }
   if (code === 'neck_up') {
-    return { code, level: 'yellow', site: null, vas: null, redFlags: false, isChronic: false, consecutiveDays: 0, recurrences14d: 0, restriction: 'no_hi', advice: '颈部以上轻症：建议降为轻松 Z1/Z2，禁高强。', label: '颈上轻症' };
+    return { code, level: 'yellow', site: null, vas: null, redFlags: false, isChronic: false, consecutiveDays: 0, recurrences14d: 0, stickyRed: false, restriction: 'no_hi', advice: '颈部以上轻症：建议降为轻松 Z1/Z2，禁高强。', label: '颈上轻症' };
   }
   if (code === 'doms') {
-    return { code, level: 'green', site: null, vas: null, redFlags: false, isChronic: false, consecutiveDays: 0, recurrences14d: 0, restriction: 'monitor', advice: '肌肉轻度酸痛：充分热身，关注后程体感。', label: '轻度酸痛' };
+    return { code, level: 'green', site: null, vas: null, redFlags: false, isChronic: false, consecutiveDays: 0, recurrences14d: 0, stickyRed: false, restriction: 'monitor', advice: '肌肉轻度酸痛：充分热身，关注后程体感。', label: '轻度酸痛' };
   }
-  return { code: 'ok', level: 'none', site: null, vas: null, redFlags: false, isChronic: false, consecutiveDays: 0, recurrences14d: 0, restriction: 'none', advice: '身体信号正常，按计划执行。', label: '状态正常' };
+  return { code: 'ok', level: 'none', site: null, vas: null, redFlags: false, isChronic: false, consecutiveDays: 0, recurrences14d: 0, stickyRed: false, restriction: 'none', advice: '身体信号正常，按计划执行。', label: '状态正常' };
 }
 // ==================== ARCHERY A-TSS 4-COMPONENT LOAD ENGINE (v1.1) ====================
 function calcArcheryLoad(o = {}) {
@@ -2489,7 +2632,12 @@ let STATE = defaultState();
 let _saveWarned = false;
 function loadState() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    let raw = localStorage.getItem(STORAGE_KEY);
+    let migratedLegacy = false;
+    if (!raw) {
+      const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (legacyRaw) { raw = legacyRaw; migratedLegacy = true; }
+    }
     if (raw) {
       let parsed = null;
       try {
@@ -2498,6 +2646,9 @@ function loadState() {
         try { localStorage.setItem(STORAGE_KEY + '_corrupt', raw); } catch (_) {}
         setTimeout(() => toast('本地档案损坏，已备份原文至 _corrupt 键并重置默认状态', 'err'), 300);
         return;
+      }
+      if (migratedLegacy) {
+        try { localStorage.setItem(STORAGE_KEY, raw); } catch (_) {}
       }
       STATE = {
         ...defaultState(),
@@ -2516,7 +2667,8 @@ function loadState() {
           activities: { ...((parsed.hrCurveCache && typeof parsed.hrCurveCache.activities === 'object') ? parsed.hrCurveCache.activities : {}) }
         },
         lactateTests: sanitizeLactateTests(parsed.lactateTests),
-        injuryLog: Array.isArray(parsed.injuryLog) ? parsed.injuryLog.filter(x => x && typeof x === 'object' && typeof x.date === 'string') : [],
+        injuryLog: sanitizeInjuryLog(parsed.injuryLog),
+        bodyStatus: sanitizeBodyStatus(parsed.bodyStatus),
         durabilitySim: {
           ...defaultState().durabilitySim,
           ...(parsed.durabilitySim && typeof parsed.durabilitySim === 'object' ? parsed.durabilitySim : {})
@@ -2543,12 +2695,20 @@ function loadState() {
       STATE.settings.ftpBasis = { value: STATE.settings.ftp || 180, source: 'manual', cert: 'self_reported', appliedAt: '', alternatives: {} };
     }
     if (STATE.settings.icuKeySessionOnly) {
-      const sRaw = sessionStorage.getItem(SESSION_SECRET_KEY);
+      let sRaw = sessionStorage.getItem(SESSION_SECRET_KEY);
+      let migratedLegacySecret = false;
+      if (!sRaw) {
+        const legacySRaw = sessionStorage.getItem(LEGACY_SESSION_SECRET_KEY);
+        if (legacySRaw) { sRaw = legacySRaw; migratedLegacySecret = true; }
+      }
       if (sRaw) {
         const sec = JSON.parse(sRaw);
         STATE.settings.icuKey = sec.icuKey || '';
         STATE.settings.llmKey = sec.llmKey || '';
         STATE.settings.garminKey = sec.garminKey || '';
+        if (migratedLegacySecret) {
+          try { sessionStorage.setItem(SESSION_SECRET_KEY, sRaw); } catch (_) {}
+        }
       }
     }
   } catch (e) {
@@ -2596,7 +2756,39 @@ function toast(msg, type = 'info') {
   setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3400);
 }
 
+let _modalPrevFocus = null;
+function _getModalFocusable() {
+  const dlg = document.getElementById('modal-backdrop');
+  if (!dlg) return [];
+  return Array.from(dlg.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+    .filter(el => el.offsetParent !== null);
+}
+function _onModalKeydown(e) {
+  const bd = document.getElementById('modal-backdrop');
+  if (!bd || bd.classList.contains('hidden')) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    closeModal();
+    return;
+  }
+  if (e.key === 'Tab') {
+    const focusables = _getModalFocusable();
+    if (!focusables.length) return;
+    const first = focusables[0], last = focusables[focusables.length - 1];
+    if (e.shiftKey) {
+      if (document.activeElement === first || !bd.contains(document.activeElement)) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (document.activeElement === last || !bd.contains(document.activeElement)) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+}
 function openModal(title, bodyHtml, actions) {
+  const bd = document.getElementById('modal-backdrop');
+  if (bd.classList.contains('hidden')) _modalPrevFocus = document.activeElement || null;
   document.getElementById('modal-title').textContent = title;
   document.getElementById('modal-body').innerHTML = bodyHtml;
   const actBox = document.getElementById('modal-actions');
@@ -2608,9 +2800,20 @@ function openModal(title, bodyHtml, actions) {
     btn.addEventListener('click', () => { if (a.onClick) a.onClick(); if (!a.keepOpen) closeModal(); });
     actBox.appendChild(btn);
   });
-  document.getElementById('modal-backdrop').classList.remove('hidden');
+  bd.classList.remove('hidden');
+  document.addEventListener('keydown', _onModalKeydown);
+  const focusables = _getModalFocusable();
+  if (focusables.length) focusables[0].focus();
 }
-function closeModal() { document.getElementById('modal-backdrop').classList.add('hidden'); }
+function closeModal() {
+  const bd = document.getElementById('modal-backdrop');
+  if (bd) bd.classList.add('hidden');
+  document.removeEventListener('keydown', _onModalKeydown);
+  if (_modalPrevFocus && typeof _modalPrevFocus.focus === 'function') {
+    try { _modalPrevFocus.focus(); } catch (_) {}
+  }
+  _modalPrevFocus = null;
+}
 document.getElementById('modal-close').addEventListener('click', closeModal);
 document.getElementById('modal-backdrop').addEventListener('click', e => { if (e.target.id === 'modal-backdrop' || e.target.id === 'modal-center') closeModal(); });
 
@@ -2820,7 +3023,7 @@ function validateDsl(dsl) {
 
 // ==================== 5. PRODUCTIVE STATE & LOAD FOCUS ENGINE ====================
 function computeCyclingOnlyCtl(activities) {
-  const rides = (activities || []).filter(a => a.type === 'Ride' || a.type === 'VirtualRide');
+  const rides = (activities || []).filter(a => isRideType(a.type));
   if (!rides.length) return { cyclingCtl: null, cycling28dWeekly: 0, maxRecentRideMin: 0 };
   const byDate = {};
   let maxRecentRideMin = 0;
@@ -2895,13 +3098,13 @@ function computeProductiveState() {
   let zLow = 0, zHigh = 0, zAna = 0;
   const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 28);
   const cutStr = localDateStr(cutoff);
-  const recActs = STATE.activities.filter(a => (a.start_date_local || '').slice(0, 10) >= cutStr && (a.type === 'Ride' || a.type === 'VirtualRide'));
+  const recActs = STATE.activities.filter(a => (a.start_date_local || '').slice(0, 10) >= cutStr && isRideType(a.type));
   for (const a of recActs) {
     const zt = a.icu_zone_times || [];
     if (zt.length >= 5) {
-      zLow += (zt[0]?.secs || 0) + (zt[1]?.secs || 0);
-      zHigh += (zt[2]?.secs || 0) + (zt[3]?.secs || 0);
-      zAna += (zt[4]?.secs || 0) + (zt[5]?.secs || 0) + (zt[6]?.secs || 0);
+      zLow += zoneSec(zt[0]) + zoneSec(zt[1]);
+      zHigh += zoneSec(zt[2]) + zoneSec(zt[3]);
+      zAna += zoneSec(zt[4]) + zoneSec(zt[5]) + zoneSec(zt[6]);
     } else {
       const m = a.moving_time || 3600;
       const iff = (a.icu_intensity || 70) / 100;
@@ -2966,10 +3169,10 @@ function computeProductiveState() {
   for (const a of STATE.activities) {
     const dt = (a.start_date_local || '').slice(0, 10);
     if (dt in dailyMap) dailyMap[dt] += Number(a.icu_training_load || 0);
-    if (dt >= cut48Str && dt <= todayStr && (a.type === 'Ride' || a.type === 'VirtualRide')) {
+    if (dt >= cut48Str && dt <= todayStr && isRideType(a.type)) {
       const zt = a.icu_zone_times || [];
       if (zt.length >= 5) {
-        z5Plus48hSec += (zt[4]?.secs || 0) + (zt[5]?.secs || 0) + (zt[6]?.secs || 0);
+        z5Plus48hSec += zoneSec(zt[4]) + zoneSec(zt[5]) + zoneSec(zt[6]);
       } else if ((a.icu_intensity || 0) >= 105) {
         z5Plus48hSec += Math.round((a.moving_time || 0) * 0.35);
       }
@@ -3036,11 +3239,21 @@ function computeProductiveState() {
   let wkScale = 1.00, allowVo2 = true, useStretch = false, flatLong = false;
   let focusHint = '准备度与体能趋势均衡，按 3:1 递进斜坡执行。';
 
+  const lastWDateStr = latestW ? String(latestW.date || latestW.id || '').slice(0, 10) : '';
+  const wellnessAgeDays = /^\d{4}-\d{2}-\d{2}$/.test(lastWDateStr) ? Math.max(0, dateDiffDays(todayStr, lastWDateStr)) : null;
+  const isStaleWellness = !!(hasWellness && wellnessAgeDays != null && wellnessAgeDays > 3);
+
   if (!hasWellness) {
     rCode = 'neutral'; rLabel = '待同步'; rBadgeCls = 'bg-slate-700/60 text-slate-300 border border-slate-600';
     gCode = 'maintaining'; gLabel = '待同步'; gBadgeCls = 'bg-slate-700/60 text-slate-300 border border-slate-600';
     stateCode = 'UNSYNCED'; status = '待同步数据'; badgeCls = 'bg-slate-700/60 text-slate-300 border border-slate-600';
     focusHint = '尚未同步 Intervals.icu 数据，当前按排班天数与时长/TSS 预算比例排课。';
+  } else if (isStaleWellness) {
+    rCode = 'stale'; rLabel = '数据过期'; rBadgeCls = 'bg-slate-700/60 text-slate-300 border border-slate-600';
+    gCode = 'maintaining'; gLabel = '待同步'; gBadgeCls = 'bg-slate-700/60 text-slate-300 border border-slate-600';
+    stateCode = 'STALE'; status = '数据过期 · 待同步'; badgeCls = 'bg-slate-700/60 text-slate-300 border border-slate-600';
+    wkScale = 1.0; allowVo2 = true; useStretch = false; flatLong = false;
+    focusHint = `最新 wellness 距今已 ${wellnessAgeDays} 天（>3 天），已暂停使用陈旧 HRV/RHR/睡眠计算准备度，请同步最新数据。`;
   } else {
     // Axis 1: Readiness (5 levels) -> controls single-day protection
     if (readiness < 45 || tsb < -28) {
@@ -3127,7 +3340,8 @@ function computeProductiveState() {
     lowPct, highPct, anaPct,
     rCode, rLabel, rBadgeCls, gCode, gLabel, gBadgeCls,
     stateCode, status, badgeCls, wkScale, allowVo2, useStretch, flatLong, focusHint,
-    hasRealData: hasWellness || recActs.length > 0, readiness: hasWellness ? readiness : null,
+    hasRealData: hasWellness || recActs.length > 0, readiness: (hasWellness && !isStaleWellness) ? readiness : null,
+    wellnessAgeDays, isStaleWellness,
     lastSleep, avgSleep, lastHrv, hrvRecentMed, avgHrv, hrvDeviationSd, lastRhr, rhrRecentMed, rhrDeltaBpm,
     monotony, z5Plus48hMin, treffPi, guardrails, wellnessSummary
   };
@@ -3365,8 +3579,16 @@ function buildWeekPlan(wNum, pool, prod, recentIds, contextOpts = {}) {
   // P2-2: G4 ACWR > 1.50 linkage -> reduce 1 HI slot & scale weekly TSS x0.85 on active live week
   const g4Window = (contextOpts.applyLiveState !== undefined) ? contextOpts.applyLiveState : (wNum <= 2);
   const g4Active = !!(g4Window && !isDeload && !isTaper && prod.acwr != null && prod.acwr > 1.50);
+  const liveCriticalRest = !!(applyLiveState && (prod.rCode === 'critical_rest' || (prod.tsb != null && prod.tsb <= -28) || (prod.acwr != null && prod.acwr > 1.50)));
+  const g2Active = !!(applyLiveState && (prod.guardrails || []).some(g => g.code === 'G2'));
   const effHiPref = (isDeload && cfg.gentleDeload) ? '1' : (g4Active ? (cfg.hiPref === '3' ? '2' : '1') : cfg.hiPref);
   const roles = allocateWeeklyRoles(cfg.trainDays, cfg.longDays, effHiPref);
+  // CO-06: On critical_rest / TSB <= -28 / ACWR > 1.5, downgrade all W1 HI slots to REC/LOW (Z1-Z2)
+  if (liveCriticalRest && !isDeload && !isTaper) {
+    for (let ri = 0; ri < roles.length; ri++) {
+      if (roles[ri].startsWith('HI')) roles[ri] = (ri % 2 === 0 ? 'REC' : 'LOW');
+    }
+  }
   // Q1: On 6-7 day high-frequency schedules, convert 1 non-key LOW/REC day to full REST during deload weeks
   const rawTrainCount = roles.filter(r => r !== 'REST').length;
   let deloadDayDrop = false;
@@ -3456,6 +3678,14 @@ function buildWeekPlan(wNum, pool, prod, recentIds, contextOpts = {}) {
     else if (lim.wkTssEn) targetWkTss = Math.min(lim.wkTssMax, targetWkTss);
     targetWkTss = Math.min(targetWkTss, capMax);
     if (needConsolidate) targetWkTss = Math.min(targetWkTss, Math.round(Math.min(lim.wkTssEn ? lim.wkTssMax : capMax, capMax) * 0.90));
+    // CO-07: Cap first week after deload to min(prevBuildTss, round(deloadTss * 1.35))
+    if (contextOpts.prevDeloadTss != null && contextOpts.prevDeloadTss > 0) {
+      const postDeloadCap = Math.min(
+        contextOpts.prevBuildTss > 0 ? contextOpts.prevBuildTss : Infinity,
+        Math.round(contextOpts.prevDeloadTss * 1.35)
+      );
+      targetWkTss = Math.min(targetWkTss, postDeloadCap);
+    }
   } else {
     // v17.3 (Q2): Wire gentleDeload 0.60 directly into deload target
     targetWkTss = Math.round(refBuild * (cfg.gentleDeload ? 0.60 : (deloadDayDrop ? 0.61 : (goalMode === 'maintain' ? 0.68 : 0.73))));
@@ -3475,20 +3705,27 @@ function buildWeekPlan(wNum, pool, prod, recentIds, contextOpts = {}) {
 
   const minWorkHiSec = (isDeload || isTaper) ? 0 : Math.min(900, Math.round(wdMax * 60 * 0.24));
   // Taper keeps short sharp intensity (does NOT forbid VO2!), while deload & maintain forbid VO2
-  const forbidVo2 = (goalMode === 'maintain' || isDeload || !liveAllowVo2) ? ['VO2MAX', 'APP_VO2'] : [];
+  // CO-06: When G2 / G4 / !liveAllowVo2 triggers, forbid ALL Z4+ high-intensity purposes (not just VO2MAX/APP_VO2)
+  const ALL_HI_PURPOSES = ['VO2MAX', 'APP_VO2', 'ANAEROBIC', 'HIIT', 'THRD', 'OVER_UNDER', 'SST', 'HILL_REPEATS', 'APP_HILL', 'SPRINT', 'APP_SPRINT', 'SPT', 'APP_CRIT', 'APP_ROAD', 'APP_FTP', 'APP_TT', 'APP_CLIMB', 'APP_GRAVEL', 'APP_GROUP', 'FTP_TEST', 'LOW_CADENCE_TORQUE'];
+  const forbidAllHi = !!(g2Active || g4Active || (applyLiveState && !liveAllowVo2));
+  const forbidVo2 = forbidAllHi ? ALL_HI_PURPOSES : ((goalMode === 'maintain' || isDeload || !liveAllowVo2) ? ['VO2MAX', 'APP_VO2'] : []);
   const forbidIds = (isCrossTransfer && wNum <= 6) ? ['THRD_1X40', 'THRD_2X25'] : [];
 
-  let hi1Purposes = isDeload
-    ? (cfg.gentleDeload ? ['APP_BASE', 'BASE', 'TEMPO'] : ['APP_FTP', 'APP_BASE', 'TEMPO', 'SST'])
-    : (phase === '阈值与有氧上限期' || phase === '峰值整合期' ? ['THRD', 'APP_FTP', 'SST', 'APP_TT'] : ['SST', 'APP_FTP', 'THRD', 'TEMPO']);
-  let hi2Purposes = isDeload
-    ? (cfg.gentleDeload ? ['APP_BASE', 'BASE'] : ['APP_FTP', 'APP_BASE', 'TEMPO'])
-    : (!liveAllowVo2 ? ['SST', 'TEMPO', 'APP_FTP']
-      : (prod.anaPct < 6 ? ['VO2MAX', 'APP_VO2', 'OVER_UNDER', 'THRD']
-        : (wNum % 2 === 1 ? ['THRD', 'OVER_UNDER', 'APP_FTP'] : ['VO2MAX', 'APP_VO2', 'OVER_UNDER'])));
+  let hi1Purposes = forbidAllHi
+    ? ['BASE', 'APP_BASE', 'ENDURANCE', 'APP_AEROBIC', 'APP_RETURN', 'RECOVERY']
+    : (isDeload
+      ? (cfg.gentleDeload ? ['APP_BASE', 'BASE', 'TEMPO'] : ['APP_FTP', 'APP_BASE', 'TEMPO', 'SST'])
+      : (phase === '阈值与有氧上限期' || phase === '峰值整合期' ? ['THRD', 'APP_FTP', 'SST', 'APP_TT'] : ['SST', 'APP_FTP', 'THRD', 'TEMPO']));
+  let hi2Purposes = forbidAllHi
+    ? ['BASE', 'APP_BASE', 'ENDURANCE', 'APP_AEROBIC', 'RECOVERY']
+    : (isDeload
+      ? (cfg.gentleDeload ? ['APP_BASE', 'BASE'] : ['APP_FTP', 'APP_BASE', 'TEMPO'])
+      : (!liveAllowVo2 ? ['BASE', 'APP_BASE', 'ENDURANCE', 'APP_AEROBIC']
+        : (prod.anaPct < 6 ? ['VO2MAX', 'APP_VO2', 'OVER_UNDER', 'THRD']
+          : (wNum % 2 === 1 ? ['THRD', 'OVER_UNDER', 'APP_FTP'] : ['VO2MAX', 'APP_VO2', 'OVER_UNDER']))));
 
   let phenotypeNote = '';
-  if (!isDeload) {
+  if (!isDeload && !forbidAllHi) {
     if (isCrossTransfer && wNum <= 4) {
       hi1Purposes = ['SST', 'APP_FTP', 'TEMPO', 'APP_RETURN'];
       hi2Purposes = ['SST', 'OVER_UNDER', 'APP_FTP', 'TEMPO'];
@@ -3519,7 +3756,7 @@ function buildWeekPlan(wNum, pool, prod, recentIds, contextOpts = {}) {
       }
     }
   }
-  const hi3Purposes = ['SST', 'TEMPO', 'APP_FTP', 'THRD'];
+  const hi3Purposes = forbidAllHi ? ['BASE', 'APP_BASE', 'ENDURANCE', 'RECOVERY'] : ['SST', 'TEMPO', 'APP_FTP', 'THRD'];
 
   const usedThisWeek = new Set();
   const days = [];
@@ -3893,9 +4130,18 @@ function generateFullPlan(persist = true) {
   let recentIds = new Set();
   const usageCounts = {};
 
+  let lastBuildTss = null;
+  let prevDeloadTss = null;
   for (let wNum = 1; wNum <= cfg.weeks; wNum++) {
-    const res = buildWeekPlan(wNum, pool, prod, recentIds, { usageCounts });
+    const res = buildWeekPlan(wNum, pool, prod, recentIds, { usageCounts, prevBuildTss: lastBuildTss, prevDeloadTss });
     weeks.push(res.week);
+    const wkSumTss = getWeekSummary(res.week, cfg.filters).sumTss;
+    if (res.week.isDeload) {
+      prevDeloadTss = wkSumTss;
+    } else {
+      lastBuildTss = wkSumTss;
+      prevDeloadTss = null;
+    }
     recentIds = res.usedIds;
     res.usedIds.forEach(id => { usageCounts[id] = (usageCounts[id] || 0) + 1; });
   }
@@ -3903,7 +4149,7 @@ function generateFullPlan(persist = true) {
   const todayStr = localDateStr(new Date());
   const completedRideDates = new Set(
     (STATE.activities || [])
-      .filter(a => (a.type === 'Ride' || a.type === 'VirtualRide') && (a.moving_time || 0) >= 1200)
+      .filter(a => isRideType(a.type) && (a.moving_time || 0) >= 1200)
       .map(a => (a.start_date_local || '').slice(0, 10))
   );
   const w1 = weeks[0];
@@ -4109,9 +4355,10 @@ function getCarbMatrixPerHr(durationMin, zone = 'Z3') {
   if (durationMin <= 150) return { Z2: 45, Z3: 60, Z4: 65, 'Z5+': 65 }[z];
   return { Z2: 55, Z3: 70, Z4: 85, 'Z5+': 90 }[z];
 }
+const FUEL_ZONE_IF_BOUNDS = { z3Min: 0.76, z4Min: 0.91, z5Min: 1.05 };
 function inferZoneFromIf(ifVal) {
   const v = +ifVal || 0.75;
-  return v >= 0.96 ? 'Z5+' : (v >= 0.87 ? 'Z4' : (v >= 0.76 ? 'Z3' : 'Z2'));
+  return v > FUEL_ZONE_IF_BOUNDS.z5Min ? 'Z5+' : (v >= FUEL_ZONE_IF_BOUNDS.z4Min ? 'Z4' : (v >= FUEL_ZONE_IF_BOUNDS.z3Min ? 'Z3' : 'Z2'));
 }
 function evidenceCards(goalMode, isLong = false) {
   const keys = goalMode === 'maintain' ? ['tid', 'recovery', 'progression']
@@ -4332,7 +4579,7 @@ function renderWorkoutsTab() {
       }
     };
   }
-  // Body Red-Flag selector sync (v17.0 + v0.1.9.2 Injury Management)
+  // Body Red-Flag selector sync (v17.0 + v0.1.9.3 Injury Management)
   const todayBfStr = localDateStr(new Date());
   const injEval = evaluateInjuryStatus(STATE.bodyStatus, STATE.injuryLog, todayBfStr);
   const curBf = injEval.code;
@@ -4341,10 +4588,10 @@ function renderWorkoutsTab() {
     doms: { cls: 'bg-sky-500/20 text-sky-300 border-sky-500/50', hint: '肌肉轻度酸痛：充分热身，关注后程体感' },
     joint: {
       cls: injEval.level === 'red' ? 'bg-rose-500/25 text-rose-300 border-rose-500/55' : (injEval.level === 'green' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50' : 'bg-amber-500/25 text-amber-300 border-amber-500/50'),
-      hint: injEval.level === 'red' ? '伤痛红灯：已拦截今日全部课表，建议停练休整' : (injEval.level === 'green' ? '轻度不适：观察热身响应，不强制取消常规课' : '伤痛黄灯：已拦截今日高强/长骑，建议降级保护')
+      hint: injEval.level === 'red' ? (injEval.stickyRed ? '伤痛红灯持续：建议停练休整（待确认）' : '伤痛红灯：建议拦截今日全部课表，待确认') : (injEval.level === 'green' ? '轻度不适：观察热身响应，不强制取消常规课' : (injEval.pendingDetail ? '请选择部位/严重度以完成伤痛评估' : '伤痛黄灯：建议拦截今日高强/长骑，待确认'))
     },
-    neck_up: { cls: 'bg-amber-500/20 text-amber-200 border-amber-500/45', hint: '颈部以上轻症：建议今日降为轻松 Z1/Z2，禁高强' },
-    neck_down: { cls: 'bg-rose-500/25 text-rose-300 border-rose-500/55', hint: '医学红线（颈下/发烧）：严禁训练，已弹出今日休整提案' }
+    neck_up: { cls: 'bg-amber-500/20 text-amber-200 border-amber-500/45', hint: '颈部以上轻症：建议今日降为轻松 Z1/Z2，待确认' },
+    neck_down: { cls: 'bg-rose-500/25 text-rose-300 border-rose-500/55', hint: '医学红线（颈下/发烧）：严禁训练，建议拦截今日课表（待确认）' }
   };
   document.querySelectorAll('#body-flag-group button[data-bflag]').forEach(btn => {
     const on = btn.dataset.bflag === curBf;
@@ -4352,15 +4599,17 @@ function renderWorkoutsTab() {
   });
   const bfHintEl = document.getElementById('body-flag-hint');
   if (bfHintEl) bfHintEl.textContent = (bfMeta[curBf] || bfMeta.ok).hint;
+  const clearInjBtn = document.getElementById('btn-injury-clear');
+  if (clearInjBtn) clearInjBtn.classList.toggle('hidden', !(injEval.stickyRed || injEval.level === 'red' || curBf === 'joint' || curBf === 'neck_down'));
   const injBar = document.getElementById('injury-detail-bar');
   if (injBar) {
     const showInj = curBf === 'joint';
     injBar.classList.toggle('hidden', !showInj);
     if (showInj) {
-      const curSite = injEval.site || 'other';
+      const curSite = injEval.site || null;
       const curVas = injEval.vas;
       injBar.querySelectorAll('[data-inj-site]').forEach(b => {
-        const on = b.dataset.injSite === curSite;
+        const on = curSite != null && b.dataset.injSite === curSite;
         b.className = `px-2 py-1 rounded border text-[11px] transition ${on ? 'bg-amber-500/25 text-amber-200 border-amber-500/60 font-semibold' : 'bg-[#151A21] text-slate-400 border-garmin-border hover:text-white'}`;
       });
       injBar.querySelectorAll('[data-inj-vas]').forEach(b => {
@@ -4390,8 +4639,12 @@ function renderWorkoutsTab() {
       props.forEach(p => {
         const box = document.createElement('div');
         box.className = 'bg-amber-500/10 border border-amber-500/35 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5';
-        box.innerHTML = `<div class="text-xs"><div class="font-bold text-amber-300">${esc(p.title)}</div><div class="text-slate-300 mt-0.5">${esc(p.desc)}</div></div><div class="flex items-center gap-2 shrink-0"><button data-act="accept" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition">采纳调整</button><button data-act="dismiss" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs transition">忽略</button></div>`;
-        box.querySelector('[data-act="accept"]').addEventListener('click', () => applyPlanProposal(p));
+        const actBtnHtml = p.locked
+          ? `<span class="px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-600/60 text-slate-300 text-[11px]">${p.kind === 'injury_7d_advisory' ? '7日提醒' : '锁定周·请云端操作'}</span>`
+          : `<button data-act="accept" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition">采纳调整</button>`;
+        box.innerHTML = `<div class="text-xs"><div class="font-bold text-amber-300">${esc(p.title)}</div><div class="text-slate-300 mt-0.5">${esc(p.desc)}</div></div><div class="flex items-center gap-2 shrink-0">${actBtnHtml}<button data-act="dismiss" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs transition">忽略</button></div>`;
+        const accBtn = box.querySelector('[data-act="accept"]');
+        if (accBtn) accBtn.addEventListener('click', () => applyPlanProposal(p));
         box.querySelector('[data-act="dismiss"]').addEventListener('click', () => dismissPlanProposal(p.id));
         propBar.appendChild(box);
       });
@@ -5198,14 +5451,14 @@ function parseZwoXml(xmlText, fileName = 'custom.zwo') {
 function parseRemoteCycleTag(ev) {
   if (!ev) return { planId: null, weekNum: null, totalWeeks: null, hasTag: false, tagConflict: false };
   const ext = String(ev.external_id || '');
-  const mExt = ext.match(/cad_plan_([a-z0-9_]+)_w(\d+)(?:of(\d+))?_/i);
+  const mExt = ext.match(/(?:cp|cad)_plan_([a-z0-9_]+)_w(\d+)(?:of(\d+))?_/i);
   const name = String(ev.name || '');
-  const mName = name.match(/\[CAD\s+W(\d+)(?:\/(\d+))?\]/i);
+  const mName = name.match(/\[(?:CP|CAD)\s+W(\d+)(?:\/(\d+))?\]/i);
   const extW = mExt ? +mExt[2] : null;
   const nameW = mName ? +mName[1] : null;
   const tagConflict = !!(extW != null && nameW != null && extW !== nameW);
   if (mName || mExt) {
-    // B4: When external_id and visible title [CAD Wx/Y] conflict, prefer visible title & flag conflict
+    // B4: When external_id and visible title [CP Wx/Y] (or legacy [CAD Wx/Y]) conflict, prefer visible title & flag conflict
     const weekNum = nameW != null ? nameW : extW;
     const totalWeeks = (mName && mName[2]) ? +mName[2] : ((mExt && mExt[3]) ? +mExt[3] : null);
     return { planId: mExt ? mExt[1] : null, weekNum, totalWeeks, hasTag: true, tagConflict };
@@ -5222,7 +5475,7 @@ function mondayOfDateStr(dateStr) {
 }
 
 function resolveRemoteWorkoutToLocal(ev) {
-  const cleanName = String(ev.name || '').replace(/^\[CAD[^\]]*\]\s*/i, '').trim();
+  const cleanName = String(ev.name || '').replace(/^\[(?:CP|CAD)[^\]]*\]\s*/i, '').trim();
   const byName = WORKOUT_CATALOG.find(w => w.n === cleanName || w.id === cleanName);
   if (byName) return { workout: byName, isStub: false };
   const stubId = 'REMOTE_' + String(ev.id || Math.random().toString(36).slice(2, 8)).replace(/[^a-zA-Z0-9_]/g, '');
@@ -5361,7 +5614,7 @@ function continuePlanFromRemote({ anchorWeekNum = 1, totalWeeks = null, continue
     const ancEnd = addDays(lastAnc.startDate, 6);
     const ancActs = STATE.activities.filter(a => {
       const dt = (a.start_date_local || '').slice(0, 10);
-      return dt >= lastAnc.startDate && dt <= ancEnd && (a.type === 'Ride' || a.type === 'VirtualRide');
+      return dt >= lastAnc.startDate && dt <= ancEnd && isRideType(a.type);
     });
     const ancPlanTss = lastAnc.targetWkTss || getWeekSummary(lastAnc, cfg.filters).sumTss;
     if (ancActs.length && ancPlanTss > 0) {
@@ -5444,7 +5697,7 @@ function openContinueFromRemoteModal() {
   }
   const defAnchor = rem.detectedWeekNum || 1;
   const conflictWarn = rem.tagConflict
-    ? `<div class="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/35 rounded-lg px-3 py-2">注意：检测到云端事件 <code>external_id</code> 与标题 <code>[CAD Wx/Y]</code> 周号不一致，已优先按可见标题识别为 W${defAnchor}，请核对下方周次。</div>` : '';
+    ? `<div class="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/35 rounded-lg px-3 py-2">注意：检测到云端事件 <code>external_id</code> 与标题 <code>[CP Wx/Y]</code> 周号不一致，已优先按可见标题识别为 W${defAnchor}，请核对下方周次。</div>` : '';
   const cycleDoneWarn = (rem.detectedTotalWeeks && defAnchor >= rem.detectedTotalWeeks)
     ? `<div class="text-xs text-sky-300 bg-sky-500/10 border border-sky-500/35 rounded-lg px-3 py-2">提示：云端已达原定第 ${defAnchor}/${rem.detectedTotalWeeks} 周末。如需继续延伸可调大总周数，或直接前往「排课工具」开启新周期。</div>` : '';
   const defTotal = Math.max(defAnchor + 1, Math.min(24, rem.detectedTotalWeeks || STATE.planConfig.weeks || 12));
@@ -5452,7 +5705,7 @@ function openContinueFromRemoteModal() {
   const remRangeTxt = rem.weeks.map(w => w.startDate.slice(5)).join('、');
   const tagHint = rem.hasCycleTag
     ? `<div class="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3 py-2">已自动识别周期标签：云端最后一周为 <strong>W${defAnchor}</strong>${rem.detectedTotalWeeks ? ` / 共 ${rem.detectedTotalWeeks} 周` : ''}（可按需手动调整）。</div>`
-    : `<div class="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/35 rounded-lg px-3 py-2">未检测到周期周数标签（[CAD Wx/Y]），请手动指定续写起始日期与当前所处周次。</div>`;
+    : `<div class="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/35 rounded-lg px-3 py-2">未检测到周期周数标签（[CP Wx/Y]），请手动指定续写起始日期与当前所处周次。</div>`;
 
   const body = `
     <div class="space-y-3">
@@ -5586,9 +5839,9 @@ function computeExecutionScore(act, plan = STATE.plan, remoteEvents = STATE.remo
   const zt = act.icu_zone_times || [];
   let tizRatio = null;
   if (zt.length >= 5) {
-    const totZ = zt.slice(0, 7).reduce((s, z) => s + (z.secs || 0), 0);
+    const totZ = zt.slice(0, 7).reduce((s, z) => s + zoneSec(z), 0);
     if (totZ > 300) {
-      const inBand = bSpec.idxs.reduce((s, idx) => s + ((zt[idx] && zt[idx].secs) || 0), 0);
+      const inBand = bSpec.idxs.reduce((s, idx) => s + zoneSec(zt[idx]), 0);
       tizRatio = (inBand / totZ) / bSpec.exp;
     }
   }
@@ -5669,6 +5922,9 @@ function auditPlanInvariants(plan = STATE.plan, cfg = STATE.planConfig) {
     if (hardDays.length > 3 || (!wk.isTaper && !wk.partial && sesCnt >= 4 && wkTss > 0 && (hardTss / wkTss) > 0.60)) {
       violations.hard_share_cap.push(`W${wk.weekNum}:${hardDays.length}堂/${Math.round(hardTss*100/Math.max(1,wkTss))}%`);
     }
+    if (!wk.isTaper && !wk.isDeload && !wk.partial && !wk.locked && sesCnt >= 6 && wkMin > 0 && (wkTss / (wkMin / 60)) > 65) {
+      violations.hard_share_cap.push(`W${wk.weekNum}:密度${Math.round(wkTss / (wkMin / 60))}TSS/h>65`);
+    }
     for (let i = 0; i < hardDays.length; i++) {
       for (let j = i + 1; j < hardDays.length; j++) {
         if (Math.abs(hardDays[i] - hardDays[j]) < 2) violations.hard_day_spacing.push(`W${wk.weekNum}`);
@@ -5720,7 +5976,7 @@ function computeCapacityFloorFtp(activities = STATE.activities, currentFtp = STA
   const todayStr = localDateStr(new Date());
   let best = null;
   for (const a of (activities || [])) {
-    if (a.type !== 'Ride' && a.type !== 'VirtualRide') continue;
+    if (!isRideType(a.type)) continue;
     const dt = (a.start_date_local || '').slice(0, 10);
     if (!dt) continue;
     const daysSince = dt <= todayStr ? Math.round((new Date(todayStr + 'T00:00:00') - new Date(dt + 'T00:00:00')) / 86400000) : 0;
@@ -5771,7 +6027,7 @@ function buildPlanProposals() {
   const prod = computeProductiveState();
   const curWk = STATE.plan.weeks.find(w => todayStr >= w.startDate && todayStr <= addDays(w.startDate, 6)) || getActiveWeek();
 
-  // v17.0 + v0.1.9.2: 3-tier Body Red-Flag & Injury Interceptor
+  // v17.0 + v0.1.9.3: 3-tier Body Red-Flag & Injury Interceptor (with locked-week guard & 7d lookahead)
   const inj = evaluateInjuryStatus(STATE.bodyStatus, STATE.injuryLog, todayStr);
   const bf = inj.code;
   const suppressMissedHi = inj.level === 'red' || (bf === 'joint' && ((inj.vas != null && inj.vas >= 3) || inj.redFlags || inj.isChronic));
@@ -5783,21 +6039,45 @@ function buildPlanProposals() {
       (inj.restriction === 'no_hi' && todayDay.role === 'HI')
     );
     if (shouldIntercept) {
-      const pid = `body_redflag_${curWk.weekNum}_${todayDay.dayIdx}_${todayStr}_${bf}_${inj.restriction}_${inj.site || 'none'}_${inj.vas ?? 'na'}_${inj.redFlags ? 1 : 0}`;
+      const pid = `body_redflag_${curWk.weekNum}_${todayDay.dayIdx}_${todayStr}_${bf}_${inj.restriction}_${inj.site || 'none'}_${inj.vas ?? 'na'}_${inj.redFlags ? 1 : 0}_${curWk.locked ? 'lk' : 'op'}`;
       if (!dismissed.has(pid)) {
+        const isLocked = !!curWk.locked;
+        const lockNote = isLocked ? '【云端锁定周】当前周已锁定，请前往 Intervals.icu 手动休整/跳过。' : '';
         const meta = inj.restriction === 'rest'
-          ? { title: `${inj.label} · 今日强制休整`, desc: inj.advice, action: 'rest' }
+          ? { title: `${inj.label} · 今日${isLocked ? '休整提醒（锁定周）' : '强制休整建议'}`, desc: `${inj.advice}${lockNote ? ' ' + lockNote : ''}`, action: 'rest' }
           : (bf === 'joint'
-            ? { title: `${inj.label} · 今日降级保护`, desc: inj.advice, action: 'easy' }
-            : { title: '颈上轻症 · 今日高强降阶建议', desc: inj.advice, action: 'easy' });
-        proposals.push({ id: pid, kind: 'body_redflag', weekNum: curWk.weekNum, dayIdx: todayDay.dayIdx, bfAction: meta.action, title: meta.title, desc: meta.desc });
+            ? { title: `${inj.label} · 今日${isLocked ? '降级提醒（锁定周）' : '降级保护建议'}`, desc: `${inj.advice}${lockNote ? ' ' + lockNote : ''}`, action: 'easy' }
+            : { title: `颈上轻症 · 今日高强降阶${isLocked ? '提醒（锁定周）' : '建议'}`, desc: `${inj.advice}${lockNote ? ' ' + lockNote : ''}`, action: 'easy' });
+        proposals.push({ id: pid, kind: 'body_redflag', locked: isLocked, weekNum: curWk.weekNum, dayIdx: todayDay.dayIdx, bfAction: meta.action, title: meta.title, desc: meta.desc });
+      }
+    }
+    // CO-03: For active joint restriction, also check upcoming 7 days (excl. today) for HI/LONG sessions
+    if (bf === 'joint' && (inj.level === 'red' || inj.level === 'yellow')) {
+      const next7End = addDays(todayStr, 6);
+      const upcomingRestricted = [];
+      for (const wk of STATE.plan.weeks) {
+        for (const d of (wk.days || [])) {
+          if (d.date > todayStr && d.date <= next7End && d.workoutId && !d.skipped && (d.role === 'HI' || d.role === 'LONG')) {
+            upcomingRestricted.push(`${d.date.slice(5)}(${DAY_NAMES[d.dayIdx]} ${d.role === 'HI' ? '高强' : '长骑'})`);
+          }
+        }
+      }
+      if (upcomingRestricted.length) {
+        const upPid = `inj_7d_warn_${todayStr}_${bf}_${inj.level}_${upcomingRestricted.length}`;
+        if (!dismissed.has(upPid)) {
+          proposals.push({
+            id: upPid, kind: 'injury_7d_advisory', locked: true, weekNum: curWk.weekNum, dayIdx: 0,
+            title: `${inj.label} · 未来 7 天受限课提醒`,
+            desc: `未来 7 天内安排了 ${upcomingRestricted.length} 堂重点课：${upcomingRestricted.join('、')}。如疼痛未缓解，建议提前降载为轻松 Z1/Z2 或休整。`
+          });
+        }
       }
     }
   }
 
   const createdDay = (STATE.plan.createdAt || '').slice(0, 10);
   if (curWk && STATE.activities.length && !suppressMissedHi) {
-    const rideDates = new Set(STATE.activities.filter(a => (a.type === 'Ride' || a.type === 'VirtualRide') && (a.moving_time || 0) >= 1200).map(a => (a.start_date_local || '').slice(0, 10)));
+    const rideDates = new Set(STATE.activities.filter(a => isRideType(a.type) && (a.moving_time || 0) >= 1200).map(a => (a.start_date_local || '').slice(0, 10)));
     const missedHi = curWk.days.find(d => d.role === 'HI' && d.workoutId && !d.skipped && d.date < todayStr && (!createdDay || d.date >= createdDay) && !rideDates.has(d.date));
     if (missedHi) {
       const otherHiIdxs = curWk.days.filter(d => d.role === 'HI' && d.date !== missedHi.date && !d.skipped).map(d => d.dayIdx);
@@ -6076,16 +6356,21 @@ function renderHistoryTab() {
     <div class="bg-[#0B0E11] border border-[#262E3A] rounded p-3"><div class="text-[11px] text-[#8B949E]">达成率评估</div><div class="font-mono font-bold text-[#F39C12] mt-0.5">${(wkActs.length && adherence != null) ? adherence + '%' : '--'}</div></div>
     <div class="bg-[#0B0E11] border border-[#262E3A] rounded p-3"><div class="text-[11px] text-[#8B949E]">下周排课建议</div><div class="font-semibold text-xs text-[#00A8E8] mt-1">${adviceTxt}</div></div>`;
 
-  // Filter activities
+  // Filter activities (sorted newest-first; paginate 40 with expand-all button)
   const fType = document.getElementById('hist-type-filter').value;
-  const filtered = STATE.activities.filter(a => fType === 'ALL' || a.type === fType);
+  const filtered = STATE.activities
+    .filter(a => fType === 'ALL' || a.type === fType)
+    .slice()
+    .sort((a, b) => String(b.start_date_local || '').localeCompare(String(a.start_date_local || '')));
   const hList = document.getElementById('hist-list');
   if (!filtered.length) {
     hList.innerHTML = '<div class="text-xs text-slate-500 py-8 text-center">暂无记录。请在「系统设置」配置 Intervals.icu 凭证后点击「同步数据」。</div>';
     return;
   }
+  if (typeof window._histShowAll === 'undefined') window._histShowAll = false;
+  const showList = window._histShowAll ? filtered : filtered.slice(0, 40);
   hList.innerHTML = '';
-  filtered.slice(0, 40).forEach(a => {
+  showList.forEach(a => {
     const dt = (a.start_date_local || '').slice(0, 10);
     const active = a.id === STATE.selectedActivityId;
     const tag = a.type === 'Ride' ? '户外' : a.type === 'VirtualRide' ? '室内' : a.type === 'Workout' ? '候选射箭' : a.type;
@@ -6103,6 +6388,15 @@ function renderHistoryTab() {
     item.addEventListener('click', () => { STATE.selectedActivityId = a.id; renderHistoryDetail(a); renderHistoryTab(); });
     hList.appendChild(item);
   });
+  if (!window._histShowAll && filtered.length > 40) {
+    const moreBtn = document.createElement('button');
+    moreBtn.type = 'button';
+    moreBtn.id = 'btn-hist-show-more';
+    moreBtn.className = 'w-full mt-2 py-2 rounded-lg border border-garmin-border bg-[#0d131d] hover:bg-slate-800 text-xs font-semibold text-sky-300 transition';
+    moreBtn.textContent = `显示更多（已显示 40 / 共 ${filtered.length} 条）`;
+    moreBtn.addEventListener('click', () => { window._histShowAll = true; renderHistoryTab(); });
+    hList.appendChild(moreBtn);
+  }
 }
 
 function renderHistoryDetail(a) {
@@ -6142,7 +6436,7 @@ function renderHistoryDetail(a) {
     type: 'bar',
     data: {
       labels: zt.length ? zt.slice(0,7).map(z => z.id) : ['Z1','Z2','Z3','Z4','Z5','Z6','Z7'],
-      datasets: [{ label: '分钟', data: zt.length ? zt.slice(0,7).map(z => +(z.secs/60).toFixed(1)) : [0,0,0,0,0,0,0], backgroundColor: ['#64748b','#0ea5e9','#10b981','#f59e0b','#f97316','#ef4444','#a855f7'] }]
+      datasets: [{ label: '分钟', data: zt.length ? zt.slice(0,7).map(z => +(zoneSec(z)/60).toFixed(1)) : [0,0,0,0,0,0,0], backgroundColor: ['#64748b','#0ea5e9','#10b981','#f59e0b','#f97316','#ef4444','#a855f7'] }]
     },
     options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#94a3b8' } }, y: { ticks: { color: '#94a3b8' }, grid: { color: '#1e293b' } } } }
   });
@@ -6326,7 +6620,8 @@ function computeEfTrendModel(activities, opts = {}) {
       }
       if (ifVal != null && (ifVal < 0.55 || ifVal > 0.82)) { bumpReason('outside_steady_if'); continue; }
 
-      const rawAvgP = a.icu_average_watts != null ? Number(a.icu_average_watts) : Number(a.average_watts);
+      const rawIcuAvg = Number(a.icu_average_watts);
+      const rawAvgP = (Number.isFinite(rawIcuAvg) && rawIcuAvg > 0) ? rawIcuAvg : Number(a.average_watts);
       if (Number.isFinite(rawAvgP) && rawAvgP > 0) {
         const vi = np / rawAvgP;
         if (vi > 1.08) { bumpReason('high_vi'); continue; }
@@ -6844,12 +7139,27 @@ function computeActivityHrCurve(hrArr, timeArr, opts = {}) {
   for (const d of HRDC_DURATIONS) {
     roundedBest[d] = best[d] != null ? Math.round(best[d]) : null;
   }
+  const validSec = Math.round(validSpanSec);
+  let skipReason = null;
+  if (validSec === 0 && timeArr.length >= 2) {
+    let dtSum = 0, dtCnt = 0;
+    for (let i = 1; i < timeArr.length; i++) {
+      const dti = Number(timeArr[i]) - Number(timeArr[i - 1]);
+      if (Number.isFinite(dti) && dti > 0) { dtSum += dti; dtCnt++; }
+    }
+    if (dtCnt > 0) {
+      const avgDt = dtSum / dtCnt;
+      if (avgDt > 500) skipReason = `疑似毫秒级时间戳（平均间隔 ${Math.round(avgDt)}），需为秒级 time 流`;
+      else if (avgDt > 5) skipReason = `采样间隔过稀（平均 ${avgDt.toFixed(1)}s > 5s）`;
+    }
+  }
   return {
     best: roundedBest,
-    validSec: Math.round(validSpanSec),
+    validSec,
     totalSegments,
     droppedSpikes,
-    maxHrSeen: Math.round(maxHrSeen)
+    maxHrSeen: Math.round(maxHrSeen),
+    ...(skipReason ? { skipReason } : {})
   };
 }
 
@@ -6889,12 +7199,17 @@ function aggregateHrDurationCurve(cacheActs, activities, opts = {}) {
     // V8: Exclude ghost cache entries whose activity no longer exists in STATE.activities
     const act = actById[id];
     if (!act) continue;
-    const dStr = String(entry.date || act.start_date_local || '').slice(0, 10);
-    if (!isoRe.test(dStr)) continue;
+    // H1/AN-01: Strict per-entry fingerprint validation (schemaVersion, maxHr, movingTime, date, type)
+    if (entry.schemaVersion !== 2) continue;
+    if ((Number(entry.maxHr) || 0) !== maxHrSetting) continue;
+    const actMt = Math.round(Number(act.moving_time) || 0);
+    if (Math.abs((Number(entry.movingTime) || 0) - actMt) > 5) continue;
+    const actDate = String(act.start_date_local || '').slice(0, 10);
+    if (!isoRe.test(actDate) || entry.date !== actDate) continue;
+    if (!isRideType(act.type) || entry.type !== act.type) continue;
+    const dStr = actDate;
     const age = dateDiffDays(endDateStr, dStr);
     if (age < 0 || age >= windowDays) continue;
-    if (!isRideType(act.type)) continue;
-    if (entry.type && !isRideType(entry.type)) continue;
 
     sampleCount++;
     totalValidSec += Number(entry.validSec) || 0;
@@ -7029,7 +7344,7 @@ async function fetchAndComputeHrCurve(forceRefresh = false) {
   if (btnCancel) btnCancel.classList.remove('hidden');
   if (pWrap) pWrap.classList.remove('hidden');
 
-  let done = 0, okCnt = 0, skipCnt = 0;
+  let done = 0, okCnt = 0, noStreamCnt = 0, netErrCnt = 0;
   const total = todo.length;
   const updateProg = msg => {
     const pct = total > 0 ? Math.round(done * 100 / total) : 100;
@@ -7046,13 +7361,13 @@ async function fetchAndComputeHrCurve(forceRefresh = false) {
       const aid = String(a.id);
       try {
         const res = await icuFetch(`/api/v1/activity/${encodeURIComponent(aid)}/streams?types=heartrate,time`, { signal }, 20000);
-        if (!res.ok) { skipCnt++; }
+        if (!res.ok) { netErrCnt++; }
         else {
           const streams = await res.json();
           const hrStream = Array.isArray(streams) ? streams.find(s => s.type === 'heartrate') : null;
           const timeStream = Array.isArray(streams) ? streams.find(s => s.type === 'time') : null;
           if (!hrStream?.data || !timeStream?.data) {
-            skipCnt++;
+            noStreamCnt++;
           } else {
             const derived = computeActivityHrCurve(hrStream.data, timeStream.data, { maxHr: STATE.settings.maxHr });
             if (derived && derived.validSec >= 60) {
@@ -7066,29 +7381,37 @@ async function fetchAndComputeHrCurve(forceRefresh = false) {
               };
               okCnt++;
             } else {
-              skipCnt++;
+              noStreamCnt++;
             }
           }
         }
       } catch (err) {
         if (err.name === 'AbortError') break;
-        skipCnt++;
+        netErrCnt++;
       } finally {
         done++;
-        updateProg(`已处理 ${done}/${total} 场 · 成功 ${okCnt} / 跳过 ${skipCnt}`);
+        updateProg(`已处理 ${done}/${total} 场 · 成功 ${okCnt} / 无流 ${noStreamCnt} / 异常 ${netErrCnt}`);
       }
     }
   };
 
   try {
     await Promise.all([worker(), worker()]);
+    const allNetFailed = !signal.aborted && okCnt === 0 && netErrCnt > 0;
     STATE.hrCurveCache.computedAt = new Date().toISOString();
-    STATE.hrCurveCache.lastError = signal.aborted ? '用户已取消' : null;
+    STATE.hrCurveCache.lastError = signal.aborted ? '用户已取消' : (allNetFailed ? `拉取失败：网络或接口异常，0/${total} 成功，请重试` : null);
     saveState();
     const isVis = !document.getElementById('tab-analytics').classList.contains('hidden') && activeAnalyticsSubtab === 'hr';
     renderHrCurveCard(isVis);
-    if (signal.aborted) toast(`已取消心率流拉取（已保留完成缓存 ${okCnt} 场）`, 'warn');
-    else toast(`90 天心率曲线更新完成：成功 ${okCnt} 场，跳过 ${skipCnt} 场`, 'ok');
+    if (allNetFailed) {
+      const stEl = document.getElementById('hrdc-status');
+      if (stEl) stEl.innerHTML = `<span class="text-rose-400 font-semibold">拉取失败：网络或接口异常，0/${total} 成功，请重试</span>`;
+      toast(`拉取失败：网络或接口异常，0/${total} 成功，请重试`, 'err');
+    } else if (signal.aborted) {
+      toast(`已取消心率流拉取（已保留完成缓存 ${okCnt} 场）`, 'warn');
+    } else {
+      toast(`90 天心率曲线更新完成：成功 ${okCnt} 场，无流 ${noStreamCnt} 场${netErrCnt ? `，异常 ${netErrCnt} 场` : ''}`, netErrCnt > 0 ? 'warn' : 'ok');
+    }
   } finally {
     hrCurveAbortCtrl = null;
     if (btnCalc) btnCalc.disabled = false;
@@ -7267,6 +7590,16 @@ function computeLactateFitModel(rawPoints) {
     };
   }
   // V7: Monotonicity / decreasing sample guard
+  const minY = Math.min(...pts.map(p => p.lactate));
+  const maxY = Math.max(...pts.map(p => p.lactate));
+  if (maxY - minY < 0.2) {
+    return {
+      version: 'lactate_fit_v2',
+      status: 'unreliable',
+      reason: `样本血乳酸变化幅度过小（极差 ${(maxY - minY).toFixed(2)} mmol/L < 0.20），呈全平台/近平特征，不输出阈值结果`,
+      points: pts, coeffs: null, r2: null, curve: [], lt1LogLog: null, lt1Base05: null, lt2ModDmax: null, obla2: null, obla4: null
+    };
+  }
   if (pts[pts.length - 1].lactate < pts[0].lactate) {
     return {
       version: 'lactate_fit_v2',
@@ -7295,7 +7628,8 @@ function computeLactateFitModel(rawPoints) {
     return coeffs[0] + coeffs[1] * u + coeffs[2] * u * u + coeffs[3] * u * u * u;
   };
 
-  // V7: Check dense grid for pathological overshoot (< 0 or > 25 mmol/L)
+  // V7 & M1/AN-02: Check dense grid for pathological overshoot (< 0 or > 25 mmol/L) or significant interior decline (oscillation)
+  let prevGridY = null;
   for (let p = minP; p <= maxP; p++) {
     const v = evalP(p);
     if (!Number.isFinite(v) || v < 0 || v > 25) {
@@ -7306,6 +7640,15 @@ function computeLactateFitModel(rawPoints) {
         points: pts, coeffs: null, r2: null, curve: [], lt1LogLog: null, lt1Base05: null, lt2ModDmax: null, obla2: null, obla4: null
       };
     }
+    if (prevGridY != null && (v - prevGridY) < -0.1) {
+      return {
+        version: 'lactate_fit_v2',
+        status: 'unreliable',
+        reason: `拟合曲线在 ${p}W 处出现显著内部下降（Δ = ${(v - prevGridY).toFixed(2)} mmol/L），存在振荡过拟合风险，不输出阈值结果`,
+        points: pts, coeffs: null, r2: null, curve: [], lt1LogLog: null, lt1Base05: null, lt2ModDmax: null, obla2: null, obla4: null
+      };
+    }
+    prevGridY = v;
   }
 
   const yMean = ys.reduce((s, v) => s + v, 0) / ys.length;
@@ -7315,6 +7658,14 @@ function computeLactateFitModel(rawPoints) {
     ssRes += Math.pow(ys[i] - evalP(pts[i].power), 2);
   }
   const r2 = ssTot > 1e-12 ? +Math.max(0, Math.min(1, 1 - ssRes / ssTot)).toFixed(4) : null;
+  if (r2 != null && r2 < 0.85) {
+    return {
+      version: 'lactate_fit_v2',
+      status: 'unreliable',
+      reason: `拟合优度过低（R² = ${r2.toFixed(3)} < 0.85），请检查离群点或补充有效阶梯数据`,
+      points: pts, coeffs: null, r2, curve: [], lt1LogLog: null, lt1Base05: null, lt2ModDmax: null, obla2: null, obla4: null
+    };
+  }
 
   const curve = [];
   const step = Math.max(1, Math.round(span / 80));
@@ -7399,6 +7750,15 @@ function computeLactateFitModel(rawPoints) {
     }
   }
 
+  if (lt1LogLog != null && lt2ModDmax != null && lt1LogLog > lt2ModDmax) {
+    return {
+      version: 'lactate_fit_v2',
+      status: 'unreliable',
+      reason: `计算阈值自相矛盾（LT1 ${lt1LogLog}W > LT2 ${lt2ModDmax}W），请检查测试点分布`,
+      points: pts, coeffs: null, r2, curve: [], lt1LogLog: null, lt1Base05: null, lt2ModDmax: null, obla2: null, obla4: null
+    };
+  }
+
   return {
     version: 'lactate_fit_v2',
     status: 'ready',
@@ -7481,8 +7841,12 @@ function computeMaderMetabolicModel(opts = {}) {
     const ss = vLaSsAt(p, vlamax);
     const ox = vLaOxAt(p);
     const net = ss - ox;
-    if (prevNet != null && prevNet <= 0 && net >= 0 && (net - prevNet) > 1e-9 && mlssWatts == null) {
-      mlssWatts = Math.round(prevP + (p - prevP) * (-prevNet / (net - prevNet)));
+    if (mlssWatts == null) {
+      if (Math.abs(net) <= 0.05) {
+        mlssWatts = Math.round(p);
+      } else if (prevNet != null && prevNet <= 0 && net >= 0 && (net - prevNet) > 1e-9) {
+        mlssWatts = Math.round(prevP + (p - prevP) * (-prevNet / (net - prevNet)));
+      }
     }
     prevNet = net; prevP = p;
 
@@ -7502,7 +7866,7 @@ function computeMaderMetabolicModel(opts = {}) {
     curve.push({ watts: p, vLaSs: +ss.toFixed(2), vLaOx: +ox.toFixed(2), netLa: +net.toFixed(2), fatGPerHr, carbGPerHr });
   }
 
-  // V3: Never fabricate mlssWatts = Math.round(ftp) when no equilibrium root is found
+  // V3 & M2/AN-06: Never fabricate mlssWatts or FatMax when outside model equilibrium range
   if (mlssWatts == null) {
     return {
       version: 'mader_v2',
@@ -7511,8 +7875,8 @@ function computeMaderMetabolicModel(opts = {}) {
       vo2max: +vo2max.toFixed(1),
       vlamax: +vlamax.toFixed(2),
       mlssWatts: null,
-      fatMaxWatts,
-      fatMaxGPerHr: fatMaxGPerHr > 0 ? fatMaxGPerHr : 0,
+      fatMaxWatts: null,
+      fatMaxGPerHr: null,
       curve
     };
   }
@@ -7628,17 +7992,29 @@ function computeDurabilitySim(opts = {}) {
     ? Math.max(0, bonkMidVal - noCarbVal)
     : (noCarbVal != null && bonkMidVal == null ? (360 - noCarbVal) : 0);
 
+  const lockedEffWatts = Math.round(targetWatts * 0.62);
+  const lockedOx = calcOxAtWatts(lockedEffWatts);
+  const lockedChoOxPerHr = +(lockedOx.totalChoPerMin * 60).toFixed(1);
+  const lockedFatOxPerHr = +(lockedOx.fatPerMin * 60).toFixed(1);
+
   const notices = [];
   if (rawExo > exoCap) notices.push(`吸收上限约 ${exoCap} g/h，超出部分未计入有效氧化。${exoDualSource ? '' : '勾选 1:0.8 双源可将上限提升至 90 g/h。'}`);
   if (unoxidizedExoPerHr > 0.5 && effExoPerHr < cappedExoPerHr) {
     notices.push(`设定补碳 (${rawExo} g/h) 超过目标强度总碳水氧化需求 (${choOxPerHr} g/h)，约 ${unoxidizedExoPerHr} g/h 未氧化（可能带来胃肠负担），未计入有效糖原节省。`);
   }
   if (powerPct >= 88) notices.push('当前强度接近阈值/甜区，高糖酵解消耗会导致糖原快速下降，建议按区间窗保守端安排补碳。');
+  if (bonkMidVal != null) {
+    const exoCoversLocked = cappedExoPerHr >= lockedChoOxPerHr;
+    notices.push(`第 ${bonkMidVal}m 进入受限阶段（功率降至 ${lockedEffWatts}W），碳水/脂肪氧化降至 ${lockedChoOxPerHr} / ${lockedFatOxPerHr} g/h${exoCoversLocked ? '，外源补碳覆盖全部需求故平台停滞' : ''}。`);
+  }
 
   return {
     version: 'durability_sim_v2',
     status: 'ready',
     targetWatts,
+    lockedEffWatts,
+    lockedChoOxPerHr,
+    lockedFatOxPerHr,
     effExoPerHr,
     unoxidizedExoPerHr,
     exoCap,
@@ -7697,10 +8073,12 @@ function renderMetabolicLab(allowChart = false) {
   renderLactatePointsList();
   const ftp = Math.max(50, Number(STATE.settings.ftp) || 180);
   const wt = Math.max(35, Number(STATE.settings.weight) || 68);
-  // V13: Only treat P5m as measured when 90d PDC actually covers >= 300s
-  const maxPdcSec = (STATE.powerCurve90d && Array.isArray(STATE.powerCurve90d.secs) && STATE.powerCurve90d.secs.length)
-    ? Math.max(...STATE.powerCurve90d.secs) : 0;
-  const p5m = maxPdcSec >= 300 ? expectedPowerFromCurve(STATE.powerCurve90d, 300) : null;
+  // V13 & M5/AN-09: Only treat P5m as measured when 90d PDC spans across 300s (min <= 300 && max >= 300)
+  const pdcSecs = (STATE.powerCurve90d && Array.isArray(STATE.powerCurve90d.secs) && STATE.powerCurve90d.secs.length)
+    ? STATE.powerCurve90d.secs.map(Number).filter(Number.isFinite) : [];
+  const minPdcSec = pdcSecs.length ? Math.min(...pdcSecs) : Infinity;
+  const maxPdcSec = pdcSecs.length ? Math.max(...pdcSecs) : 0;
+  const p5m = (minPdcSec <= 300 && maxPdcSec >= 300) ? expectedPowerFromCurve(STATE.powerCurve90d, 300) : null;
 
   const lacRes = computeLactateFitModel(STATE.lactateTests);
   const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
@@ -7748,7 +8126,7 @@ function renderMetabolicLab(allowChart = false) {
       dSimState.vlamaxOverride > 0 ? `VLamax 覆写=${dSimState.vlamaxOverride}` : ''
     ].filter(Boolean).join('、');
     if (madRes.status === 'ready') {
-      madSt.innerHTML = `<span class="text-emerald-300 font-semibold">启发式模拟就绪</span> · 基于 ${p5m ? `90d P5m=${p5m}W（实测覆盖）` : '1.20×FTP 估算（曲线不足 5m）'} 与 FTP=${ftp}W、体重 ${wt}kg${ovrNote ? `（已生效：${esc(ovrNote)}）` : ''}。非血乳酸实测，MLSS 代理值与实测偏差约 ±5–10%。`;
+      madSt.innerHTML = `<span class="text-emerald-300 font-semibold">启发式模拟就绪</span> · 基于 ${p5m ? `90d P5m=${p5m}W（实测覆盖）` : '1.20×FTP 估算（曲线未覆盖 5m）'} 与 FTP=${ftp}W、体重 ${wt}kg${ovrNote ? `（已生效：${esc(ovrNote)}）` : ''}。由 FTP 锚定的启发式构造值（未实测血乳酸）。`;
     } else if (madRes.status === 'outside_model_range') {
       madSt.innerHTML = `<span class="text-amber-300 font-semibold">超出模型平衡范围</span> · ${esc(madRes.reason)}`;
     } else {
@@ -8132,7 +8510,7 @@ async function syncIntervalsData() {
     if (rRemEv.status === 'fulfilled' && rRemEv.value.ok) {
       const rawRem = await rRemEv.value.json();
       STATE.remotePlannedEvents = (rawRem || [])
-        .filter(e => String(e.category || '').toUpperCase() === 'WORKOUT' && (!e.type || e.type === 'Ride' || e.type === 'VirtualRide'))
+        .filter(e => String(e.category || '').toUpperCase() === 'WORKOUT' && (!e.type || isRideType(e.type)))
         .map(e => ({
           id: e.id,
           external_id: e.external_id || '',
@@ -8211,11 +8589,16 @@ async function pushEventsToIntervals(daysToPush, deleteFromDate = null) {
   // §6 #1 Calendar Push Contract: skip dates with completed cycling rides (>=20m) or remote HOLIDAY/SICK/INJURED events
   const completedDates = new Set(
     (STATE.activities || [])
-      .filter(a => (a.type === 'Ride' || a.type === 'VirtualRide') && (a.moving_time || 0) >= 1200)
+      .filter(a => isRideType(a.type) && (a.moving_time || 0) >= 1200)
       .map(a => (a.start_date_local || '').slice(0, 10))
   );
-  const cadPrefixAny = 'cad_plan_';
-  const planPrefixCheck = `cad_plan_${STATE.plan.id}_`;
+  const cpPrefixAny = 'cp_plan_';
+  const legacyPrefixAny = 'cad_plan_';
+  const isOwnedPlanExt = (extId) => {
+    const s = String(extId || '');
+    return s.startsWith(cpPrefixAny) || s.startsWith(legacyPrefixAny);
+  };
+  const planPrefixCheck = `cp_plan_${STATE.plan.id}_`;
   const occupiedDates = new Set();
   const holidayDates = new Set();
   const holidayFirstDays = new Set();
@@ -8231,7 +8614,7 @@ async function pushEventsToIntervals(daysToPush, deleteFromDate = null) {
           const cat = String(e.category || '').toUpperCase();
           const sDt = (e.start_date_local || '').slice(0, 10);
           if (!sDt) continue;
-          const isCadOwned = (e.external_id || '').startsWith(cadPrefixAny);
+          const isCadOwned = isOwnedPlanExt(e.external_id);
           if (['HOLIDAY', 'SICK', 'INJURED'].includes(cat)) {
             holidayFirstDays.add(sDt);
             // P1-1: Intervals.icu end_date_local is exclusive; default missing end to 1 day
@@ -8263,7 +8646,7 @@ async function pushEventsToIntervals(daysToPush, deleteFromDate = null) {
         holNoteAdded.add(d.date);
         payloads.push({
           _expectSteps: 0, category: 'NOTE', start_date_local: `${d.date}T00:00:00`,
-          name: '[CAD] 假期休整占位', external_id: `${planPrefixCheck}hol_${d.date}`,
+          name: '[CP] 假期休整占位', external_id: `${planPrefixCheck}hol_${d.date}`,
           description: '日历契约占位：假期日自动跳过结构化排课（0 TSS）。'
         });
       }
@@ -8287,8 +8670,8 @@ async function pushEventsToIntervals(daysToPush, deleteFromDate = null) {
       category: 'WORKOUT',
       type: 'Ride',
       start_date_local: `${d.date}T00:00:00`,
-      name: `[CAD W${wk.weekNum}/${STATE.planConfig.weeks || STATE.plan.weeks.length}] ${w.n}`,
-      external_id: `cad_plan_${STATE.plan.id}_w${wk.weekNum}of${STATE.planConfig.weeks || STATE.plan.weeks.length}_${d.date}`,
+      name: `[CP W${wk.weekNum}/${STATE.planConfig.weeks || STATE.plan.weeks.length}] ${w.n}`,
+      external_id: `cp_plan_${STATE.plan.id}_w${wk.weekNum}of${STATE.planConfig.weeks || STATE.plan.weeks.length}_${d.date}`,
       description: dsl
     });
   }
@@ -8296,7 +8679,7 @@ async function pushEventsToIntervals(daysToPush, deleteFromDate = null) {
 
   const targetDates = new Set(payloads.map(p => p.start_date_local.slice(0, 10)));
   const previewHtml = `
-    <p class="text-xs text-slate-300">${deleteFromDate ? `将先安全写入新课表并校验成功，再清理 <strong>${deleteFromDate}</strong> 起未配对/未完成的旧 CAD 课表（避免失败丢课）。本次` : '将'}写入以下 <strong>${payloads.length}</strong> 堂课表（已通过推送前纯 ASCII 校验，下发后执行步数对齐自检）：</p>
+    <p class="text-xs text-slate-300">${deleteFromDate ? `将先安全写入新课表并校验成功，再清理 <strong>${deleteFromDate}</strong> 起未配对/未完成的旧 CP/CAD 课表（避免失败丢课）。本次` : '将'}写入以下 <strong>${payloads.length}</strong> 堂课表（已通过推送前纯 ASCII 校验，下发后执行步数对齐自检）：</p>
     <ul class="space-y-1 text-xs font-mono text-sky-300 bg-[#0b1018] p-3 rounded-lg border border-garmin-border">
       ${payloads.map(p => `<li>${p.start_date_local.slice(0,10)} · ${esc(p.name)} (${p._expectSteps} 步)</li>`).join('')}
     </ul>
@@ -8327,7 +8710,7 @@ async function pushEventsToIntervals(daysToPush, deleteFromDate = null) {
               failed.push(`${p.start_date_local.slice(5,10)}(${eItem.message})`);
             }
           }
-          // Only clean up old unpaired/uncompleted CAD events after ALL POSTs return valid IDs (zero data loss)
+          // Only clean up old unpaired/uncompleted CP/CAD events after ALL POSTs return valid IDs (zero data loss)
           if (!failed.length && createdIds.size === payloads.length && (deleteFromDate || existingCadEvents.length)) {
             const rangeEnd = daysToPush.length === 1 ? maxPushDate : addDays(wk.startDate, 6);
             const rangeStart = deleteFromDate || minPushDate;
@@ -8338,7 +8721,7 @@ async function pushEventsToIntervals(daysToPush, deleteFromDate = null) {
                 const toDel = evs.filter(e => {
                   const sDt = (e.start_date_local || '').slice(0, 10);
                   const inScope = deleteFromDate ? (sDt >= deleteFromDate && sDt <= rangeEnd && sDt >= todayPushStr) : targetDates.has(sDt);
-                  return inScope && (e.external_id || '').startsWith(cadPrefixAny) && !e.paired_activity_id && !completedDates.has(sDt) && !createdIds.has(String(e.id));
+                  return inScope && isOwnedPlanExt(e.external_id) && !e.paired_activity_id && !completedDates.has(sDt) && !createdIds.has(String(e.id));
                 });
                 for (const e of toDel) {
                   const dr = await icuFetch(`/api/v1/athlete/${id}/events/${e.id}`, { method: 'DELETE' });
@@ -8648,11 +9031,19 @@ function buildDecisionPacket(scope = 'health', opts = {}) {
   } else if (
     inj.level === 'yellow' ||
     prod.rCode === 'tired' ||
+    prod.rCode === 'stale' ||
+    (wellnessAgeDays != null && wellnessAgeDays > 3) ||
     prod.gCode === 'overreaching' ||
     (prod.wkScale != null && prod.wkScale < 0.95) ||
     gs.some(g => g.code === 'G1' || g.code === 'G2' || g.code === 'G4')
   ) {
-    code = 'YELLOW'; label = '黄灯 · 建议降阶保护'; allowedActions = ['downgrade_to_z2', 'reduce_reps', 'skip_hi'];
+    const isStale = (prod.rCode === 'stale' || (wellnessAgeDays != null && wellnessAgeDays > 3));
+    code = 'YELLOW';
+    label = (isStale && inj.level !== 'yellow' && prod.rCode !== 'tired' && prod.gCode !== 'overreaching')
+      ? '数据过期 · 建议先同步'
+      : '黄灯 · 建议降阶保护';
+    allowedActions = isStale ? ['sync_wellness', 'downgrade_to_z2', 'skip_hi'] : ['downgrade_to_z2', 'reduce_reps', 'skip_hi'];
+    if (isStale) reasons.push(`wellness 数据过期（距今 ${wellnessAgeDays} 天 > 3 天），已禁止基于旧数据给出绿灯评价`);
     if (bf === 'joint') reasons.push(inj.label);
     if (bf === 'neck_up') reasons.push('今日身体红旗：颈上轻症');
     if (prod.rCode === 'tired') reasons.push(`轻度疲劳 (准备度 ${prod.readiness ?? '--'})`);
@@ -9125,15 +9516,22 @@ function extractJsonFromLlm(rawText) {
   }
 }
 
-// v18.0 + v18.0.1 Module 1: Deterministic dry-run validator with audit gate & compliant-pool swap guard
+// v18.0 + v18.0.1 + v0.1.9.3 Module 1: Deterministic dry-run validator with DecisionPacket & Injury hard gate
 function dryRunPlanEditIntent(intent, plan = STATE.plan, cfg = STATE.planConfig) {
+  const todayStr = localDateStr(new Date());
+  const decision = buildDecisionPacket('health');
+  const inj = evaluateInjuryStatus(STATE.bodyStatus, STATE.injuryLog, todayStr);
   if (!plan || !Array.isArray(plan.weeks) || !plan.weeks.length) {
-    return { ok: false, auditDegraded: false, applied: [], rejected: ['尚未生成训练计划'], warnings: [], beforeAudit: null, afterAudit: null, previewPlan: null, affectedWeekNums: [] };
+    return { ok: false, auditDegraded: false, reason: '尚未生成训练计划', decision, inj, applied: [], rejected: ['尚未生成训练计划'], warnings: [], beforeAudit: null, afterAudit: null, previewPlan: null, affectedWeekNums: [] };
   }
   const actions = Array.isArray(intent) ? intent : (Array.isArray(intent && intent.actions) ? intent.actions : []);
   if (!actions.length) {
-    return { ok: false, auditDegraded: false, applied: [], rejected: ['未解析出可执行的操作'], warnings: [], beforeAudit: auditPlanInvariants(plan, cfg), afterAudit: null, previewPlan: null, affectedWeekNums: [] };
+    return { ok: false, auditDegraded: false, reason: '未解析出可执行的操作', decision, inj, applied: [], rejected: ['未解析出可执行的操作'], warnings: [], beforeAudit: auditPlanInvariants(plan, cfg), afterAudit: null, previewPlan: null, affectedWeekNums: [] };
   }
+  const isRed = decision.verdict.code === 'RED' || inj.level === 'red';
+  const isYellow = !isRed && (decision.verdict.code === 'YELLOW' || inj.level === 'yellow');
+  const isRestrictedDate = dt => dt === todayStr;
+  const isHardRoleOrW = (role, w) => role === 'HI' || role === 'LONG' || (w && (w.int === 'HIGH' || (w.realDm || w.dm) >= 105));
   const beforeAudit = auditPlanInvariants(plan, cfg);
   const clone = JSON.parse(JSON.stringify(plan));
   const flt = cfg.filters, lim = cfg.limits || {};
@@ -9164,6 +9562,16 @@ function dryRunPlanEditIntent(intent, plan = STATE.plan, cfg = STATE.planConfig)
       if (!src || !dst) { rejected.push(`调课日期无效：${act.fromDate} → ${act.toDate}`); continue; }
       if (src.wk.locked || dst.wk.locked) { rejected.push(`云端锁定周不可改课（${src.d.date} / ${dst.d.date}）`); continue; }
       if (src.d.past || dst.d.past) { rejected.push(`已过去日期不可改课（${src.d.date} / ${dst.d.date}）`); continue; }
+      const srcHasWork = !!(src.d.workoutId && !src.d.skipped);
+      const dstHasWork = !!(dst.d.workoutId && !dst.d.skipped);
+      const srcW = src.d.workoutId ? CATALOG_BY_ID[src.d.workoutId] : null;
+      const dstW = dst.d.workoutId ? CATALOG_BY_ID[dst.d.workoutId] : null;
+      if (isRed && ((isRestrictedDate(dst.d.date) && srcHasWork) || (isRestrictedDate(src.d.date) && dstHasWork))) {
+        rejected.push(`健康红灯（${decision.verdict.label}）：禁止将训练移入受限日 ${todayStr}，仅允许跳过/休息`); continue;
+      }
+      if (isYellow && ((isRestrictedDate(dst.d.date) && srcHasWork && isHardRoleOrW(src.d.role, srcW)) || (isRestrictedDate(src.d.date) && dstHasWork && isHardRoleOrW(dst.d.role, dstW)))) {
+        rejected.push(`健康黄灯（${decision.verdict.label}）：禁止将 HI/LONG 高强或长骑移入受限日 ${todayStr}`); continue;
+      }
       const beforeS = dayBrief(src.d), beforeD = dayBrief(dst.d);
       const tmp = { workoutId: dst.d.workoutId, role: dst.d.role, mod: { ...(dst.d.mod || {}) }, skipped: !!dst.d.skipped };
       dst.d.workoutId = src.d.workoutId; dst.d.role = src.d.role; dst.d.mod = { ...(src.d.mod || {}) }; dst.d.skipped = !!src.d.skipped;
@@ -9184,6 +9592,9 @@ function dryRunPlanEditIntent(intent, plan = STATE.plan, cfg = STATE.planConfig)
       const hit = findByDate(String(act.date || '').slice(0, 10));
       if (!hit || !hit.d.workoutId || hit.d.skipped) { rejected.push(`无可调整的课表：${act.date}`); continue; }
       if (hit.wk.locked || hit.d.past) { rejected.push(`锁定或过去日期不可调整（${hit.d.date}）`); continue; }
+      if (isRed && isRestrictedDate(hit.d.date) && ((act.z2DeltaMin != null && Number(act.z2DeltaMin) > 0) || (act.repDelta != null && Number(act.repDelta) > 0))) {
+        rejected.push(`健康红灯（${decision.verdict.label}）：禁止在受限日 ${todayStr} 加量或加组`); continue;
+      }
       const before = dayBrief(hit.d);
       hit.d.mod = hit.d.mod || { stretchBand: 5, repDelta: 0, z2DeltaMin: 0 };
       if (act.z2DeltaMin != null && !isNaN(Number(act.z2DeltaMin))) {
@@ -9203,6 +9614,12 @@ function dryRunPlanEditIntent(intent, plan = STATE.plan, cfg = STATE.planConfig)
       if (!hit) { rejected.push(`日期不在计划内：${act.date}`); continue; }
       if (hit.wk.locked || hit.d.past) { rejected.push(`锁定或过去日期不可换课（${hit.d.date}）`); continue; }
       if (!w) { rejected.push(`课程库中不存在 ID「${cleanUntrustedText(wid, 30)}」，已拦截`); continue; }
+      if (isRed && isRestrictedDate(hit.d.date)) {
+        rejected.push(`健康红灯（${decision.verdict.label}）：禁止在受限日 ${todayStr} 换入/新增训练，仅允许跳过/休息`); continue;
+      }
+      if (isYellow && isRestrictedDate(hit.d.date) && isHardRoleOrW(null, w)) {
+        rejected.push(`健康黄灯（${decision.verdict.label}）：禁止在受限日 ${todayStr} 换入/新增 HI/LONG 课程「${w.id}」`); continue;
+      }
       if (!compliantPoolIds.has(w.id)) { rejected.push(`课程「${w.id}」不在当前合规课程池内（测试课或被过滤开关排除），已拦截`); continue; }
       const wm = calcMetricsFromSegments(getEffectiveSegments(w, flt, {}));
       const isLongSlot = hit.d.role === 'LONG';
@@ -9224,7 +9641,8 @@ function dryRunPlanEditIntent(intent, plan = STATE.plan, cfg = STATE.planConfig)
     const newFails = afterAudit.items.filter(x => !x.ok).map(x => `${x.name}(${x.detail})`).join('；');
     rejected.push(`审计变差（${beforeAudit.passed}/${beforeAudit.total} → ${afterAudit.passed}/${afterAudit.total}：${newFails}），已禁止直接应用`);
   }
-  return { ok: applied.length > 0 && !auditDegraded, auditDegraded, applied, rejected, warnings, beforeAudit, afterAudit, previewPlan: clone, affectedWeekNums: [...affected] };
+  const reason = (applied.length === 0 && rejected.length) ? rejected[0] : (auditDegraded ? '12项不变量审计变差' : '');
+  return { ok: applied.length > 0 && !auditDegraded, auditDegraded, reason, decision, inj, applied, rejected, warnings, beforeAudit, afterAudit, previewPlan: clone, affectedWeekNums: [...affected] };
 }
 
 // v18.0 + v18.0.1 Module 2: Deterministic pool filter & ranker enforcing daily duration/TSS caps & HI-drop warning
@@ -9435,7 +9853,7 @@ function renderCoachTab() {
 // ==================== 10.5 FUELING CALCULATOR ENGINE (v18.2 PURE-LOCAL DETERMINISTIC) ====================
 function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
   const cfg = mergeFuelingConfig(rawCfg);
-  const wKg = Math.max(40, Math.min(130, +weightKg || 68));
+  const wKg = Math.max(35, Math.min(150, +weightKg || 68));
   const fW = Math.max(80, Math.min(500, +ftp || 180));
   const mode = ['indoor', 'outdoor', 'race'].includes(cfg.mode) ? cfg.mode : 'outdoor';
   const isIndoor = mode === 'indoor';
@@ -9522,33 +9940,65 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
   // 5. Bottle Carb Cap, Water-Bottle Split & Concentration (% Osmolality)
   const drinkCarb = Math.max(0, +cfg.drink.carb || 0);
   const drinkNa = Math.max(0, +cfg.drink.sodium || 0);
-  const maxCarbPerBottle = Math.floor(bottleMl * (isHotEnv ? 0.06 : 0.08));
+  const concLimit = isHotEnv ? 0.06 : 0.08;
+  const maxCarbPerBottle = Math.floor(bottleMl * concLimit);
 
   const totalCarbTarget = Math.round(carbPerHr * hours);
   const rideCarbNeeded = Math.max(0, totalCarbTarget - midBfCarbG);
 
   let carbBottles = 0;
+  let mixedBottles = 0;
   let waterBottles = bottlesTotal;
-  let effectiveDrinkCarb = drinkCarb;
+  let effectiveDrinkCarb = 0;
   let drinkCarbCapped = false;
+  let drinkConcClamped = false;
+  let highOsmUnresolved = false;
   if (drinkCarb > 0) {
-    const maxDrinkCarbBudget = Math.round(rideCarbNeeded * 1.05);
-    carbBottles = Math.min(bottlesTotal, Math.floor(maxDrinkCarbBudget / drinkCarb));
-    if (carbBottles === 0 && rideCarbNeeded >= 15) {
-      carbBottles = 1;
-      effectiveDrinkCarb = Math.min(drinkCarb, rideCarbNeeded);
-    } else if (carbBottles === 0) {
+    // NU-01: Hard-cap single bottle carb to osmolality ceiling (<= 8% normal, <= 6% hot)
+    const safePerBottleCarb = Math.min(drinkCarb, maxCarbPerBottle);
+    if (safePerBottleCarb < drinkCarb) drinkConcClamped = true;
+
+    if (rideCarbNeeded < 15 || safePerBottleCarb <= 0) {
+      carbBottles = 0;
       effectiveDrinkCarb = 0;
+    } else {
+      const maxDrinkCarbBudget = Math.round(rideCarbNeeded * 1.05);
+      if (drinkConcClamped) {
+        carbBottles = Math.min(bottlesTotal, Math.ceil(rideCarbNeeded / safePerBottleCarb));
+        if (carbBottles > 1 && carbBottles * safePerBottleCarb > maxDrinkCarbBudget) {
+          carbBottles = Math.min(bottlesTotal, Math.max(1, Math.floor(maxDrinkCarbBudget / safePerBottleCarb)));
+        }
+        effectiveDrinkCarb = Math.max(0, Math.min(safePerBottleCarb, Math.floor(maxDrinkCarbBudget / carbBottles)));
+        if (carbBottles === bottlesTotal && carbBottles * safePerBottleCarb < rideCarbNeeded * 0.90) {
+          highOsmUnresolved = true;
+        }
+      } else {
+        carbBottles = Math.min(bottlesTotal, Math.floor(maxDrinkCarbBudget / safePerBottleCarb));
+        if (carbBottles === 0) {
+          carbBottles = 1;
+          effectiveDrinkCarb = Math.min(safePerBottleCarb, rideCarbNeeded);
+        } else {
+          effectiveDrinkCarb = safePerBottleCarb;
+        }
+      }
     }
-    waterBottles = Math.max(0, bottlesTotal - carbBottles);
+    mixedBottles = carbBottles;
+    waterBottles = Math.max(0, bottlesTotal - mixedBottles);
     if (carbBottles < bottlesTotal || effectiveDrinkCarb < drinkCarb) {
       drinkCarbCapped = true;
     }
+  } else if (drinkNa > 0) {
+    // Pure electrolyte powder (0g carb, >0mg sodium)
+    mixedBottles = bottlesTotal;
+    waterBottles = 0;
+  } else {
+    mixedBottles = 0;
+    waterBottles = bottlesTotal;
   }
   const drinkCarbTotal = Math.round(effectiveDrinkCarb * carbBottles);
   const bottleConcPct = carbBottles > 0
     ? +((effectiveDrinkCarb / bottleMl) * 100).toFixed(1)
-    : (drinkCarb > 0 ? 0 : +((drinkCarb / bottleMl) * 100).toFixed(1));
+    : 0;
   const remCarbAfterDrink = Math.max(0, rideCarbNeeded - drinkCarbTotal);
 
   // 6. Carb Allocation across Caffeine Gel / Solid / Main Gel
@@ -9603,8 +10053,9 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
   }
   const spareGelCount = (!isIndoor && cfg.carrySpareGel && durationMin >= 75) ? 1 : 0;
 
-  // 7. Sodium & Salt Capsule Auto-Calculation (conservative rounding + hard cap + mid-bf sodium)
-  const sodiumFromFuel = Math.round(bottlesTotal * drinkNa + mainGelCount * gelMainNa + caffGelCount * gelCaffNa + solidCount * solidNa + midBfSodiumMg);
+  // 7. Sodium & Salt Capsule Auto-Calculation (NU-02: only mixed bottles contribute sodium; plain water = 0mg)
+  const drinkSodiumTotal = Math.round(mixedBottles * drinkNa);
+  const sodiumFromFuel = Math.round(drinkSodiumTotal + mainGelCount * gelMainNa + caffGelCount * gelCaffNa + solidCount * solidNa + midBfSodiumMg);
   const sodiumGap = Math.max(0, totalSodiumTarget - sodiumFromFuel);
   const saltNa = Math.max(50, +cfg.saltCap.sodium || 250);
   const rawSaltCaps = (cfg.saltCap.enabled && sodiumGap >= saltNa * 0.65)
@@ -9650,11 +10101,11 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
       text: `当前补水次数下每段需随车 ${bottlesPerLeg} 壶，超出单车上限 ${carryLimitPerLeg} 壶（全程共 ${bottlesTotal} 份）。建议途中至少安排 ${minRefillStops} 次补水点。`
     });
   }
-  if (sglt1PerHr > 60 || (carbPerHr > 60 && !cfg.gelMain.dual && !(cfg.drink.dual && (drinkCarbTotal / Math.max(0.5, hours)) >= 20))) {
+  if (sglt1PerHr > 60) {
     warnings.push({
       level: 'err',
       code: 'SGLT1_LIMIT',
-      text: `每小时单糖当量约 ${sglt1PerHr} g/h（目标 ${carbPerHr} g/h），超过单糖 SGLT1 肠道吸收上限 (60 g/h)，极易引起肠胃胀气或渗透性腹泻。建议更换为 1:0.8 双源能量胶或 1:0.8 双源碳水冲剂。`
+      text: `已配方案每小时单糖当量约 ${sglt1PerHr} g/h，超过单糖 SGLT1 肠道吸收上限 (60 g/h)，极易引起肠胃胀气或渗透性腹泻。建议更换为 1:0.8 双源能量胶或 1:0.8 双源碳水冲剂。`
     });
   }
   if (plannedRideCarbPerHr > 80) {
@@ -9662,6 +10113,19 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
       level: 'info',
       code: 'GUT_TRAINING_REQ',
       text: `骑行中碳水摄入约 ${plannedRideCarbPerHr} g/h（>80 g/h 高碳水策略），需在日常训练中提前完成 2–4 周肠道适应性训练（Gut Training），切勿比赛日首次尝试。`
+    });
+  }
+  if (highOsmUnresolved) {
+    warnings.push({
+      level: 'err',
+      code: 'HIGH_OSM_UNRESOLVED',
+      text: `原冲剂浓度偏高（${drinkCarb}g/${bottleMl}ml），已强制封顶至每壶 ${effectiveDrinkCarb}g（${bottleConcPct}%，上限 ${(concLimit * 100).toFixed(0)}%），但当前仅 ${bottlesTotal} 壶仍不足以满足全程碳水需求（剩余 ${remCarbAfterDrink}g 需改由能量胶/固态补充或增加补水壶数）。`
+    });
+  } else if (drinkConcClamped) {
+    warnings.push({
+      level: 'warn',
+      code: 'HIGH_OSMOLALITY',
+      text: `原冲剂 ${drinkCarb}g/${bottleMl}ml 超过${isHotEnv ? '高温 6%' : ' 8%'}渗透压上限，已自动封顶至 ${carbBottles > 0 ? `每壶 ${effectiveDrinkCarb}g（${bottleConcPct}%）× ${carbBottles} 壶` : '0 壶含碳'}${waterBottles > 0 ? ` + 清水 ${waterBottles} 壶` : ''}，余量碳水已转由能量胶/固态补齐。`
     });
   }
   if (bottleConcPct > 8.0) {
@@ -9677,17 +10141,22 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
       text: `高温环境下水壶碳水浓度 ${bottleConcPct}% 偏高（炎热天气建议 ≤ 6%，${bottleMl}ml 单壶上限 ≤ ${maxCarbPerBottle}g），饮用时请注意额外补清水。`
     });
   }
-  if (drinkCarbCapped) {
+  if (drinkCarbCapped && !drinkConcClamped && !highOsmUnresolved) {
     warnings.push({
       level: 'warn',
       code: 'DRINK_CARB_CAPPED',
-      text: `为防止水壶冲剂碳水大幅超标，已自动拆分为：含碳水 ${carbBottles} 壶${carbBottles > 0 ? `（每壶 ${effectiveDrinkCarb}g）` : ''} + 清水/纯电解质 ${waterBottles} 壶。`
+      text: `为防止水壶冲剂碳水大幅超标，已自动拆分为：含碳水 ${carbBottles} 壶${carbBottles > 0 ? `（每壶 ${effectiveDrinkCarb}g）` : ''} + 清水 ${waterBottles} 壶（清水壶不计碳水与钠）。`
     });
   }
   const carbExcess = totalCarbPlanned - totalCarbTarget;
   const carbOverLevel = (totalCarbTarget > 0 && totalCarbPlanned > totalCarbTarget * 1.30 && carbExcess >= 25)
     ? 'err'
     : ((totalCarbTarget > 0 && totalCarbPlanned > totalCarbTarget * 1.15 && carbExcess >= 12) ? 'warn' : 'ok');
+  const carbDeficit = totalCarbTarget - totalCarbPlanned;
+  const carbUnderLevel = (totalCarbTarget >= 60 && (totalCarbPlanned < totalCarbTarget * 0.85 || carbDeficit >= 15))
+    ? (totalCarbPlanned < totalCarbTarget * 0.70 || carbDeficit >= 30 ? 'err' : 'warn')
+    : 'ok';
+  const carbStatusLevel = carbOverLevel !== 'ok' ? carbOverLevel : carbUnderLevel;
   if (carbOverLevel === 'err') {
     warnings.push({
       level: 'err',
@@ -9699,6 +10168,12 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
       level: 'warn',
       code: 'CARB_OVER_TARGET',
       text: `已配碳水 ${totalCarbPlanned}g 略高于目标 ${totalCarbTarget}g（+${carbExcess}g），可按骑行体感弹性处理末段补给。`
+    });
+  } else if (carbUnderLevel !== 'ok') {
+    warnings.push({
+      level: carbUnderLevel,
+      code: 'UNDER_TARGET',
+      text: `已配碳水 ${totalCarbPlanned}g 低于目标 ${totalCarbTarget}g（缺口 ${carbDeficit}g，仅达标 ${Math.round((totalCarbPlanned / totalCarbTarget) * 100)}%），后程易出现糖原耗竭与掉功率。建议增加水壶冲剂、能量胶或途中补给点。`
     });
   }
   if (rawSaltCaps > maxSaltCaps) {
@@ -9776,13 +10251,16 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
     timeline.push({ min: midBfMin, timeStr: fmtT(midBfMin), km: kmAt(midBfMin), tag: '早餐站', title: `途中早餐休整（约 ${midBfCarbG}g 碳水 · ${midBfSodiumMg}mg 钠）`, detail: `餐后 ${midBfPauseMin} 分钟内不吃胶；重新出发前 15 分钟保持 Z1–Z2 缓骑`, carb: midBfCarbG, sodium: midBfSodiumMg });
   }
 
-  const adjustForBf = m => {
+  // NU-04: Never clamp late events back inside [midBfMin, midBfMin + midBfPauseMin); cancel instead
+  const adjustForBf = (m, maxAllowedMin = durationMin - 15) => {
     if (!midBfActive) return m;
     if (m >= midBfMin - 10 && m < midBfMin + midBfPauseMin) {
-      return Math.min(durationMin - 15, midBfMin + midBfPauseMin);
+      const afterPause = midBfMin + midBfPauseMin;
+      return afterPause <= maxAllowedMin ? afterPause : null;
     }
     return m;
   };
+  let droppedForMidBfCount = 0;
 
   const gelLabel = (FUEL_PRESETS.gelMain[cfg.gelMain.preset] || { label: '主力能量胶' }).label;
   const caffLabel = (FUEL_PRESETS.gelCaff[cfg.gelCaff.preset] || { label: '咖啡因胶' }).label;
@@ -9798,7 +10276,11 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
     const step = totalSolidAndMain > 1 ? (endT - startT) / (totalSolidAndMain - 1) : 0;
     for (let i = 0; i < totalSolidAndMain; i++) {
       let t = Math.round(startT + i * step);
-      t = adjustForBf(clampN(t, 15, durationMin - 15));
+      t = adjustForBf(clampN(t, 15, durationMin - 15), durationMin - 15);
+      if (t === null) {
+        droppedForMidBfCount++;
+        continue;
+      }
       if (i < solidCount) {
         fuelEvents.push({ min: t, tag: '固态', title: `${solidLabel} ×1`, detail: `含 ${solidCarb}g 碳水 · ${solidNa}mg 钠（低强度段分小口咀嚼并配水）`, carb: solidCarb, sodium: solidNa });
       } else if (mainGelCount === 0.5) {
@@ -9817,8 +10299,24 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
       ? [clampN(Math.round(durationMin * 0.45), 30, Math.max(30, tLast - 45)), tLast]
       : [tLast];
     caffTimes.forEach(ct => {
-      const safeT = Math.min(maxCaffMin, adjustForBf(ct));
-      fuelEvents.push({ min: safeT, tag: '咖啡因', title: `${caffLabel} ×1（${gelCaffMg}mg 咖啡因）`, detail: `含 ${gelCaffCarb}g 碳水 · ${gelCaffNa}mg 钠（提前 45–60 分钟生效，避开最后 25 分钟）`, carb: gelCaffCarb, sodium: gelCaffNa, isCaff: true });
+      const safeT = adjustForBf(ct, maxCaffMin);
+      if (safeT === null) {
+        droppedForMidBfCount++;
+        return;
+      }
+      const minsToEnd = Math.max(0, durationMin - safeT);
+      const caffTimingNote = minsToEnd >= 45
+        ? `距结束约 ${minsToEnd} 分钟（提前 45–60 分钟生效，避开最后 25 分钟）`
+        : `距结束约 ${minsToEnd} 分钟（本场偏短，咖啡因可能仅在尾段/骑后达峰）`;
+      fuelEvents.push({ min: safeT, tag: '咖啡因', title: `${caffLabel} ×1（${gelCaffMg}mg 咖啡因）`, detail: `含 ${gelCaffCarb}g 碳水 · ${gelCaffNa}mg 钠（${caffTimingNote}）`, carb: gelCaffCarb, sodium: gelCaffNa, isCaff: true });
+    });
+  }
+
+  if (droppedForMidBfCount > 0) {
+    warnings.push({
+      level: 'warn',
+      code: 'MID_BF_LATE_CANCEL',
+      text: `途中早餐时间偏晚（餐后停胶窗至 ${fmtT(midBfMin + midBfPauseMin)}），已取消 ${droppedForMidBfCount} 项餐后停胶窗内的晚段能量胶/咖啡因补给。`
     });
   }
 
@@ -9830,11 +10328,34 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
     }
   }
 
+  // NU-02: Reconcile bottled carb & sodium directly in the timeline
+  if (mixedBottles > 0) {
+    const stepB = durationMin / (mixedBottles + 1);
+    let remDrinkCarb = drinkCarbTotal;
+    let remDrinkNa = drinkSodiumTotal;
+    for (let i = 1; i <= mixedBottles; i++) {
+      const bt = clampN(Math.round(i * stepB), 15, durationMin - 5);
+      const isLast = i === mixedBottles;
+      const bCarb = isLast ? remDrinkCarb : Math.round(effectiveDrinkCarb);
+      const bNa = isLast ? remDrinkNa : Math.round(drinkNa);
+      remDrinkCarb -= bCarb;
+      remDrinkNa -= bNa;
+      fuelEvents.push({
+        min: bt,
+        tag: '水壶饮用',
+        title: `第 ${i} 壶${carbBottles > 0 ? '碳水冲剂' : '电解质水'}饮完（${drinkLabel} · ${bottleMl}ml）`,
+        detail: `含 ${bCarb}g 碳水 · ${bNa}mg 钠（按每 15–20 分钟 2–3 大口节奏分次饮完）`,
+        carb: bCarb,
+        sodium: bNa
+      });
+    }
+  }
+
   if (refillStops > 0) {
     const refStep = durationMin / (refillStops + 1);
     for (let i = 1; i <= refillStops; i++) {
       const rt = Math.round(i * refStep);
-      fuelEvents.push({ min: rt, tag: '补水点', title: `第 ${i} 次补水 / 冲调电解质（${bottleMl}ml）`, detail: `按每小时 ${fluidPerHr}ml 节奏饮用（每 15–20 分钟 2–3 大口）`, carb: 0, sodium: 0 });
+      fuelEvents.push({ min: rt, tag: '补水点', title: `第 ${i} 次补水 / 冲调电解质（${bottleMl}ml）`, detail: `按每小时 ${fluidPerHr}ml 节奏饮用（补水操作本身不重复计碳/钠）`, carb: 0, sodium: 0 });
     }
   }
 
@@ -9843,7 +10364,7 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
   });
 
   if (fuelEvents.length === 0) {
-    timeline.push({ min: 20, timeStr: '00:20', km: kmAt(20), tag: '补水', title: `纯补水 + 电解质（${drinkLabel}）`, detail: `本场无需额外吃胶，保持每 15–20 分钟小口饮水（约 ${fluidPerHr}ml/h）`, carb: effectiveDrinkCarb, sodium: drinkNa });
+    timeline.push({ min: 20, timeStr: '00:20', km: kmAt(20), tag: '补水', title: `纯清水补水`, detail: `本场无需额外吃胶或电解质，保持每 15–20 分钟小口饮水（约 ${fluidPerHr}ml/h）`, carb: 0, sodium: 0 });
   }
 
   timeline.sort((a, b) => a.min - b.min);
@@ -9857,12 +10378,15 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
     }
   });
 
-  // 11. Post-Ride 30-Min Recovery (P0-1 Net-Deficit Capped Fluid + P1-3 3-Tier Classification)
+  // 11. Post-Ride 30-Min Recovery (NU-10: real net deficit with no forced 300ml floor)
   const hourlyDeficitMl = Math.max(0, rawFluidPerHr - fluidPerHr) + fluidPerHr * 0.15;
-  const estNetDeficitMl = clampN(Math.round(hourlyDeficitMl * hours), 300, Math.round(wKg * 30));
-  const postFluidMl = clampN(Math.round((estNetDeficitMl * 1.25) / 50) * 50, 400, 3000);
-  const postFluidHours = Math.max(2, Math.min(4, Math.ceil(postFluidMl / 650)));
-  const fluidGuide = `补液以「骑前后体重差 × 1.25–1.5 L/kg（分 ${postFluidHours}h、单小时 ≤ 800 ml 含钠液体）」为第一依据；未称重时参考约 ${postFluidMl} ml（预估净脱水 ${estNetDeficitMl} ml）。`;
+  const estNetDeficitMl = clampN(Math.round(hourlyDeficitMl * hours), 0, Math.round(wKg * 30));
+  const isLowSweatShort = estNetDeficitMl <= 150;
+  const postFluidMl = clampN(Math.round((estNetDeficitMl * 1.25) / 50) * 50, 0, 3000);
+  const postFluidHours = isLowSweatShort ? 1 : Math.max(2, Math.min(4, Math.ceil(postFluidMl / 650)));
+  const fluidGuide = isLowSweatShort
+    ? `预估净脱水较低（约 ${estNetDeficitMl} ml），按口渴/正餐补水即可；若出汗明显，再以「骑前后体重差 × 1.25–1.5 L/kg」为准。`
+    : `补液以「骑前后体重差 × 1.25–1.5 L/kg（分 ${postFluidHours}h、单小时 ≤ 800 ml 含钠液体）」为第一依据；未称重时参考约 ${postFluidMl} ml（预估净脱水 ${estNetDeficitMl} ml）。`;
 
   let recovery;
   if (durationMin >= 120 || (durationMin >= 90 && (zone === 'Z4' || zone === 'Z5+')) || estKj >= 1200) {
@@ -9911,7 +10435,7 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
       ? `水壶×${bottlesPerLeg}(含碳水${carbBottles}壶+清水${waterBottles}壶)`
       : `水壶×${bottlesPerLeg}(共${bottlesTotal}壶)`);
   const stickerLines = [
-    `[CAD 上管补给贴纸 · ${modeName} ${fmtT(durationMin)}${distKm > 0 ? ` / ${distKm}km` : ''} / ${zone}]`,
+    `[CP 上管补给贴纸 · ${modeName} ${fmtT(durationMin)}${distKm > 0 ? ` / ${distKm}km` : ''} / ${zone}]`,
     `目标: ${carbPerHr}g/h碳水 · ${fluidPerHr}ml/h水 · ${sodiumPerHr}mg/h钠`,
     `携带: 主力胶×${mainGelCount}${spareGelCount ? `(+1备)` : ''}${caffGelCount ? ` 咖啡因胶×${caffGelCount}` : ''}${solidCount ? ` 固态×${solidCount}` : ''}${saltCapCount ? ` 盐丸×${saltCapCount}` : ''} ${bottleStickerTxt}`,
     '--- 时间轴 ---',
@@ -9920,15 +10444,15 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
 
   return {
     mode, zone, durationMin, autoDurMin, distKm, elevM, avgSpeed, estKj,
-    carbPerHr, totalCarbTarget, totalCarbPlanned, carbOverLevel, preRideCarbG, sglt1PerHr, plannedRideCarbPerHr,
+    carbPerHr, totalCarbTarget, totalCarbPlanned, carbOverLevel, carbUnderLevel, carbStatusLevel, preRideCarbG, sglt1PerHr, plannedRideCarbPerHr,
     fluidPerHr, totalFluidMl, carriedFluidMl, bottleMl, bottlesTotal, bottlesPerLeg, carryLimitPerLeg, carryExceeded, minRefillStops, refillStops,
-    bottleConcPct, maxCarbPerBottle, carbBottles, waterBottles, effectiveDrinkCarb,
-    sodiumMgPerL, sodiumPerHr, totalSodiumTarget, totalSodiumPlanned, naOverLevel, recElecBottles,
+    bottleConcPct, maxCarbPerBottle, carbBottles, mixedBottles, waterBottles, effectiveDrinkCarb, drinkConcClamped, highOsmUnresolved,
+    sodiumMgPerL, sodiumPerHr, drinkSodiumTotal, totalSodiumTarget, totalSodiumPlanned, naOverLevel, recElecBottles,
     caffTotalMg, maxSafeCaffMg,
     packing: {
       mainGel: { count: mainGelCount, spare: spareGelCount, label: gelLabel, carb: gelMainCarb, sodium: gelMainNa },
       caffGel: { count: caffGelCount, label: caffLabel, carb: gelCaffCarb, sodium: gelCaffNa, caff: gelCaffMg },
-      drink: { bottlesTotal, bottlesPerLeg, carryLimitPerLeg, carryExceeded, minRefillStops, carbBottles, waterBottles, bottleMl, label: drinkLabel, carb: effectiveDrinkCarb, rawCarb: drinkCarb, sodium: drinkNa, concPct: bottleConcPct },
+      drink: { bottlesTotal, bottlesPerLeg, carryLimitPerLeg, carryExceeded, minRefillStops, carbBottles, mixedBottles, waterBottles, bottleMl, label: drinkLabel, carb: effectiveDrinkCarb, rawCarb: drinkCarb, sodium: drinkNa, concPct: bottleConcPct },
       saltCap: { count: saltCapCount, maxSaltCaps, sodium: saltNa },
       solid: { count: solidCount, label: solidLabel, carb: solidCarb, sodium: solidNa }
     },
@@ -10073,11 +10597,11 @@ function renderFuelingTab() {
   if (kpiEl) {
     const durH = Math.floor(plan.durationMin / 60), durM = plan.durationMin % 60;
     const concCol = plan.bottleConcPct > 8 ? 'text-[#E74C3C]' : (plan.bottleConcPct > 6 ? 'text-[#F39C12]' : 'text-[#2ECC71]');
-    const carbCol = plan.carbOverLevel === 'err' ? 'text-[#E74C3C]' : (plan.carbOverLevel === 'warn' ? 'text-[#F39C12]' : 'text-[#00A8E8]');
+    const carbCol = plan.carbStatusLevel === 'err' ? 'text-[#E74C3C]' : (plan.carbStatusLevel === 'warn' ? 'text-[#F39C12]' : 'text-[#00A8E8]');
     const naCol = plan.naOverLevel === 'err' ? 'text-[#E74C3C]' : (plan.naOverLevel === 'warn' ? 'text-[#F39C12]' : 'text-[#F3F4F6]');
     kpiEl.innerHTML = `
-      <div class="card p-3 min-w-0"><div class="gc-label">预计时长 / 消耗</div><div class="text-lg font-bold font-mono text-[#F3F4F6] mt-0.5">${durH}h ${String(durM).padStart(2,'0')}m</div><div class="text-[11px] font-mono text-[#8B949E]">约 ${plan.estKj} kJ · ${plan.zone}</div></div>
-      <div class="card p-3 min-w-0"><div class="gc-label">碳水目标</div><div class="text-lg font-bold font-mono ${carbCol} mt-0.5">${plan.carbPerHr}<span class="gc-unit">g/h</span></div><div class="text-[11px] font-mono ${plan.carbOverLevel !== 'ok' ? carbCol : 'text-[#8B949E]'}">总目标 ${plan.totalCarbTarget}g · 已配 ${plan.totalCarbPlanned}g</div></div>
+      <div class="card p-3 min-w-0"><div class="gc-label">预计时长 / 机械做功</div><div class="text-lg font-bold font-mono text-[#F3F4F6] mt-0.5">${durH}h ${String(durM).padStart(2,'0')}m</div><div class="text-[11px] font-mono text-[#8B949E]">机械做功约 ${plan.estKj} kJ（非总代谢能耗）· ${plan.zone}</div></div>
+      <div class="card p-3 min-w-0"><div class="gc-label">碳水目标</div><div class="text-lg font-bold font-mono ${carbCol} mt-0.5">${plan.carbPerHr}<span class="gc-unit">g/h</span></div><div class="text-[11px] font-mono ${plan.carbStatusLevel !== 'ok' ? carbCol : 'text-[#8B949E]'}">总目标 ${plan.totalCarbTarget}g · 已配 ${plan.totalCarbPlanned}g</div></div>
       <div class="card p-3 min-w-0"><div class="gc-label">补水与水壶</div><div class="text-lg font-bold font-mono text-[#2ECC71] mt-0.5">${(plan.totalFluidMl/1000).toFixed(2)}<span class="gc-unit">L</span></div><div class="text-[11px] font-mono text-[#8B949E]">${plan.fluidPerHr}ml/h · 共 ${plan.bottlesTotal} 壶 (${plan.bottleMl}ml)</div></div>
       <div class="card p-3 min-w-0"><div class="gc-label">汗钠需求</div><div class="text-lg font-bold font-mono ${naCol} mt-0.5">${plan.totalSodiumTarget}<span class="gc-unit">mg</span></div><div class="text-[11px] font-mono ${plan.naOverLevel !== 'ok' ? naCol : 'text-[#8B949E]'}">${plan.sodiumPerHr}mg/h · 已配 ${plan.totalSodiumPlanned}mg</div></div>
       <div class="card p-3 min-w-0"><div class="gc-label">水壶渗透压浓度</div><div class="text-lg font-bold font-mono ${concCol} mt-0.5">${plan.bottleConcPct}%</div><div class="text-[11px] font-mono text-[#8B949E]">单壶上限 ≤${plan.maxCarbPerBottle}g · 理想 4–6%</div></div>
@@ -10153,12 +10677,12 @@ function renderFuelingTab() {
 
   const tlEl = document.getElementById('fuel-timeline-list');
   const tlBadge = document.getElementById('fuel-timeline-badge');
-  if (tlBadge) tlBadge.textContent = `${plan.timeline.length} 个节点`;
+  if (tlBadge) tlBadge.textContent = `${plan.timeline.length} 个节点 · 含水壶总累计`;
   if (tlEl) {
     tlEl.innerHTML = plan.timeline.map(it => {
       const tagCol = it.tag === '咖啡因' ? 'text-[#F39C12] border-[#F39C12]/40'
         : (it.tag === '早餐站' || it.tag === '早餐' ? 'text-[#2ECC71] border-[#2ECC71]/40'
-        : (it.tag === '补水点' ? 'text-[#00A8E8] border-[#00A8E8]/40' : 'text-[#F3F4F6] border-[#262E3A]'));
+        : (it.tag === '补水点' || it.tag === '水壶饮用' ? 'text-[#00A8E8] border-[#00A8E8]/40' : 'text-[#F3F4F6] border-[#262E3A]'));
       return `<div class="flex flex-wrap items-start gap-2.5 bg-[#0B0E11] border border-[#262E3A] rounded px-2.5 py-2 text-xs">
         <div class="w-16 shrink-0 font-mono">
           <div class="font-bold text-[#00A8E8]">${esc(it.timeStr)}</div>
@@ -10177,10 +10701,11 @@ function renderFuelingTab() {
   const recEl = document.getElementById('fuel-recovery-card');
   if (recEl) {
     const r = plan.recovery;
+    const fluidPillTxt = r.estNetDeficitMl <= 150 ? '按口渴/正餐补水' : `参考补液 ${r.fluidMl}ml`;
     recEl.innerHTML = `
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h3 class="text-sm font-bold text-[#2ECC71]">骑后 30 分钟恢复补给建议</h3>
-        <span class="pill whitespace-normal bg-[#0B0E11] text-[#2ECC71] border border-[#262E3A] font-mono">${esc(r.level)} · 碳水 ${r.carbG}g / 蛋白 ${r.proteinG}g / 参考补液 ${r.fluidMl}ml</span>
+        <span class="pill whitespace-normal bg-[#0B0E11] text-[#2ECC71] border border-[#262E3A] font-mono">${esc(r.level)} · 碳水 ${r.carbG}g / 蛋白 ${r.proteinG}g / ${fluidPillTxt}</span>
       </div>
       <p class="text-xs text-[#F3F4F6] leading-relaxed">${esc(r.note)}</p>
     `;
@@ -10340,19 +10865,26 @@ function switchTab(tabName) {
 }
 
 document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+function findLatestTodayJoint(today) {
+  const cur = (STATE.bodyStatus && STATE.bodyStatus.date === today && STATE.bodyStatus.code === 'joint') ? STATE.bodyStatus : null;
+  if (cur && (cur.site != null || cur.vas != null || cur.redFlags === true)) return cur;
+  const list = Array.isArray(STATE.injuryLog) ? STATE.injuryLog : [];
+  const sameDay = list.filter(x => x && x.date === today && x.code === 'joint');
+  return sameDay.length ? sameDay[sameDay.length - 1] : null;
+}
+
 document.querySelectorAll('#body-flag-group button[data-bflag]').forEach(btn => {
   btn.addEventListener('click', () => {
     const code = btn.dataset.bflag;
     const today = localDateStr(new Date());
     if (code === 'joint') {
-      const prev = (STATE.bodyStatus && STATE.bodyStatus.date === today && STATE.bodyStatus.code === 'joint') ? STATE.bodyStatus : {};
-      STATE.bodyStatus = {
-        code: 'joint',
-        date: today,
-        site: prev.site || 'knee_ant',
-        vas: prev.vas != null ? prev.vas : 4,
-        redFlags: !!prev.redFlags
-      };
+      // QA-02 & QA-03: Only expand detail bar without auto-writing default knee_ant/VAS 4; preserve same-day saved entry if present
+      const prev = findLatestTodayJoint(today);
+      STATE.bodyStatus = prev
+        ? { code: 'joint', date: today, site: prev.site ?? null, vas: prev.vas ?? null, redFlags: prev.redFlags === true }
+        : { code: 'joint', date: today, site: null, vas: null, redFlags: false };
+    } else if (code === 'neck_down') {
+      STATE.bodyStatus = { code: 'neck_down', date: today, redFlags: true };
       recordInjuryLog(STATE.bodyStatus);
     } else {
       STATE.bodyStatus = { code, date: today };
@@ -10363,8 +10895,8 @@ document.querySelectorAll('#body-flag-group button[data-bflag]').forEach(btn => 
 document.querySelectorAll('#injury-detail-bar [data-inj-site]').forEach(btn => {
   btn.addEventListener('click', () => {
     const today = localDateStr(new Date());
-    const prev = (STATE.bodyStatus && STATE.bodyStatus.date === today && STATE.bodyStatus.code === 'joint') ? STATE.bodyStatus : { code: 'joint', date: today, vas: 4, redFlags: false };
-    STATE.bodyStatus = { ...prev, code: 'joint', date: today, site: btn.dataset.injSite || 'other' };
+    const prev = findLatestTodayJoint(today) || { code: 'joint', date: today, site: null, vas: null, redFlags: false };
+    STATE.bodyStatus = { code: 'joint', date: today, site: btn.dataset.injSite || 'other', vas: prev.vas ?? null, redFlags: prev.redFlags === true };
     recordInjuryLog(STATE.bodyStatus);
     saveState(); renderAll();
   });
@@ -10372,8 +10904,9 @@ document.querySelectorAll('#injury-detail-bar [data-inj-site]').forEach(btn => {
 document.querySelectorAll('#injury-detail-bar [data-inj-vas]').forEach(btn => {
   btn.addEventListener('click', () => {
     const today = localDateStr(new Date());
-    const prev = (STATE.bodyStatus && STATE.bodyStatus.date === today && STATE.bodyStatus.code === 'joint') ? STATE.bodyStatus : { code: 'joint', date: today, site: 'knee_ant', redFlags: false };
-    STATE.bodyStatus = { ...prev, code: 'joint', date: today, vas: Number(btn.dataset.injVas) || 4 };
+    const prev = findLatestTodayJoint(today) || { code: 'joint', date: today, site: 'other', vas: null, redFlags: false };
+    const nextSite = prev.site || 'other';
+    STATE.bodyStatus = { code: 'joint', date: today, site: nextSite, vas: Number(btn.dataset.injVas), redFlags: prev.redFlags === true };
     recordInjuryLog(STATE.bodyStatus);
     saveState(); renderAll();
   });
@@ -10382,10 +10915,19 @@ const injRedChk = document.getElementById('inj-redflags');
 if (injRedChk) {
   injRedChk.addEventListener('change', () => {
     const today = localDateStr(new Date());
-    const prev = (STATE.bodyStatus && STATE.bodyStatus.date === today && STATE.bodyStatus.code === 'joint') ? STATE.bodyStatus : { code: 'joint', date: today, site: 'knee_ant', vas: 4 };
-    STATE.bodyStatus = { ...prev, code: 'joint', date: today, redFlags: !!injRedChk.checked };
+    const prev = findLatestTodayJoint(today) || { code: 'joint', date: today, site: 'other', vas: null, redFlags: false };
+    const nextSite = prev.site || 'other';
+    STATE.bodyStatus = { code: 'joint', date: today, site: nextSite, vas: prev.vas ?? null, redFlags: !!injRedChk.checked };
     recordInjuryLog(STATE.bodyStatus);
     saveState(); renderAll();
+  });
+}
+const btnInjClear = document.getElementById('btn-injury-clear');
+if (btnInjClear) {
+  btnInjClear.addEventListener('click', () => {
+    clearInjuryRedFlags(localDateStr(new Date()));
+    saveState(); renderAll();
+    toast('已清除当前及近 7 天粘性红灯标记，恢复正常评估', 'ok');
   });
 }
 
@@ -10436,6 +10978,7 @@ function bindAutoSave(id, setter, rerender = false, numBounds = null) {
         el.value = clamped;
         setter(clamped);
         saveState();
+        if (Math.round(num) !== clamped) toast(`输入超出范围 [${numBounds[0]}–${numBounds[1]}]，已按允许范围调整为 ${clamped}`, 'warn');
         if (rerender) renderAll();
       }
     });
@@ -10480,6 +11023,7 @@ function applyFtpUpdate(nv, source = 'manual', cert = 'self_reported') {
     const clamped = Math.max(80, Math.min(450, Math.round(num)));
     ftpEl.value = clamped;
     applyFtpUpdate(clamped);
+    if (Math.round(num) !== clamped) toast(`FTP 超出允许范围 [80–450W]，已按允许范围调整为 ${clamped}W`, 'warn');
   };
   ftpEl.addEventListener('blur', commitFtp);
   ftpEl.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ftpEl.blur(); } });
@@ -10752,7 +11296,13 @@ bindAutoSave('set-garmin-key', v => STATE.settings.garminKey = v);
       }
       const auditColor = res.auditDegraded ? 'text-[#E74C3C]' : (res.afterAudit.passed === res.afterAudit.total ? 'text-[#2ECC71]' : 'text-[#F39C12]');
       const failedDiff = res.afterAudit.items.filter(x => !x.ok).map(x => `${x.name}(${x.detail})`).join('；');
+      const decV = res.decision?.verdict;
+      const decCls = decV?.code === 'RED' ? 'text-[#E74C3C]' : (decV?.code === 'YELLOW' ? 'text-[#F39C12]' : 'text-[#2ECC71]');
+      const injWarn = (res.inj && (res.inj.level === 'red' || res.inj.level === 'yellow'))
+        ? `<div class="text-xs ${res.inj.level === 'red' ? 'text-[#E74C3C]' : 'text-[#F39C12]'}">伤病门控：${esc(res.inj.label)} — ${esc(res.inj.advice)}</div>` : '';
       const previewHtml = `
+        ${decV ? `<div class="text-xs font-semibold ${decCls}">引擎判定：${esc(decV.label)}${decV.reasons?.length ? ' · ' + esc(decV.reasons.join(' / ')) : ''}</div>` : ''}
+        ${injWarn}
         ${parsed.summary ? `<div class="text-xs text-[#00A8E8]">解析意图：${esc(parsed.summary)}</div>` : ''}
         <ul class="space-y-1 text-xs font-mono bg-[#0B0E11] border border-[#262E3A] rounded p-2.5 text-[#F3F4F6]">
           ${res.applied.map(s => `<li>• ${esc(s)}</li>`).join('')}
@@ -10766,11 +11316,16 @@ bindAutoSave('set-garmin-key', v => STATE.settings.garminKey = v);
           label: '确认应用变更',
           cls: 'px-4 py-1.5 rounded bg-[#007CC3] hover:bg-[#0095E8] text-xs font-semibold text-white',
           onClick: () => {
-            res.affectedWeekNums.forEach(wn => { const wOrig = getWeekByNum(wn); if (wOrig) pushUndoSnapshot(wOrig); });
-            STATE.plan = res.previewPlan;
+            const recheck = dryRunPlanEditIntent(parsed, STATE.plan, STATE.planConfig);
+            if (!recheck.ok) {
+              toast(`应用前复检未通过：${recheck.reason || recheck.rejected.join('；') || '健康或审计门禁拦截'}`, 'err');
+              return;
+            }
+            recheck.affectedWeekNums.forEach(wn => { const wOrig = getWeekByNum(wn); if (wOrig) pushUndoSnapshot(wOrig); });
+            STATE.plan = recheck.previewPlan;
             if (inpNlEdit) inpNlEdit.value = '';
             saveState(); renderAll();
-            toast(`已应用 ${res.applied.length} 项改课（可在微调页一键撤销）`, 'ok');
+            toast(`已应用 ${recheck.applied.length} 项改课（可在微调页一键撤销）`, 'ok');
           }
         });
       }
@@ -11033,6 +11588,24 @@ document.getElementById('btn-generate-plan').addEventListener('click', () => {
     ]);
     return;
   }
+  if (STATE.plan && Array.isArray(STATE.plan.weeks) && STATE.plan.weeks.length) {
+    openModal(
+      '确认重新生成训练计划',
+      `<p class="text-xs text-slate-300">当前已存在 <strong>${STATE.plan.weeks.length} 周</strong> 训练计划。重新生成将<strong>覆盖当前计划、所有手工微调与撤销栈</strong>，是否继续？</p>`,
+      [
+        { label: '取消' },
+        {
+          label: '确认覆盖并重新生成',
+          cls: 'px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white',
+          onClick: () => {
+            generateFullPlan(); renderAll(); switchTab('workouts');
+            toast(`已使用本地确定性引擎生成 ${STATE.planConfig.weeks} 周计划！`, 'ok');
+          }
+        }
+      ]
+    );
+    return;
+  }
   generateFullPlan(); renderAll(); switchTab('workouts');
   toast(`已使用本地确定性引擎生成 ${STATE.planConfig.weeks} 周计划！`, 'ok');
 });
@@ -11063,7 +11636,7 @@ document.getElementById('btn-sunday-refresh').addEventListener('click', () => {
   const wkEnd = addDays(curWk.startDate, 6);
   const wkActs = STATE.activities.filter(a => {
     const dt = (a.start_date_local || '').slice(0, 10);
-    return dt >= curWk.startDate && dt <= wkEnd && (a.type === 'Ride' || a.type === 'VirtualRide');
+    return dt >= curWk.startDate && dt <= wkEnd && isRideType(a.type);
   });
   const crossTssS = (STATE.weeklyCrossByWeek[curWk.weekNum] || []).filter(c => c.checked).reduce((a, c) => a + c.stackedTss, 0);
   const actTss = Math.round(wkActs.reduce((acc, a) => acc + (a.icu_training_load || 0), 0)) + crossTssS;
@@ -11550,7 +12123,7 @@ function renderWeekShareCanvas(wk, opts = {}) {
   ctx.fillText('CP (Cycle planning) · 自适应骑行训练系统', W / 2, footY + 33);
   ctx.textAlign = 'left';
 
-  const filename = `cad_plan_W${wk.weekNum}_${wk.startDate || 'week'}.png`;
+  const filename = `cp_plan_W${wk.weekNum}_${wk.startDate || 'week'}.png`;
   return { canvas, dataUrl: canvas.toDataURL('image/png'), filename };
 }
 
@@ -11863,7 +12436,7 @@ document.getElementById('btn-export-backup').addEventListener('click', () => {
   safeCopy.settings.icuKey = ''; safeCopy.settings.llmKey = ''; safeCopy.settings.garminKey = '';
   safeCopy.coachChat = [];
   const blob = new Blob([JSON.stringify(safeCopy, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `cad_planning_backup_${localDateStr(new Date())}.json`; a.click();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `cp_planning_backup_${localDateStr(new Date())}.json`; a.click();
   toast('已导出本地档案（已自动脱敏 API Key 与 AI 对话记录）', 'ok');
 });
 const btnImpBk = document.getElementById('btn-import-backup');
@@ -11874,9 +12447,17 @@ if (btnImpBk && inpImpBk) {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     const prevState = STATE;
+    const prevCatalogLen = WORKOUT_CATALOG.length;
+    const addedCatalogIds = [];
+    const addedStubIds = [];
     try {
       const parsed = JSON.parse(await file.text());
-      if (!parsed || typeof parsed !== 'object' || !parsed.planConfig) throw new Error('非有效 CP (Cycle planning) 备份文件');
+      if (!parsed || typeof parsed !== 'object' || !parsed.planConfig || typeof parsed.planConfig !== 'object') {
+        throw new Error('非有效 CP (Cycle planning) 备份文件');
+      }
+      if (parsed.plan != null && (typeof parsed.plan !== 'object' || !Array.isArray(parsed.plan.weeks))) {
+        throw new Error('备份文件中的计划结构无效（缺少 weeks 数组）');
+      }
       const curKeys = { icuKey: STATE.settings.icuKey, llmKey: STATE.settings.llmKey, garminKey: STATE.settings.garminKey };
       STATE = {
         ...defaultState(),
@@ -11895,23 +12476,31 @@ if (btnImpBk && inpImpBk) {
           activities: { ...((parsed.hrCurveCache && typeof parsed.hrCurveCache.activities === 'object') ? parsed.hrCurveCache.activities : {}) }
         },
         lactateTests: sanitizeLactateTests(parsed.lactateTests),
-        injuryLog: Array.isArray(parsed.injuryLog) ? parsed.injuryLog.filter(x => x && typeof x === 'object' && typeof x.date === 'string') : [],
+        injuryLog: sanitizeInjuryLog(parsed.injuryLog),
+        bodyStatus: sanitizeBodyStatus(parsed.bodyStatus),
         durabilitySim: {
           ...defaultState().durabilitySim,
           ...(parsed.durabilitySim && typeof parsed.durabilitySim === 'object' ? parsed.durabilitySim : {})
         }
       };
       if (STATE.remoteWorkoutStubs && typeof STATE.remoteWorkoutStubs === 'object') {
-        Object.values(STATE.remoteWorkoutStubs).forEach(st => { if (st && st.id && !CATALOG_BY_ID[st.id]) CATALOG_BY_ID[st.id] = st; });
+        Object.values(STATE.remoteWorkoutStubs).forEach(st => {
+          if (st && st.id && !CATALOG_BY_ID[st.id]) { CATALOG_BY_ID[st.id] = st; addedStubIds.push(st.id); }
+        });
       }
       if (Array.isArray(STATE.customWorkouts)) {
-        STATE.customWorkouts.forEach(cw => { if (cw && cw.id && !CATALOG_BY_ID[cw.id]) { WORKOUT_CATALOG.push(cw); CATALOG_BY_ID[cw.id] = cw; } });
+        STATE.customWorkouts.forEach(cw => {
+          if (cw && cw.id && !CATALOG_BY_ID[cw.id]) { WORKOUT_CATALOG.push(cw); CATALOG_BY_ID[cw.id] = cw; addedCatalogIds.push(cw.id); }
+        });
       }
       if (STATE.weeklyCrossByWeek) { Object.values(STATE.weeklyCrossByWeek).forEach(arr => { if (Array.isArray(arr)) arr.forEach(migrateArcheryItem); }); backfillCrossDates(STATE.plan); }
       renderAll();
       saveState();
       toast('已成功导入备份档案（原有 API Key 已自动保留）！', 'ok');
     } catch (err) {
+      WORKOUT_CATALOG.length = prevCatalogLen;
+      addedCatalogIds.forEach(id => { delete CATALOG_BY_ID[id]; });
+      addedStubIds.forEach(id => { delete CATALOG_BY_ID[id]; });
       STATE = prevState;
       try { renderAll(); } catch (_) {}
       toast(`导入备份失败：${err.message}`, 'err');
@@ -12050,6 +12639,17 @@ const bindMaderInp = (id, field, minV, maxV) => {
     saveState();
     renderMetabolicLab(true);
   });
+  el.addEventListener('blur', () => {
+    if (!STATE.durabilitySim) STATE.durabilitySim = defaultState().durabilitySim;
+    const raw = el.value.trim();
+    if (raw === '') return;
+    const val = Number(raw);
+    if (!Number.isFinite(val) || val < minV || val > maxV) {
+      const activeVal = STATE.durabilitySim[field];
+      el.value = activeVal > 0 ? String(activeVal) : '';
+      toast(`参数超出允许范围 [${minV}–${maxV}]，已恢复为当前生效值${activeVal > 0 ? ` (${activeVal})` : '（自动推算）'}`, 'warn');
+    }
+  });
 };
 bindMaderInp('mader-vo2-override', 'vo2maxOverride', 30, 88);
 bindMaderInp('mader-vla-override', 'vlamaxOverride', 0.20, 1.00);
@@ -12094,11 +12694,13 @@ if (btnDurSync) btnDurSync.addEventListener('click', () => {
     if (!STATE.durabilitySim) STATE.durabilitySim = defaultState().durabilitySim;
     const hrs = Math.max(0.5, (plan.durationMin || 60) / 60);
     STATE.durabilitySim.exoCarbPerHr = Math.min(90, Math.round((plan.totalCarbPlanned || 0) / hrs / 5) * 5);
-    // V12: Infer real dual-source status from selected FUEL_PRESETS items
+    // NU-05: Respect user's actual dual-source checkbox state (fallback to FUEL_PRESETS only when field is missing)
     const fc = STATE.fuelingConfig || {};
-    const gelMainDual = !!(FUEL_PRESETS?.gelMain?.[fc.gelMain?.preset]?.dual ?? fc.gelMain?.dual);
-    const gelCaffDual = !!(fc.gelCaff?.enabled && (FUEL_PRESETS?.gelCaff?.[fc.gelCaff?.preset]?.dual ?? fc.gelCaff?.dual));
-    const drinkDual = !!(FUEL_PRESETS?.drink?.[fc.drink?.preset]?.dual ?? fc.drink?.dual);
+    const isIndoorFuel = fc.mode === 'indoor';
+    const gelMainDual = !!(fc.gelMain?.dual ?? FUEL_PRESETS?.gelMain?.[fc.gelMain?.preset]?.dual);
+    const caffEnabled = isIndoorFuel ? !!fc.indoorCaffEnabled : !!fc.gelCaff?.enabled;
+    const gelCaffDual = !!(caffEnabled && (fc.gelCaff?.dual ?? FUEL_PRESETS?.gelCaff?.[fc.gelCaff?.preset]?.dual));
+    const drinkDual = !!(fc.drink?.dual ?? FUEL_PRESETS?.drink?.[fc.drink?.preset]?.dual);
     STATE.durabilitySim.exoDualSource = gelMainDual || gelCaffDual || drinkDual;
     saveState();
     renderMetabolicLab(true);

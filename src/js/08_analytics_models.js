@@ -141,7 +141,8 @@ function computeEfTrendModel(activities, opts = {}) {
       }
       if (ifVal != null && (ifVal < 0.55 || ifVal > 0.82)) { bumpReason('outside_steady_if'); continue; }
 
-      const rawAvgP = a.icu_average_watts != null ? Number(a.icu_average_watts) : Number(a.average_watts);
+      const rawIcuAvg = Number(a.icu_average_watts);
+      const rawAvgP = (Number.isFinite(rawIcuAvg) && rawIcuAvg > 0) ? rawIcuAvg : Number(a.average_watts);
       if (Number.isFinite(rawAvgP) && rawAvgP > 0) {
         const vi = np / rawAvgP;
         if (vi > 1.08) { bumpReason('high_vi'); continue; }
