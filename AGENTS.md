@@ -1,6 +1,6 @@
-# CAD Planning (v19.0) — Antigravity 架构交接书与开发规则
+# CP (Cycle planning) (v0.1.9.2) — Antigravity 架构交接书与开发规则
 
-本项目是 **CAD Planning（当前版本 v19.0）**：单文件、零后端、纯前端的骑行 + 射箭自适应训练规划系统，直连 Intervals.icu API，基于佳明数据体系与智能骑行台，支持室内外骑行、补给计算器、本周海报截图分享与反曲/复合弓射箭跨项负荷管理。
+本项目是 **CP (Cycle planning)（当前版本 v0.1.9.2）**：单文件、零后端、纯前端的骑行 + 射箭自适应训练规划系统，直连 Intervals.icu API，基于佳明数据体系与智能骑行台，支持室内外骑行、补给计算器、本周海报截图分享与反曲/复合弓射箭跨项负荷管理。
 
 ## 一、五条开发铁律（修改前必读）
 
@@ -59,7 +59,11 @@ node tests/regression.mjs      # 运行自检 + 30组排课矩阵 + 射箭A-TSS�
 
 - `computeZoneButterflyModel(activities, opts)`：v19.0 纯函数，汇总 4W/12W 有效骑行功率 7 区与心率 5 区分布并返回标准信封
 - `computeEfTrendModel(activities, opts)`：v19.0 纯函数，稳态有氧初筛 + 同日时长加权聚合 + 单次异常日初筛 + 时长加权最小二乘回归（EF Trend）
-- `switchAnalyticsSubtab(subtab)` / `renderAnalyticsTab()`：v19.0 数据分析 4 子 Tab（体能与负荷 / 功率档案 / 心率与效率 / 代谢与耐久）与惰性 Chart.js 渲染
+- `sanitizeLactateTests(arr)`：v0.1.9.2 共享乳酸样本清洗函数（仅保留有限 `50–600 W` / `0.4–20 mmol/L` 有效条目，防止 DOM XSS 与空指针）
+- `computeActivityHrCurve(hrArr, timeArr, opts)` / `aggregateHrDurationCurve(cacheActs, activities, opts)`：v0.1.9.2 HRDC v2（真实时间戳 1Hz 重采样、固定宽生理边界 `[20, 250]`、缓存 schema v2 指纹失效、排除幽灵活动、阈值努力门槛 LTHR 推算）
+- `computeLactateFitModel(rawPoints)` / `computeMaderMetabolicModel(opts)` / `computeDurabilitySim(opts)`：v0.1.9.2 代谢与耐久实验室（≥5 点与病态过冲护栏、Mader 无平衡根返回 `outside_model_range`、扁平 PDC 仅看 `!vlaOvr`、糖原动态功率与外源糖守恒）
+- `evaluateInjuryStatus(bodyStatus, injuryLog, todayStr)` / `getInjuryChronicStatus(injuryLog, site, todayStr)` / `recordInjuryLog(entry)`：v0.1.9.2 骑行高频伤痛三级拦截、30 天日志与慢性劳损升级，联动 `buildPlanProposals()`（P0 `missed_hi` 抑制）与 `DecisionPacket.injuryContext`
+- `switchAnalyticsSubtab(subtab)` / `renderAnalyticsTab()`：数据分析 4 子 Tab（体能与负荷 / 功率档案 / 心率与效率 / 代谢与耐久）与惰性 Chart.js 渲染
 - `calcArcheryLoad(o)`：射箭 A-TSS 四分量计算
 - `calcFuelingPlan(cfg, weightKg, ftp)`：v18.2 纯本地确定性补给计算引擎（室内/室外/比赛三模式、共享二维碳水矩阵 `getCarbMatrixPerHr`、SGLT1 每小时单糖当量护栏、水壶碳水封顶与清水瓶拆分、随车水壶上限与补水点一键修正、骑后净脱水补液上限 ≤3000ml 与三档恢复分级、赛前/途中早餐与上管补给贴纸）
 - `renderWeekShareCanvas(wk, opts)` / `openShareWeekModal()`：v18.2 纯原生 2× Retina Canvas 本周课表分享海报（浅/暗双主题、4 格 KPI、教练说、真实 Coggan 多区功率柱状图、PNG 下载与剪贴板复制）
