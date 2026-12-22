@@ -1,0 +1,59 @@
+  <section id="tab-coach" class="hidden space-y-3">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+      <!-- Module A: Intervals Health & Recovery Readiness AI Diagnosis -->
+      <div class="lg:col-span-6 card card-top-green p-3 lg:p-4 flex flex-col gap-3 min-w-0">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#262E3A] pb-2.5">
+          <div>
+            <h2 class="text-sm font-bold text-[#F3F4F6]">Intervals 健康与恢复状态评估</h2>
+            <p class="text-[11px] text-[#8B949E] mt-0.5">自动读取 Intervals.icu 近 7–14 天 HRV / 睡眠 / RHR / 步数与佳明活动 RPE（非医疗诊断，红旗症状请就医）</p>
+          </div>
+          <span id="coach-health-pill" class="pill bg-[#0B0E11] text-[#2ECC71] border border-[#262E3A] font-mono">待同步</span>
+        </div>
+        <div id="coach-health-metrics" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs"></div>
+        <div id="coach-health-wellness-note" class="text-[11px] font-mono text-[#8B949E] bg-[#0B0E11] border border-[#262E3A] rounded px-2.5 py-2">尚未同步 Intervals.icu 健康数据</div>
+        <div class="flex items-center justify-between gap-2">
+          <button id="btn-coach-health-eval" type="button" class="gc-tap px-3.5 py-2 rounded bg-[#007CC3] hover:bg-[#0095E8] text-xs font-semibold text-white transition">AI 判断今日训练状态</button>
+          <span id="coach-provider-pill" class="pill bg-[#0B0E11] text-[#00A8E8] border border-[#262E3A] font-mono">--</span>
+        </div>
+        <div id="coach-health-result" class="hidden bg-[#0B0E11] border border-[#2ECC71]/50 rounded p-3 text-xs text-[#F3F4F6] leading-relaxed space-y-1.5"></div>
+      </div>
+
+      <!-- Module B: Sunday Weekly Completion & Body Status Evaluation -->
+      <div class="lg:col-span-6 card card-top-amber p-3 lg:p-4 flex flex-col gap-3 min-w-0">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#262E3A] pb-2.5">
+          <div>
+            <h2 class="text-sm font-bold text-[#F3F4F6]">周日周度完成度与身体状况评估</h2>
+            <p class="text-[11px] text-[#8B949E] mt-0.5">每周日（或任选历史周）综合评估过去一周课程落实度、佳明 RPE 与疲劳恢复</p>
+          </div>
+          <span id="coach-sunday-badge" class="pill bg-[#0B0E11] text-[#F39C12] border border-[#262E3A] font-mono">周度复盘</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="text-[11px] text-[#8B949E] shrink-0">评估周期：</label>
+          <select id="coach-weekly-select" class="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono"></select>
+        </div>
+        <div id="coach-weekly-metrics" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs"></div>
+        <div class="flex items-center gap-2">
+          <button id="btn-coach-weekly-eval" type="button" class="gc-tap px-3.5 py-2 rounded bg-[#F39C12]/20 hover:bg-[#F39C12]/30 border border-[#F39C12]/60 text-xs font-semibold text-[#F39C12] transition">AI 评价过去一周完成度与身体状况</button>
+        </div>
+        <div id="coach-weekly-result" class="hidden bg-[#0B0E11] border border-[#F39C12]/50 rounded p-3 text-xs text-[#F3F4F6] leading-relaxed space-y-1.5"></div>
+      </div>
+
+      <!-- Module C: Compact Free-form AI Coach Q&A (no default prompt chips) -->
+      <div class="lg:col-span-12 card card-top-blue p-3 lg:p-4 flex flex-col gap-2.5 min-w-0">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#262E3A] pb-2">
+          <div class="min-w-0">
+            <h3 class="text-sm font-bold text-[#F3F4F6]">AI 教练自由问答</h3>
+            <p id="coach-ctx-summary" class="text-[11px] font-mono text-[#8B949E] truncate mt-0.5">上下文加载中...</p>
+          </div>
+          <button id="btn-coach-clear" type="button" class="px-2.5 py-1 rounded bg-[#1E252F] hover:bg-[#262E3A] border border-[#262E3A] text-xs text-[#8B949E] hover:text-[#F3F4F6] shrink-0">清空对话</button>
+        </div>
+        <div id="coach-chat-log" class="min-h-[140px] max-h-[240px] overflow-y-auto scrollbar-thin space-y-2 bg-[#0B0E11] border border-[#262E3A] rounded p-2.5"></div>
+        <div class="flex items-center gap-2">
+          <input type="text" id="coach-chat-input" placeholder="输入问题（自动附带 Intervals 健康/睡眠/HRV、佳明 RPE、当前周课表与近期活动）..." class="flex-1 min-w-0 px-2.5 py-2 text-xs">
+          <button id="btn-coach-send" type="button" class="gc-tap px-4 py-2 rounded bg-[#007CC3] hover:bg-[#0095E8] text-xs font-semibold text-white shrink-0">发送</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB: FUELING CALCULATOR (v18.2 Pure-Local Deterministic Sports Nutrition Engine) -->

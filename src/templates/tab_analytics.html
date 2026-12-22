@@ -1,0 +1,563 @@
+  <section id="tab-analytics" class="hidden space-y-5">
+    <!-- Secondary Sub-Navigation -->
+    <div id="analytics-subnav" role="tablist" aria-label="数据分析子视图" class="grid grid-cols-2 sm:inline-flex gap-1.5">
+      <button type="button" id="ana-tab-overview" role="tab" aria-selected="true" aria-controls="ana-panel-overview" data-ana-subtab="overview" class="ana-subtab-btn active">体能与负荷</button>
+      <button type="button" id="ana-tab-power" role="tab" aria-selected="false" aria-controls="ana-panel-power" data-ana-subtab="power" class="ana-subtab-btn">功率档案</button>
+      <button type="button" id="ana-tab-hr" role="tab" aria-selected="false" aria-controls="ana-panel-hr" data-ana-subtab="hr" class="ana-subtab-btn">心率与效率</button>
+      <button type="button" id="ana-tab-metabolic" role="tab" aria-selected="false" aria-controls="ana-panel-metabolic" data-ana-subtab="metabolic" class="ana-subtab-btn">代谢与耐久</button>
+    </div>
+
+    <!-- SUBTAB 1: OVERVIEW (FITNESS, LOAD & ZONE BUTTERFLY) -->
+    <div id="ana-panel-overview" role="tabpanel" aria-labelledby="ana-tab-overview" class="space-y-5">
+      <!-- Row 1: 5x6 Readiness x Growth + 28d Load Focus + Structured FTP Basis (250/470/1350s) -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="card card-top-green p-4 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
+            <span class="text-xs font-semibold text-slate-400">二维训练状态机</span>
+            <div class="flex items-center gap-1.5">
+              <span id="ana-readiness-badge" class="pill bg-emerald-500/15 text-emerald-400">中性平稳</span>
+              <span id="ana-growth-badge" class="pill bg-sky-500/15 text-sky-300">体能维持</span>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+            <div><div class="text-[11px] text-slate-400">CTL 体能</div><div id="ana-ctl" class="text-lg font-mono font-bold text-sky-400">--</div></div>
+            <div><div class="text-[11px] text-slate-400">ATL 疲劳</div><div id="ana-atl" class="text-lg font-mono font-bold text-amber-400">--</div></div>
+            <div><div class="text-[11px] text-slate-400" title="EWMA 急性/慢性负荷比 (ATL ÷ CTL)">ACWR(EWMA)</div><div id="ana-acwr" class="text-lg font-mono font-bold text-emerald-400">--</div></div>
+            <div><div class="text-[11px] text-slate-400">准备度</div><div id="ana-ready" class="text-lg font-mono font-bold text-purple-400">--</div></div>
+          </div>
+          <div id="ana-wellness-line" class="text-[11px] font-mono text-slate-400">睡眠 -- · HRV -- · 静息心率 --</div>
+          <p id="ana-prod-desc" class="text-xs text-slate-300 leading-relaxed">同步 Intervals 后自动核算 5×6 二维状态矩阵，解耦单日保护与周负荷方向。</p>
+          <div id="ana-guardrails-bar" class="flex flex-wrap gap-1.5 pt-1"></div>
+        </div>
+
+        <div class="card card-top-blue p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-400">28 天训练负荷重点</span>
+            <span class="text-[11px] font-mono text-slate-400">目标 55/32/13%</span>
+          </div>
+          <div class="space-y-2 pt-1" id="ana-load-focus-bars">
+            <div>
+              <div class="flex justify-between text-xs mb-1"><span class="text-sky-300">低有氧 (Z1–Z2)</span><span id="lf-low-pct" class="font-mono">--%</span></div>
+              <div class="h-2 bg-slate-800 rounded-full overflow-hidden"><div id="lf-low-bar" class="h-full bg-sky-500" style="width:55%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1"><span class="text-amber-300">高有氧 (Z3–Z4)</span><span id="lf-high-pct" class="font-mono">--%</span></div>
+              <div class="h-2 bg-slate-800 rounded-full overflow-hidden"><div id="lf-high-bar" class="h-full bg-amber-500" style="width:32%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1"><span class="text-rose-300">无氧 / VO2 (Z5–Z7)</span><span id="lf-ana-pct" class="font-mono">--%</span></div>
+              <div class="h-2 bg-slate-800 rounded-full overflow-hidden"><div id="lf-ana-bar" class="h-full bg-rose-500" style="width:13%"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card card-top-purple p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-400">结构化 FTP 基准模型</span>
+            <button id="btn-open-ftp-modal" class="text-xs font-semibold text-purple-300 hover:text-purple-200 underline">管理与采纳</button>
+          </div>
+          <div class="grid grid-cols-3 gap-2 pt-1">
+            <div><div class="text-[11px] text-slate-400">当前采纳</div><div id="ftp-cur-val" class="text-xl font-mono font-bold text-white">--W</div></div>
+            <div><div class="text-[11px] text-slate-400">1350s 判据</div><div id="ftp-env-val" class="text-xl font-mono font-bold text-purple-400">--W</div></div>
+            <div><div class="text-[11px] text-slate-400">470s / 250s</div><div id="ftp-act-val" class="text-sm font-mono font-bold text-slate-300 mt-1">--/--</div></div>
+          </div>
+          <div id="ftp-basis-meta" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
+          <p id="ftp-advice-note" class="text-xs text-slate-400">采用 250s(RAMP) / 470s(MAP) / 1350s(FTP) 实证判据刻度；备选口径由你手动确认后生效。</p>
+        </div>
+      </div>
+
+      <!-- PMC Chart -->
+      <div class="card p-4">
+        <div class="text-sm font-bold text-white mb-3">PMC 体能与疲劳趋势</div>
+        <div class="relative h-64"><canvas id="chart-pmc" role="img" aria-label="PMC 体能 CTL 与疲劳 ATL 趋势折线图"></canvas></div>
+      </div>
+
+      <!-- Power 7-Zone vs HR 5-Zone Symmetric Butterfly + RPE 8-Level Table -->
+      <div id="ana-butterfly-card" class="card card-top-blue p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="text-sm font-bold text-white">功率 7 区 vs 心率 5 区对称蝶形分布</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">两套独立分布（非同阈值逐行配对），分别汇总外部功率与内部心率区间时长</div>
+            <div id="ana-butterfly-meta" class="text-[11px] font-mono text-slate-400 mt-0.5">汇总有效骑行区间时长，对比外部输出与内部心血管响应</div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" data-bf-win="28" aria-pressed="true" class="ana-seg-btn active">4W (28天)</button>
+            <button type="button" data-bf-win="84" aria-pressed="false" class="ana-seg-btn">12W (84天)</button>
+          </div>
+        </div>
+        <div id="ana-butterfly-body" class="space-y-2"></div>
+        <details class="bg-[#0d131d] border border-garmin-border rounded-lg p-3">
+          <summary class="cursor-pointer text-xs font-semibold text-sky-300 select-none">展开 RPE 8 档强度对照表（Z1–Z7 + SST × RPE / %FTP / %LTHR / 典型时长）</summary>
+          <div class="overflow-x-auto mt-2.5">
+            <table class="w-full text-xs text-left border-collapse min-w-[460px]">
+              <thead>
+                <tr class="border-b border-garmin-border text-[11px] text-slate-400">
+                  <th class="py-1.5 pr-2 font-semibold">强度区间</th>
+                  <th class="py-1.5 px-2 font-semibold font-mono">RPE</th>
+                  <th class="py-1.5 px-2 font-semibold font-mono">%FTP</th>
+                  <th class="py-1.5 px-2 font-semibold font-mono">%LTHR</th>
+                  <th class="py-1.5 pl-2 font-semibold">典型持续时长</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-garmin-border/50 text-slate-300 font-mono">
+                <tr><td class="py-1.5 pr-2 font-sans text-slate-300">Z1 积极恢复</td><td class="py-1.5 px-2">1–2</td><td class="py-1.5 px-2">&lt;55%</td><td class="py-1.5 px-2">&lt;68%</td><td class="py-1.5 pl-2 font-sans">不限 / 30–60m</td></tr>
+                <tr><td class="py-1.5 pr-2 font-sans text-sky-300">Z2 有氧耐力</td><td class="py-1.5 px-2">3–4</td><td class="py-1.5 px-2">56–75%</td><td class="py-1.5 px-2">69–83%</td><td class="py-1.5 pl-2 font-sans">1.5–6h+</td></tr>
+                <tr><td class="py-1.5 pr-2 font-sans text-emerald-300">Z3 节奏有氧</td><td class="py-1.5 px-2">5</td><td class="py-1.5 px-2">76–87%</td><td class="py-1.5 px-2">84–94%</td><td class="py-1.5 pl-2 font-sans">45m–2.5h</td></tr>
+                <tr><td class="py-1.5 pr-2 font-sans text-amber-300">SST 甜区训练</td><td class="py-1.5 px-2">6</td><td class="py-1.5 px-2">88–94%</td><td class="py-1.5 px-2">91–97%</td><td class="py-1.5 pl-2 font-sans">20–90m</td></tr>
+                <tr><td class="py-1.5 pr-2 font-sans text-orange-300">Z4 乳酸阈值</td><td class="py-1.5 px-2">7</td><td class="py-1.5 px-2">95–105%</td><td class="py-1.5 px-2">95–105%</td><td class="py-1.5 pl-2 font-sans">15–60m</td></tr>
+                <tr><td class="py-1.5 pr-2 font-sans text-rose-300">Z5 最大摄氧</td><td class="py-1.5 px-2">8</td><td class="py-1.5 px-2">106–120%</td><td class="py-1.5 px-2">&gt;105%</td><td class="py-1.5 pl-2 font-sans">3–8m 间歇</td></tr>
+                <tr><td class="py-1.5 pr-2 font-sans text-red-400">Z6 无氧容量</td><td class="py-1.5 px-2">9</td><td class="py-1.5 px-2">121–150%</td><td class="py-1.5 px-2">心率滞后</td><td class="py-1.5 pl-2 font-sans">30s–2m</td></tr>
+                <tr><td class="py-1.5 pr-2 font-sans text-purple-300">Z7 神经冲刺</td><td class="py-1.5 px-2">10</td><td class="py-1.5 px-2">&gt;150%</td><td class="py-1.5 px-2">不适用</td><td class="py-1.5 pl-2 font-sans">5–15s</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <!-- SUBTAB 2: POWER PROFILE (PDC, CALCULATOR, W/KG & 12-DURATION PEAK TABLE) -->
+    <div id="ana-panel-power" role="tabpanel" aria-labelledby="ana-tab-power" class="hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-5 card card-top-blue p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-sm font-bold text-white">任意时长预期功率计算器</span>
+            <div class="flex items-center gap-2">
+              <span class="text-[11px] font-mono text-slate-400 hidden sm:inline">PDC 分段插值</span>
+              <button type="button" id="ep-unit-toggle" class="ana-seg-btn font-mono" title="切换 Watts / W/kg 显示">单位: W</button>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button data-ep-min="5" class="ep-preset px-2 py-1 rounded bg-garmin-card2 hover:bg-slate-700 border border-garmin-border text-xs font-mono text-slate-300">5m</button>
+            <button data-ep-min="20" class="ep-preset px-2 py-1 rounded bg-garmin-card2 hover:bg-slate-700 border border-garmin-border text-xs font-mono text-slate-300">20m</button>
+            <button data-ep-min="22.5" class="ep-preset px-2 py-1 rounded bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/40 text-xs font-mono text-purple-200">1350s</button>
+            <button data-ep-min="45" class="ep-preset px-2 py-1 rounded bg-garmin-card2 hover:bg-slate-700 border border-garmin-border text-xs font-mono text-slate-300">45m</button>
+            <button data-ep-min="60" class="ep-preset px-2 py-1 rounded bg-garmin-card2 hover:bg-slate-700 border border-garmin-border text-xs font-mono text-slate-300">1h</button>
+            <button data-ep-min="120" class="ep-preset px-2 py-1 rounded bg-garmin-card2 hover:bg-slate-700 border border-garmin-border text-xs font-mono text-slate-300">2h</button>
+            <button data-ep-min="180" class="ep-preset px-2 py-1 rounded bg-garmin-card2 hover:bg-slate-700 border border-garmin-border text-xs font-mono text-slate-300">3h</button>
+          </div>
+          <div class="flex items-center gap-2">
+            <label class="text-xs text-slate-400 shrink-0">目标时长 (分钟)</label>
+            <input type="number" id="ep-minutes-input" value="22.5" min="0.1" max="240" step="0.5" class="w-24 px-2.5 py-1 text-sm font-mono">
+            <span id="ep-result-watts" class="ml-auto text-xl font-mono font-bold text-sky-400">-- W</span>
+          </div>
+          <div id="ep-result-meta" class="text-xs font-mono text-slate-400 bg-[#0d131d] border border-garmin-border rounded-lg px-3 py-2">
+            同步 Intervals.icu 90 天功率曲线后可实时估算任意爬坡或赛段目标功率。
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 card card-top-amber p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-bold text-white">归一化 W/kg 分级与骑手画像</span>
+              <span id="wkg-tier-badge" class="pill bg-amber-500/20 text-amber-300 border border-amber-500/35">待同步</span>
+            </div>
+            <span id="wkg-type-badge" class="text-xs font-mono text-sky-300">体重 -- kg</span>
+          </div>
+          <div id="wkg-bars-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+          <p id="wkg-summary-note" class="text-xs text-slate-400">基于 5 秒 PMAX / 1 分钟无氧 / 5 分钟 MAP / 1350s FTP 推算体重归一化功重比（独立公开标准）。</p>
+        </div>
+      </div>
+
+      <div class="card p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="text-sm font-bold text-white">近 90 天功率曲线与室内外对比</div>
+          <span class="text-[11px] font-mono text-slate-400">含 250s / 470s / 1350s 判据</span>
+        </div>
+        <div class="relative h-64"><canvas id="chart-pdc" role="img" aria-label="近 90 天功率持续时长曲线 PDC 折线图"></canvas></div>
+      </div>
+
+      <!-- 12-Duration Peak Power Table -->
+      <div id="ana-peak-table-card" class="card card-top-green p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="text-sm font-bold text-white">近 90 天关键时长峰值功率表</div>
+          <span id="ana-peak-note" class="text-[11px] font-mono text-slate-400">12 档关键时长 · 仅展示实测覆盖时长（不外推）</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left border-collapse min-w-[360px]">
+            <thead>
+              <tr class="border-b border-garmin-border text-[11px] text-slate-400">
+                <th class="py-1.5 pr-2 font-semibold">时长</th>
+                <th class="py-1.5 px-2 font-semibold">Ride 峰值 (90d)</th>
+                <th class="py-1.5 px-2 font-semibold">室内峰值 (VirtualRide)</th>
+                <th class="py-1.5 pl-2 font-semibold text-right">%FTP</th>
+              </tr>
+            </thead>
+            <tbody id="ana-peak-tbody" class="divide-y divide-garmin-border/50 font-mono text-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- SUBTAB 3: HR & EFFICIENCY (EF TREND + HRDC v19.1 + 5-ZONE TID REFERENCE) -->
+    <div id="ana-panel-hr" role="tabpanel" aria-labelledby="ana-tab-hr" class="hidden space-y-5">
+      <!-- EF Trend Card -->
+      <div id="ef-trend-card" class="card card-top-blue p-4 space-y-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="text-sm font-bold text-white">有氧效率趋势 · EF Trend</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">基于标准化功率 NP ÷ 平均心率（按日加权聚合 + 中位数/MAD 单次异常日初筛 + 时长加权最小二乘回归）</div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="inline-flex items-center gap-1">
+              <button type="button" data-ef-win="42" aria-pressed="false" class="ana-seg-btn">42天</button>
+              <button type="button" data-ef-win="84" aria-pressed="true" class="ana-seg-btn active">84天</button>
+            </div>
+            <div class="inline-flex items-center gap-1">
+              <button type="button" data-ef-scope="all" aria-pressed="true" class="ana-seg-btn active">全部</button>
+              <button type="button" data-ef-scope="outdoor" aria-pressed="false" class="ana-seg-btn">室外</button>
+              <button type="button" data-ef-scope="indoor" aria-pressed="false" class="ana-seg-btn">室内</button>
+            </div>
+            <div class="inline-flex items-center gap-1">
+              <button type="button" data-ef-steady="1" aria-pressed="true" class="ana-seg-btn active">低中强度粗筛 (IF 0.55–0.82 / VI ≤1.08)</button>
+              <button type="button" data-ef-steady="0" aria-pressed="false" class="ana-seg-btn">全部合格骑行 (≥30m)</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-400">入模 / 有效天数</div>
+            <div id="ef-kpi-days" class="text-base font-mono font-bold text-white mt-0.5">--</div>
+            <div id="ef-kpi-span" class="text-[10px] font-mono text-slate-500 mt-0.5">跨度 --</div>
+          </div>
+          <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-400">加权 EF 基线</div>
+            <div id="ef-kpi-base" class="text-base font-mono font-bold text-sky-400 mt-0.5">--</div>
+            <div class="text-[10px] font-mono text-slate-500 mt-0.5">W / bpm</div>
+          </div>
+          <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-400">EF 斜率 (/周)</div>
+            <div id="ef-kpi-slope" class="text-base font-mono font-bold text-emerald-400 mt-0.5">--</div>
+            <div id="ef-kpi-slope-sub" class="text-[10px] font-mono text-slate-500 mt-0.5">窗口变化 --</div>
+          </div>
+          <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-400">样本内 R²</div>
+            <div id="ef-kpi-r2" class="text-base font-mono font-bold text-purple-400 mt-0.5">--</div>
+            <div id="ef-kpi-r2-sub" class="text-[10px] font-mono text-slate-500 mt-0.5">样本内线性斜率描述</div>
+          </div>
+        </div>
+
+        <div id="ef-trend-status" class="text-xs text-slate-300 bg-[#0d131d] border border-garmin-border rounded-lg px-3 py-2"></div>
+
+        <div class="relative h-64"><canvas id="chart-ef-trend" role="img" aria-label="有氧效率 EF Trend 散点与加权回归趋势图"></canvas></div>
+
+        <p class="text-[11px] text-slate-400 leading-relaxed">
+          注：EF（NP ÷ 平均心率）受气温、散热、疲劳、咖啡因与海拔等环境变量影响，本趋势仅为样本内线性斜率描述，不构成绝对能力提升或医疗诊断结论。
+        </p>
+      </div>
+
+      <!-- HR Duration Curve Card (v19.1) -->
+      <div id="hr-curve-card" class="card card-top-purple p-4 space-y-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-bold text-white">心率—时长包络曲线 · HR Duration Curve (90d)</span>
+              <span id="hrdc-coverage-badge" class="pill bg-slate-800 text-slate-300 border border-garmin-border font-mono">待计算</span>
+            </div>
+            <div class="text-[11px] text-slate-400 mt-0.5">按需拉取近 90 天骑行心率时间流，1Hz 连续段前缀和去伪影，绝不跨缺口插值或自动覆写 LTHR 设置</div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="btn-calc-hr-curve" class="ana-seg-btn active px-3 py-1.5">计算/更新 90 天心率曲线</button>
+            <button type="button" id="btn-force-hr-curve" class="ana-seg-btn px-3 py-1.5" title="清空旧心率缓存并重新拉取">强制重算/清缓存</button>
+            <button type="button" id="btn-cancel-hr-curve" class="hidden ana-seg-btn text-rose-300 border-rose-500/40 px-3 py-1.5">取消拉取</button>
+          </div>
+        </div>
+
+        <div id="hrdc-progress-wrap" class="hidden space-y-1.5">
+          <div class="flex items-center justify-between text-[11px] font-mono text-slate-300">
+            <span id="hrdc-progress-text">准备拉取心率流...</span>
+            <span id="hrdc-progress-pct">0%</span>
+          </div>
+          <div class="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+            <div id="hrdc-progress-bar" class="h-full bg-purple-400 transition-all" style="width:0%"></div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-400">20m 最佳均心率</div>
+            <div id="hrdc-kpi-20m" class="text-base font-mono font-bold text-white mt-0.5">--</div>
+            <div id="hrdc-kpi-20m-sub" class="text-[10px] font-mono text-slate-500 mt-0.5">bpm</div>
+          </div>
+          <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-400">30m 最佳均心率</div>
+            <div id="hrdc-kpi-30m" class="text-base font-mono font-bold text-sky-400 mt-0.5">--</div>
+            <div id="hrdc-kpi-30m-sub" class="text-[10px] font-mono text-slate-500 mt-0.5">bpm</div>
+          </div>
+          <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-400">60m 最佳均心率</div>
+            <div id="hrdc-kpi-60m" class="text-base font-mono font-bold text-emerald-400 mt-0.5">--</div>
+            <div id="hrdc-kpi-60m-sub" class="text-[10px] font-mono text-slate-500 mt-0.5">bpm</div>
+          </div>
+          <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-400">LTHR 推算参考（仅阈值努力）</div>
+            <div id="hrdc-kpi-lthr" class="text-base font-mono font-bold text-purple-400 mt-0.5">--</div>
+            <div id="hrdc-kpi-lthr-sub" class="text-[10px] font-mono text-slate-500 mt-0.5">当前设置 -- bpm</div>
+          </div>
+        </div>
+
+        <div id="hrdc-redflag" class="hidden text-xs text-rose-200 bg-rose-500/15 border border-rose-500/40 rounded-lg px-3 py-2"></div>
+        <div id="hrdc-status" class="text-xs text-slate-300 bg-[#0d131d] border border-garmin-border rounded-lg px-3 py-2"></div>
+
+        <div class="relative h-64"><canvas id="chart-hr-curve" role="img" aria-label="90 天心率时长包络曲线 HRDC 折线图"></canvas></div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left border-collapse min-w-[360px]">
+            <thead>
+              <tr class="border-b border-garmin-border text-[11px] text-slate-400">
+                <th class="py-1.5 pr-2 font-semibold">时长</th>
+                <th class="py-1.5 px-2 font-semibold">最佳均心率</th>
+                <th class="py-1.5 px-2 font-semibold">%LTHR</th>
+                <th class="py-1.5 pl-2 font-semibold text-right">来源日期</th>
+              </tr>
+            </thead>
+            <tbody id="hrdc-tbody" class="divide-y divide-garmin-border/50 font-mono text-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8 Training Intensity Distributions (TID) Reference (Standard 5-Zone Static Teaching Table) -->
+      <div class="card p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="text-sm font-bold text-white">8 种经典训练强度分布（TID）静态教学参照表</div>
+          <span class="pill bg-slate-800 text-slate-300 border border-garmin-border font-mono">静态教学示例，非个人分布/非训练处方</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left border-collapse min-w-[520px]">
+            <thead>
+              <tr class="border-b border-garmin-border text-[11px] text-slate-400">
+                <th class="py-1.5 pr-2 font-semibold">代码</th>
+                <th class="py-1.5 px-2 font-semibold">形态名称</th>
+                <th class="py-1.5 px-2 font-semibold font-mono">Z1 / Z2 / Z3 / Z4 / Z5 教学占比</th>
+                <th class="py-1.5 pl-2 font-semibold">形态特征说明</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-garmin-border/50 text-slate-300">
+              <tr><td class="py-1.5 pr-2 font-mono text-sky-300 font-bold">HVLI</td><td class="py-1.5 px-2">高量低强度</td><td class="py-1.5 px-2 font-mono">35 / 55 / 5 / 2 / 3%</td><td class="py-1.5 pl-2 text-slate-400">绝大部分时长集中在 Z1–Z2 低强度有氧区间</td></tr>
+              <tr><td class="py-1.5 pr-2 font-mono text-rose-300 font-bold">HIT</td><td class="py-1.5 px-2">高强度主导</td><td class="py-1.5 px-2 font-mono">20 / 20 / 5 / 5 / 50%</td><td class="py-1.5 pl-2 text-slate-400">Z5 高强度占比显著突出，中强度占比低</td></tr>
+              <tr><td class="py-1.5 pr-2 font-mono text-emerald-300 font-bold">PRMD</td><td class="py-1.5 px-2">金字塔型</td><td class="py-1.5 px-2 font-mono">20 / 55 / 15 / 5 / 5%</td><td class="py-1.5 pl-2 text-slate-400">低强度占比最大，随强度升高时长逐级递减</td></tr>
+              <tr><td class="py-1.5 pr-2 font-mono text-amber-300 font-bold">R.PRMD</td><td class="py-1.5 px-2">倒金字塔型</td><td class="py-1.5 px-2 font-mono">3 / 7 / 10 / 30 / 50%</td><td class="py-1.5 pl-2 text-slate-400">高强度占比最大，随强度降低时长逐级递减</td></tr>
+              <tr><td class="py-1.5 pr-2 font-mono text-orange-300 font-bold">THRD</td><td class="py-1.5 px-2">阈值主导型</td><td class="py-1.5 px-2 font-mono">10 / 35 / 25 / 25 / 5%</td><td class="py-1.5 pl-2 text-slate-400">Z3–Z4 节奏与阈值区间合计占比显著提高</td></tr>
+              <tr><td class="py-1.5 pr-2 font-mono text-sky-400 font-bold">POL</td><td class="py-1.5 px-2">极化型</td><td class="py-1.5 px-2 font-mono">25 / 55 / 2 / 3 / 15%</td><td class="py-1.5 pl-2 text-slate-400">两头高、中间低（Z1–Z2 与 Z5 集中，Z3–Z4 极少）</td></tr>
+              <tr><td class="py-1.5 pr-2 font-mono text-purple-300 font-bold">R.POL</td><td class="py-1.5 px-2">反极化型</td><td class="py-1.5 px-2 font-mono">10 / 10 / 5 / 15 / 60%</td><td class="py-1.5 pl-2 text-slate-400">极高强度 Z5 占主导，低中强度占比均较低</td></tr>
+              <tr><td class="py-1.5 pr-2 font-mono text-slate-300 font-bold">EVEN</td><td class="py-1.5 px-2">均衡型</td><td class="py-1.5 px-2 font-mono">20 / 20 / 20 / 20 / 20%</td><td class="py-1.5 pl-2 text-slate-400">五个区间占比均匀分布，无明显强度分化</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- SUBTAB 4: METABOLIC & DURABILITY LAB (v19.2 PURE LOCAL) -->
+    <div id="ana-panel-metabolic" role="tabpanel" aria-labelledby="ana-tab-metabolic" class="hidden space-y-5">
+      <!-- Card 1: Dual-Track Lactate & Mader Metabolic Curve -->
+      <div id="metabolic-lactate-card" class="card card-top-purple p-4 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-sm font-bold text-white">双轨乳酸与代谢曲线实验室</span>
+              <span id="meta-track-badge" class="pill bg-purple-500/20 text-purple-300 border border-purple-500/35 font-mono">轨道 A · 实测血乳酸拟合</span>
+            </div>
+            <div class="text-[11px] text-slate-400 mt-0.5">纯本地零后端生理建模：支持阶梯测试指尖血乳酸回归拟合（lactater）与 Mader 启发式代谢模拟（估算，未实测血乳酸）</div>
+          </div>
+          <div class="inline-flex items-center gap-1.5">
+            <button type="button" data-meta-track="lactate" aria-pressed="true" class="ana-seg-btn active">实测血乳酸拟合 (lactater)</button>
+            <button type="button" data-meta-track="mader" aria-pressed="false" class="ana-seg-btn">Mader 启发式代谢模拟（估算）</button>
+          </div>
+        </div>
+
+        <!-- Track A: Empirical Lactate Fit Controls -->
+        <div id="meta-panel-lactate" class="space-y-3">
+          <div class="flex flex-wrap items-end gap-2 bg-[#0d131d] border border-garmin-border rounded-lg p-3">
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">功率 (W)</label>
+              <input type="number" id="lac-inp-power" min="50" max="600" step="5" placeholder="例如 180" class="w-24 px-2.5 py-1.5 text-xs font-mono">
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">血乳酸 (mmol/L)</label>
+              <input type="number" id="lac-inp-val" min="0.4" max="20" step="0.1" placeholder="例如 1.8" class="w-28 px-2.5 py-1.5 text-xs font-mono">
+            </div>
+            <button type="button" id="btn-lac-add" class="ana-seg-btn active px-3 py-1.5">添加测试点</button>
+            <button type="button" id="btn-lac-sample" class="ana-seg-btn px-3 py-1.5">填入示例阶梯测试</button>
+            <button type="button" id="btn-lac-clear" class="ana-seg-btn text-rose-300 px-3 py-1.5">清空</button>
+          </div>
+
+          <div id="lac-points-list" class="flex flex-wrap gap-1.5 text-xs font-mono"></div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
+              <div class="text-[11px] text-slate-400">LT1 (Log-Log 拐点)</div>
+              <div id="lac-kpi-lt1-ll" class="text-base font-mono font-bold text-sky-400 mt-0.5">--</div>
+              <div class="text-[10px] font-mono text-slate-500 mt-0.5">双段对数线性交点</div>
+            </div>
+            <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
+              <div class="text-[11px] text-slate-400">LT1 (基线 +0.5)</div>
+              <div id="lac-kpi-lt1-b05" class="text-base font-mono font-bold text-emerald-400 mt-0.5">--</div>
+              <div class="text-[10px] font-mono text-slate-500 mt-0.5">mmol/L 阈值对照</div>
+            </div>
+            <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
+              <div class="text-[11px] text-slate-400">LT2 (ModDmax)</div>
+              <div id="lac-kpi-lt2-mdmax" class="text-base font-mono font-bold text-amber-400 mt-0.5">--</div>
+              <div class="text-[10px] font-mono text-slate-500 mt-0.5">Bishop 1998 改良法</div>
+            </div>
+            <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
+              <div class="text-[11px] text-slate-400">OBLA 2.0 / 4.0</div>
+              <div id="lac-kpi-obla" class="text-base font-mono font-bold text-rose-400 mt-0.5">--</div>
+              <div class="text-[10px] font-mono text-slate-500 mt-0.5">固定血乳酸锚点</div>
+            </div>
+          </div>
+          <div id="lac-status" class="text-xs text-slate-300 bg-[#0d131d] border border-garmin-border rounded-lg px-3 py-2"></div>
+        </div>
+
+        <!-- Track B: Mader Heuristic Metabolic Controls -->
+        <div id="meta-panel-mader" class="hidden space-y-3">
+          <div class="flex flex-wrap items-end justify-between gap-2 bg-[#0d131d] border border-garmin-border rounded-lg p-3">
+            <div class="flex flex-wrap items-end gap-2.5">
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">VO2max 覆写 (ml/kg/min，可选)</label>
+                <input type="number" id="mader-vo2-override" min="30" max="88" step="0.5" placeholder="留空自动推算" class="w-36 px-2.5 py-1.5 text-xs font-mono">
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">VLamax 覆写 (mmol/L/s，可选)</label>
+                <input type="number" id="mader-vla-override" min="0.20" max="1.00" step="0.02" placeholder="留空由 FTP 反解" class="w-36 px-2.5 py-1.5 text-xs font-mono">
+              </div>
+              <button type="button" id="btn-mader-reset" class="ana-seg-btn px-3 py-1.5">清除覆写</button>
+            </div>
+            <span class="pill bg-amber-500/20 text-amber-300 border border-amber-500/40 font-mono">启发式估算 · 非血乳酸实测</span>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
+              <div class="text-[11px] text-slate-400">VO2max 估算</div>
+              <div id="mader-kpi-vo2" class="text-base font-mono font-bold text-sky-400 mt-0.5">--</div>
+              <div class="text-[10px] font-mono text-slate-500 mt-0.5">ml/kg/min</div>
+            </div>
+            <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
+              <div class="text-[11px] text-slate-400">VLamax 代理反解</div>
+              <div id="mader-kpi-vla" class="text-base font-mono font-bold text-purple-400 mt-0.5">--</div>
+              <div class="text-[10px] font-mono text-slate-500 mt-0.5">mmol/L/s</div>
+            </div>
+            <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
+              <div class="text-[11px] text-slate-400">MLSS 代理值（基于 FTP 估算）</div>
+              <div id="mader-kpi-mlss" class="text-base font-mono font-bold text-amber-400 mt-0.5">--</div>
+              <div class="text-[10px] font-mono text-slate-500 mt-0.5">与实测存在 ±5–10% 偏差</div>
+            </div>
+            <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
+              <div class="text-[11px] text-slate-400">FatMax 峰值（估算）</div>
+              <div id="mader-kpi-fatmax" class="text-base font-mono font-bold text-emerald-400 mt-0.5">--</div>
+              <div id="mader-kpi-fatmax-sub" class="text-[10px] font-mono text-slate-500 mt-0.5">-- g/h</div>
+            </div>
+          </div>
+          <div id="mader-status" class="text-xs text-slate-300 bg-[#0d131d] border border-garmin-border rounded-lg px-3 py-2"></div>
+        </div>
+
+        <div class="relative h-64"><canvas id="chart-metabolic-lactate" role="img" aria-label="双轨血乳酸拟合与 Mader 代谢氧化曲线图"></canvas></div>
+      </div>
+
+      <!-- Card 2: Durability Dual-Compartment Glycogen Bonk Simulator -->
+      <div id="metabolic-durability-card" class="card card-top-amber p-4 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="text-sm font-bold text-white">糖原启发式教学模拟（估算）</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">糖原启发式教学模拟（估算，非实测/非补给处方）· 肌糖原/肝糖原双室 1 分钟离散步进演示</div>
+          </div>
+          <button type="button" id="btn-dur-sync-fuel" class="ana-seg-btn active px-3 py-1.5">从补给计算器同步参数</button>
+        </div>
+
+        <!-- 4 Interactive Controls -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 bg-[#0d131d] border border-garmin-border rounded-lg p-3">
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <label for="dur-exo-carb" class="text-slate-300 font-semibold">外源补碳 (g/h)</label>
+              <span id="dur-exo-carb-val" class="font-mono text-sky-400 font-bold">45 g/h</span>
+            </div>
+            <input type="range" id="dur-exo-carb" min="0" max="90" step="5" value="45" class="w-full">
+            <label class="inline-flex items-center gap-1.5 text-[11px] text-slate-400 cursor-pointer">
+              <input type="checkbox" id="dur-dual-source" checked class="rounded">
+              <span>1:0.8 葡萄糖+果糖双源（上限 90g/h）</span>
+            </label>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <label for="dur-power-pct" class="text-slate-300 font-semibold">目标持续强度</label>
+              <span id="dur-power-pct-val" class="font-mono text-amber-400 font-bold">75% FTP</span>
+            </div>
+            <input type="range" id="dur-power-pct" min="50" max="100" step="1" value="75" class="w-full">
+            <div id="dur-power-watts-sub" class="text-[11px] font-mono text-slate-500">约 -- W</div>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="text-xs text-slate-300 font-semibold">赛前碳水负荷</div>
+            <div class="grid grid-cols-3 gap-1">
+              <button type="button" data-dur-load="depleted" aria-pressed="false" class="ana-seg-btn">耗竭/低碳</button>
+              <button type="button" data-dur-load="normal" aria-pressed="true" class="ana-seg-btn active">常规负荷</button>
+              <button type="button" data-dur-load="full" aria-pressed="false" class="ana-seg-btn">赛前满载</button>
+            </div>
+            <div class="text-[10px] text-slate-500">肌糖原按体重缩放 (2.5–7.0 g/kg)</div>
+          </div>
+
+          <div class="space-y-2">
+            <div>
+              <label for="dur-meal-gap" class="block text-[11px] text-slate-400 mb-0.5">骑前餐距（影响肝糖原）</label>
+              <select id="dur-meal-gap" class="w-full px-2 py-1 text-xs">
+                <option value="<1.5h">&lt;1.5h（近期进餐）</option>
+                <option value="1.5-3h" selected>1.5–3h（常规餐后）</option>
+                <option value=">3h_fasted">&gt;3h / 空腹（低肝糖原）</option>
+              </select>
+            </div>
+            <div>
+              <label for="dur-phenotype" class="block text-[11px] text-slate-400 mb-0.5">代谢表型</label>
+              <select id="dur-phenotype" class="w-full px-2 py-1 text-xs">
+                <option value="fat_adapted">偏脂肪氧化（耐力型）</option>
+                <option value="balanced" selected>均衡代谢型</option>
+                <option value="glycolytic">偏糖酵解（冲刺/高VLamax）</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4 KPI Cards -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-400">撞墙时间区间窗</div>
+            <div id="dur-kpi-window" class="text-base font-mono font-bold text-amber-400 mt-0.5">--</div>
+            <div id="dur-kpi-mid" class="text-[10px] font-mono text-slate-500 mt-0.5">中性估算 --</div>
+          </div>
+          <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-400">主限制因子</div>
+            <div id="dur-kpi-limiter" class="text-base font-mono font-bold text-white mt-0.5">--</div>
+            <div id="dur-kpi-limiter-sub" class="text-[10px] font-mono text-slate-500 mt-0.5">肌糖原 vs 肝糖原</div>
+          </div>
+          <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-400">不补碳对照增益</div>
+            <div id="dur-kpi-gain" class="text-base font-mono font-bold text-emerald-400 mt-0.5">--</div>
+            <div id="dur-kpi-nocarb" class="text-[10px] font-mono text-slate-500 mt-0.5">0g/h 约 --</div>
+          </div>
+          <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-400">碳水 / 脂肪氧化率</div>
+            <div id="dur-kpi-ox" class="text-base font-mono font-bold text-sky-400 mt-0.5">--</div>
+            <div id="dur-kpi-exo" class="text-[10px] font-mono text-slate-500 mt-0.5">有效外源 -- g/h</div>
+          </div>
+        </div>
+
+        <!-- Status Bar: Fresh -> Performance decline -> Locked legs -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-[11px] font-mono text-slate-400">
+            <span>耐久状态阶段推演（0–360 分钟）</span>
+            <span id="dur-phase-label" class="text-slate-300">Fresh → Performance decline → Locked legs</span>
+          </div>
+          <div id="dur-phase-bar" class="h-3 rounded-full overflow-hidden flex bg-slate-800 border border-garmin-border"></div>
+        </div>
+
+        <div id="dur-notice" class="hidden text-xs text-amber-200 bg-amber-500/10 border border-amber-500/35 rounded-lg px-3 py-2"></div>
+
+        <div class="relative h-64"><canvas id="chart-durability" role="img" aria-label="双室糖原储备与有效功率衰减双轴模拟图"></canvas></div>
+
+        <p class="text-[11px] text-slate-400 leading-relaxed">
+          注：本模块为糖原启发式教学模拟（估算，非代谢车实测/非补给处方），仅用于演示补碳与强度对糖原消耗的相对影响；实际骑行中的气温、胃肠耐受度与个体代谢差异会显著改变表现。
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 5: SETTINGS -->

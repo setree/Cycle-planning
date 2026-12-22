@@ -17,8 +17,12 @@ node tests/regression.mjs
 ## 目录结构
 
 - `AGENTS.md`：给 Antigravity / AI Agent 的完整架构交接书与 5 条开发铁律
-- `src/build_cad_app.py`：唯一源码真相（所有改动均改此文件后重新编译）
+- `src/`：模块化唯一源码真相（`build_cad_app.py` 负责压缩课程库并按显式清单无损拼接 `styles/`、`templates/`、`js/`，所有改动均改此处后重新编译）
+  - `src/build_cad_app.py`：构建脚本（240 行）
+  - `src/styles/app.css`：主题变量与离线兜底 CSS
+  - `src/templates/`：`shell_head.html`、`shell_nav.html`、`tab_*.html`、`shell_footer.html`
+  - `src/js/`：`01_state_injury.js` ~ `16_init_selftest.js`（按执行顺序连续切分，零重排）
 - `data/riduck_workout_catalog.json`：136 堂课程库数据源（133 Riduck + 3 户外课）
-- `dist/cad_planning.html`：编译生成的单文件应用（v0.1.9.2）
+- `dist/cad_planning.html`：编译生成的单文件应用（v0.1.9.2，**严禁手改**）
 - `tests/regression.mjs`：自动化回归测试（自检、30 组排课矩阵、射箭 A-TSS、云端续写、AI 边界护栏、补给计算引擎、数据分析 4 子 Tab / HRDC v2 / 双轨乳酸与 Mader 启发式模拟 / 糖原启发式教学模拟 / 伤痛三级拦截）
 - `docs/`：历史架构白皮书、射箭模块设计说明、开源对标与审阅报告

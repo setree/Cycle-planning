@@ -1,0 +1,62 @@
+  <section id="tab-history" class="hidden space-y-5">
+    <!-- Weekly Training Report Card -->
+    <div class="card card-top-green p-4 md:p-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+        <h2 class="text-base font-bold text-white">每周训练报告</h2>
+        <span id="wk-report-verdict" class="pill bg-emerald-500/15 text-emerald-400">待同步 Intervals 实际记录</span>
+      </div>
+      <div id="wk-report-grid" class="grid grid-cols-2 md:grid-cols-5 gap-3 text-sm"></div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- Activity List -->
+      <div class="lg:col-span-5 card p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-sm font-bold text-white">运动记录列表</h3>
+          <select id="hist-type-filter" class="px-2.5 py-1 text-xs">
+            <option value="ALL">全部运动</option>
+            <option value="VirtualRide">室内骑行</option>
+            <option value="Ride">户外路骑</option>
+            <option value="Workout">射箭 / 锻炼</option>
+            <option value="Hike">徒步</option>
+          </select>
+        </div>
+        <div id="hist-list" class="space-y-2 max-h-[540px] overflow-y-auto scrollbar-thin pr-1"></div>
+      </div>
+
+      <!-- Post-Workout Deep Review -->
+      <div class="lg:col-span-7 card p-4 md:p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-garmin-border pb-3">
+          <div>
+            <h3 id="rev-title" class="text-base font-bold text-white">点击左侧任意骑行记录进行秒级流复盘</h3>
+            <p id="rev-sub" class="text-xs text-slate-400 mt-0.5">同步 Intervals.icu 后，按需拉取秒级功率/心率/踏频流计算 8 维高阶指标</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-ai-rev-brief" class="hidden px-3 py-1.5 rounded bg-[#1E252F] hover:bg-[#262E3A] border border-[#007CC3] text-xs font-semibold text-[#00A8E8] transition">AI 深度复盘</button>
+            <button id="btn-fetch-streams" class="hidden px-3 py-1.5 rounded-lg bg-garmin-blue hover:bg-sky-600 text-xs font-semibold text-white transition">拉取秒级流高阶复盘</button>
+          </div>
+        </div>
+        <div id="rev-ai-box" class="hidden bg-[#0B0E11] border border-[#007CC3] rounded p-3 text-xs text-[#F3F4F6] leading-relaxed space-y-1.5"></div>
+        <div id="rev-kpi-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+        <div id="rev-charts-area" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="bg-[#0b1018] border border-garmin-border rounded-xl p-3">
+            <div class="text-xs font-semibold text-slate-300 mb-2">功率 & 心率时序 / 区间分布</div>
+            <div class="relative h-52"><canvas id="chart-rev-power"></canvas></div>
+          </div>
+          <div class="bg-[#0B0E11] border border-[#262E3A] rounded p-3">
+            <div class="text-xs font-semibold text-[#8B949E] mb-2">MMP 巅峰曲线 / 有氧效率散点</div>
+            <div class="relative h-52">
+              <canvas id="chart-rev-mmp"></canvas>
+              <div id="rev-mmp-placeholder" class="absolute inset-0 flex items-center justify-center text-xs text-[#8B949E] text-center px-4 pointer-events-none">点击右上角「拉取秒级流高阶复盘」后生成本次 MMP 峰值曲线</div>
+            </div>
+          </div>
+        </div>
+        <div id="rev-coach-box" class="bg-[#0d131d] border border-garmin-border rounded-xl p-3.5 text-xs text-slate-300 leading-relaxed">
+          尚未选择活动记录。请先在「系统设置」填入你的 Intervals.icu Athlete ID 与 API Key 并点击右上角「同步数据」。
+        </div>
+        <div id="rev-tracking-box" class="hidden bg-[#0d131d] border border-sky-500/35 rounded-xl p-3.5 text-xs text-sky-200 leading-relaxed"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: ANALYTICS (v19.2 4-SUBTAB ARCHITECTURE) -->

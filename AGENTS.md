@@ -4,7 +4,7 @@
 
 ## 一、五条开发铁律（修改前必读）
 
-1. **唯一源码真相**：所有 HTML/CSS/JS 改动必须在 `src/build_cad_app.py` 完成，严禁直接手改 `dist/cad_planning.html`。修改后运行 `python3 src/build_cad_app.py` 重新编译。
+1. **唯一源码真相**：所有 HTML/CSS/JS 改动必须在 `src/` 模块化源码（`build_cad_app.py`、`styles/`、`templates/`、`js/`）完成，严禁直接手改 `dist/cad_planning.html`。修改后运行 `python3 src/build_cad_app.py` 重新编译。
 2. **保持单文件零后端**：禁止引入需要打包器（Webpack/Vite）或后端服务器的运行时依赖；Chart.js 等外部 CDN 必须保留 `chartReady` 离线降级保护，确保断网或本地 `file://` 双击可正常打开。
 3. **保护核心数据契约**：
    - `WORKOUT_CATALOG` 必须保持 136 堂课（133 Riduck + 3 户外课，常规池上限 132），0 DSL 错误，0 韩文残留。
@@ -19,8 +19,44 @@
 ## 二、构建与验收命令
 
 ```bash
-python3 src/build_cad_app.py   # 编译 src/build_cad_app.py + data/riduck_workout_catalog.json -> dist/cad_planning.html
+python3 src/build_cad_app.py   # 按显式清单拼接 src/{templates,styles,js} + 压缩 data/riduck_workout_catalog.json -> dist/cad_planning.html
 node tests/regression.mjs      # 运行自检 + 30组排课矩阵 + 射箭A-TSS验收 + R1~R4云端续写测试
+```
+
+### `src/` 模块化目录结构（v0.1.9.2 无损拆解）
+
+```text
+src/
+  build_cad_app.py              # 240 行：压缩 136 堂课程库、按显式 BUILD_PARTS 顺序拼接 -> dist/cad_planning.html
+  styles/app.css                # 主题变量 + 离线兜底 CSS
+  templates/
+    shell_head.html             # DOCTYPE / head / Tailwind guard / <style> 开头
+    shell_nav.html              # </style> / sidebar / mobile header / <main> 开头
+    tab_workouts.html           # Tab 1 课程（含伤痛详情条）
+    tab_planner.html            # Tab 2 排课
+    tab_history.html            # Tab 3 复盘
+    tab_analytics.html          # Tab 4 状态（4 子 Tab）
+    tab_settings.html           # Tab 5 设置
+    tab_coach.html              # Tab 6 AI 教练
+    tab_fueling.html            # Tab 补给计算
+    shell_footer.html           # </main> / mobile nav / modal / toast / <script> 开头
+  js/
+    01_state_injury.js          # STATE、清洗、injuryLog / 三级拦截
+    02_archery_atss.js          # 射箭 A-TSS 负荷引擎 + defaultState/loadState + toast/modal
+    03_catalog_compiler.js      # 课程池过滤与 ±5 RPM DSL 编译
+    04_readiness.js             # computeProductiveState & 负荷焦点
+    05_scheduler.js             # 长周期确定性排课器
+    06_tab_renderers.js         # Tab 1/2/3/4 核心渲染器
+    07_remote_audit_m8.js       # R1-R4 云端对账 + M4/M5/M8/M9
+    08_analytics_models.js      # 蝶形分布 / EF Trend / 峰值功率模型
+    09_hrdc.js                  # HRDC v2 心率持续时间曲线
+    10_metabolic_lab.js         # 乳酸 / Mader / Durability 实验室
+    11_icu_sync.js              # Intervals.icu API 同步与推送
+    12_ai_coach.js              # DecisionPacket + LLM Coach（默认关闭）
+    13_fueling.js               # 补给计算器引擎与事件绑定
+    14_events_nav.js            # 导航与全局事件绑定
+    15_poster.js                # 本周分享海报 2× Retina Canvas
+    16_init_selftest.js         # renderAll / runSelfTest / init
 ```
 
 ## 三、v10–v15 核心能力总览（补充早期白皮书）
@@ -55,7 +91,7 @@ node tests/regression.mjs      # 运行自检 + 30组排课矩阵 + 射箭A-TSS�
   - 推送采用「先 POST 并校验全部返回 `id`，再清理旧 `cad_plan_` 未配对事件」零丢课机制；
   - 支持 JSON 档案导出与导入恢复（自动保留现有 API Key）、离线 CSS 兜底、强正则 `validateDsl` 语法校验。
 
-## 四、关键函数索引（位于 `src/build_cad_app.py`）
+## 四、关键函数索引（位于 `src/js/` 各模块）
 
 - `computeZoneButterflyModel(activities, opts)`：v19.0 纯函数，汇总 4W/12W 有效骑行功率 7 区与心率 5 区分布并返回标准信封
 - `computeEfTrendModel(activities, opts)`：v19.0 纯函数，稳态有氧初筛 + 同日时长加权聚合 + 单次异常日初筛 + 时长加权最小二乘回归（EF Trend）
@@ -82,7 +118,7 @@ node tests/regression.mjs      # 运行自检 + 30组排课矩阵 + 射箭A-TSS�
 ## 六、多 Agent 协作分工（5+1 架构，位于 `.agents/`）
 
 项目已按 **总控（Coordinator）+ 5 专职 Agent** 拆分，详见 `.agents/README.md`：
-- `cad-dev`（`.agents/agents/cad-dev.md`）：程序开发工程师（**唯一**业务源码写者，负责 `src/build_cad_app.py` 与构建）
+- `cad-dev`（`.agents/agents/cad-dev.md`）：程序开发工程师（**唯一**业务源码写者，负责 `src/` 模块源码与构建）
 - `cad-qa`（`.agents/agents/cad-qa.md`）：程序测试与安全审计（仅写 `tests/` 与运行回归/安全扫描，不改业务源码）
 - `cycling-coach`（`.agents/agents/cycling-coach.md`）：运动教练（只读评审：周期化、负荷护栏、射箭 A-TSS、医学红旗）
 - `sports-nutritionist`（`.agents/agents/sports-nutritionist.md`）：运动营养师（只读评审：补给计算器、碳水/水钠/渗透压/早餐）

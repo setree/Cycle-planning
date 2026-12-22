@@ -1,0 +1,276 @@
+  <section id="tab-planner" class="hidden space-y-5">
+    <div class="flex flex-wrap items-center gap-2 border-b border-garmin-border pb-3 min-w-0">
+      <button id="subtab-long-btn" class="px-4 py-2 rounded-lg text-sm font-semibold bg-garmin-blue text-white">长期计划与课程池筛选</button>
+      <button id="subtab-adj-btn" class="px-4 py-2 rounded-lg text-sm font-semibold bg-garmin-card2 text-slate-300 border border-garmin-border">周内微调 · 漏练 · 射箭叠加</button>
+    </div>
+
+    <!-- Subtab A: Long-term Plan Config -->
+    <div id="planner-long-panel" class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div class="lg:col-span-7 card card-top-blue p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-base font-bold text-white">长期计划参数与可选约束</h3>
+          <button id="btn-planner-ai-onboard" type="button" class="hidden px-3 py-1.5 rounded bg-[#1E252F] hover:bg-[#262E3A] border border-[#007CC3] text-xs font-semibold text-[#00A8E8] transition">AI 智能建档向导</button>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">计划起始周一</label>
+            <input type="date" id="cfg-start-date" class="w-full px-2.5 py-1.5 text-sm font-mono">
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">总周期（4–24 周）</label>
+            <input type="number" id="cfg-weeks" min="4" max="24" value="12" class="w-full px-2.5 py-1.5 text-sm font-mono">
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">训练目标档位</label>
+            <select id="cfg-goal-mode" class="w-full px-2.5 py-1.5 text-sm">
+              <option value="maintain">维持</option>
+              <option value="build" selected>增长</option>
+              <option value="breakthrough">突破</option>
+              <option value="specialty">专项</option>
+            </select>
+          </div>
+        </div>
+        <div id="cfg-specialty-row" class="hidden bg-purple-500/10 border border-purple-500/30 rounded-lg p-2.5"><div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-semibold text-purple-300">专项训练方向：</span>
+            <select id="cfg-specialty-type" class="px-2.5 py-1 text-xs">
+              <option value="cadence">踏频</option>
+              <option value="climb">爬坡</option>
+              <option value="endurance">耐力</option>
+              <option value="tt">计时赛</option>
+            </select>
+          </div>
+          <span id="cfg-specialty-hint" class="text-[11px] text-purple-200/80"></span>
+        </div></div>
+
+        <!-- Dynamic Weekly Training Days & Long Ride Selector (Runyala-style) -->
+        <div class="space-y-3 pt-3 border-t border-garmin-border">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="text-xs font-semibold text-sky-400">每周训练日与长距离日安排</div>
+            <span id="cfg-days-summary" class="pill bg-sky-500/15 text-sky-300 font-mono">每周 5 练 · 长距离：周六</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-3 space-y-2">
+              <div class="text-[11px] text-slate-400">选择可训练日（未选为休息日）</div>
+              <div id="cfg-train-days-box" class="grid grid-cols-7 gap-1"></div>
+            </div>
+            <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-3 space-y-2">
+              <div class="text-[11px] text-slate-400">指定长距离日 LONG（可 1–2 天）</div>
+              <div id="cfg-long-days-box" class="grid grid-cols-7 gap-1"></div>
+            </div>
+          </div>
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#0d131d] border border-garmin-border rounded-lg p-2.5 min-w-0">
+            <div class="flex flex-wrap items-center gap-2 min-w-0">
+              <span class="text-xs text-slate-400 shrink-0">每周高强度 (HI) 策略：</span>
+              <select id="cfg-hi-pref" class="px-2 py-1 text-xs max-w-full min-w-0">
+                <option value="auto">自动推荐（常规 2 堂 HI，确保间隔）</option>
+                <option value="1">1 堂 HI（温和基础/恢复）</option>
+                <option value="2">2 堂 HI（标准强化）</option>
+                <option value="3">3 堂 HI（仅限 6–7 练高阶）</option>
+              </select>
+            </div>
+            <div id="cfg-skeleton-preview" class="text-[11px] font-mono text-slate-300 truncate"></div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-garmin-border">
+          <label class="flex items-center gap-2.5 text-sm text-slate-200 cursor-pointer">
+            <input type="checkbox" id="cfg-alt-sat" checked class="w-4 h-4 accent-sky-500">
+            <span>长距离日单双周交替（单周室内 LSD / 双周 55km 路骑）</span>
+          </label>
+          <label class="flex items-center gap-2.5 text-sm text-slate-200 cursor-pointer">
+            <input type="checkbox" id="cfg-deload-lock" checked class="w-4 h-4 accent-amber-500">
+            <span>3:1 减量周硬锁（关闭且 ≥12 周时仍每 8 周自动恢复）</span>
+          </label>
+          <label class="flex items-center gap-2.5 text-sm text-slate-200 cursor-pointer sm:col-span-2">
+            <input type="checkbox" id="cfg-gentle-deload" class="w-4 h-4 accent-sky-500">
+            <span>温和减量模式（减量周同步降低高强密度与强度，适合高压力或恢复偏慢期）</span>
+          </label>
+          <label class="flex items-center gap-2.5 text-sm text-slate-200 cursor-pointer sm:col-span-2">
+            <input type="checkbox" id="cfg-race-taper" class="w-4 h-4 accent-emerald-500">
+            <span>末周/目标日为 A 级赛（开启赛前 2 周 Taper：量降 42%–53%、保短高强刺激、T-2 排 Opener 激活）</span>
+          </label>
+          <div id="cfg-race-date-row" class="hidden sm:col-span-2 bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-semibold text-emerald-300">A 级赛目标日期（可选）：</span>
+              <input type="date" id="cfg-race-date" class="px-2.5 py-1 text-xs font-mono">
+            </div>
+            <span class="text-[11px] text-emerald-200/80">留空则默认末周；填入后自动按比赛日倒推 Taper 并将 Opener 锁定在 T-2（赛前 48h）</span>
+          </div>
+        </div>
+
+        <!-- Optional Limits Panel -->
+        <div class="space-y-2.5 pt-2 border-t border-garmin-border">
+          <div class="text-xs font-semibold text-sky-400">可选时长与 TSS 限制</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-3 space-y-2">
+              <label class="flex items-center gap-2 text-xs font-semibold text-slate-200">
+                <input type="checkbox" id="lim-wd-dur-en" checked class="accent-sky-500">
+                <span>限制工作日单次时长上限 (分钟)</span>
+              </label>
+              <input type="number" id="lim-wd-dur-max" value="90" min="30" max="180" class="w-full px-2.5 py-1 text-sm font-mono">
+            </div>
+            <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-3 space-y-2">
+              <label class="flex items-center gap-2 text-xs font-semibold text-slate-200">
+                <input type="checkbox" id="lim-wd-tss-en" checked class="accent-sky-500">
+                <span>限制工作日高强度单堂 TSS 区间</span>
+              </label>
+              <div class="flex items-center gap-2">
+                <input type="number" id="lim-wd-tss-min" value="60" min="20" max="150" class="w-full px-2 py-1 text-sm font-mono">
+                <span class="text-slate-400">–</span>
+                <input type="number" id="lim-wd-tss-max" value="90" min="40" max="200" class="w-full px-2 py-1 text-sm font-mono">
+              </div>
+            </div>
+            <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-3 space-y-2">
+              <label class="flex items-center gap-2 text-xs font-semibold text-slate-200">
+                <input type="checkbox" id="lim-sat-dur-en" checked class="accent-sky-500">
+                <span>限制周六长距离时长区间 (分钟)</span>
+              </label>
+              <div class="flex items-center gap-2">
+                <input type="number" id="lim-sat-dur-min" value="120" min="60" max="300" class="w-full px-2 py-1 text-sm font-mono">
+                <span class="text-slate-400">–</span>
+                <input type="number" id="lim-sat-dur-max" value="240" min="90" max="360" class="w-full px-2 py-1 text-sm font-mono">
+              </div>
+            </div>
+            <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-3 space-y-2">
+              <label class="flex items-center gap-2 text-xs font-semibold text-slate-200">
+                <input type="checkbox" id="lim-wk-tss-en" checked class="accent-sky-500">
+                <span>限制常规周总 TSS 区间</span>
+              </label>
+              <div class="flex items-center gap-2">
+                <input type="number" id="lim-wk-tss-min" value="350" min="150" max="700" class="w-full px-2 py-1 text-sm font-mono">
+                <span class="text-slate-400">–</span>
+                <input type="number" id="lim-wk-tss-max" value="500" min="200" max="900" class="w-full px-2 py-1 text-sm font-mono">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="cfg-ctl-preview" class="text-xs bg-sky-500/10 border border-sky-500/30 text-sky-200 rounded-lg px-3 py-2 font-mono"></div>
+        <div id="cfg-capacity-warn" class="hidden text-xs bg-amber-500/10 border border-amber-500/35 text-amber-200 rounded-lg px-3 py-2"></div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button id="btn-generate-plan" class="w-full py-2.5 rounded-xl bg-garmin-blue hover:bg-sky-600 text-white font-semibold text-sm transition">使用本地引擎生成完整长期计划</button>
+          <button id="btn-continue-from-remote" type="button" class="w-full py-2.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/45 text-emerald-300 font-semibold text-sm transition">从 Intervals 导入并续写后续周</button>
+        </div>
+        <p id="remote-plan-status-hint" class="text-[11px] text-slate-400"></p>
+      </div>
+
+      <!-- Pool Filter Switches -->
+      <div class="lg:col-span-5 card card-top-purple p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-base font-bold text-white">课程池动态开关</h3>
+          <div class="flex items-center gap-1.5">
+            <button id="btn-import-zwo" class="px-2.5 py-1 rounded-lg bg-garmin-card2 hover:bg-slate-700 border border-garmin-border text-[11px] font-semibold text-sky-300 transition">+ 导入 .zwo</button>
+            <input type="file" id="input-import-zwo" accept=".zwo,.xml" class="hidden">
+            <span id="pool-active-count" class="pill bg-purple-500/20 text-purple-300 font-mono">常规池 -- / 136</span>
+          </div>
+        </div>
+        <div class="space-y-3 text-sm">
+          <label class="flex items-start gap-2.5 cursor-pointer">
+            <input type="checkbox" id="flt-micro" class="mt-1 accent-purple-500">
+            <div>
+              <div class="font-medium text-slate-200">接受 &lt;60 秒微间歇 / 冲刺课（33 堂）</div>
+              <div class="text-xs text-slate-400">默认关闭，防止智能骑行台 ERG 模式 10s 延迟失真</div>
+              <div id="flt-micro-warn" class="hidden text-[11px] text-amber-300 mt-1">注意：标准 TSS 会低估 15s–40s 微间歇的实际生理应变（参考 Xert 模型），请结合 RPE 与心率控制恢复。</div>
+            </div>
+          </label>
+          <label class="flex items-start gap-2.5 cursor-pointer">
+            <input type="checkbox" id="flt-cadence" class="mt-1 accent-purple-500">
+            <div>
+              <div class="font-medium text-slate-200">接受高/低踏频专项训练（&lt;80 或 &gt;100 rpm）</div>
+              <div class="text-xs text-slate-400">关闭时：纯扭矩/踏频课直接滤除；FONDO/ULTRA/CLIMB 复合耐力课仅剥离踏频、保留功率结构</div>
+            </div>
+          </label>
+          <label class="flex items-start gap-2.5 cursor-pointer">
+            <input type="checkbox" id="flt-power-mode" class="mt-1 accent-purple-500">
+            <div>
+              <div class="font-medium text-slate-200">接受需关闭 ERG 的自由冲刺课（POWER 模式）</div>
+              <div class="text-xs text-slate-400">默认关闭，仅保留 ERG 控瓦结构化课（13 堂 POWER 课均含 &lt;60s 冲刺，需同时开启上方微间歇开关生效）</div>
+            </div>
+          </label>
+          <label class="flex items-start gap-2.5 cursor-pointer">
+            <input type="checkbox" id="flt-ftp-test" class="mt-1 accent-purple-500">
+            <div>
+              <div class="font-medium text-slate-200">每 8 周减量周末自动安排 FTP 测试课</div>
+              <div class="text-xs text-slate-400">可选 FTP_RAMP_L2 或 FTP_TEST_20</div>
+            </div>
+          </label>
+          <label class="flex items-start gap-2.5 cursor-pointer">
+            <input type="checkbox" id="flt-applied" checked class="mt-1 accent-purple-500">
+            <div>
+              <div class="font-medium text-slate-200">启用 68 堂 applied-v2 阶梯追踪课（T1→T5）</div>
+              <div class="text-xs text-slate-400">课后自动计算 HOLD / COMPLETION 指标驱动进阶</div>
+            </div>
+          </label>
+        </div>
+
+        <div class="pt-3 border-t border-garmin-border">
+          <div class="text-xs text-slate-400 mb-2">实时槽位可用课表统计</div>
+          <div id="pool-slot-breakdown" class="grid grid-cols-3 gap-2 text-center"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Subtab B: Intra-week Adjustments (Week-Scoped) -->
+    <div id="planner-adj-panel" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div class="lg:col-span-7 card card-top-amber p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-base font-bold text-white">当前周内微调与漏练处置 · 第 <span id="adj-week-label">1</span> 周</h3>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="btn-adj-prio-trim" class="px-2.5 py-1.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/40 text-xs font-medium text-sky-300 transition" title="按 P4恢复→P3轻松 顺序裁减1堂，保护 HI 与长骑">保核心减负 (-1轻松)</button>
+            <button id="btn-adj-undo" class="px-2.5 py-1.5 rounded-lg bg-garmin-card2 hover:bg-slate-700 border border-garmin-border text-xs font-medium text-slate-200 transition">撤销上一步</button>
+            <button id="btn-adj-reset-week" class="px-2.5 py-1.5 rounded-lg bg-garmin-card2 hover:bg-rose-950/60 border border-garmin-border text-xs font-medium text-rose-300 transition">恢复本周初始</button>
+            <button id="btn-push-after-adj" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-white transition">删除微调后课表并重发</button>
+          </div>
+        </div>
+        <p class="text-xs text-slate-400">漏练默认跳过不补；支持单课增减 1 组（需含 REDUCE_REPETITIONS）、切换 recoveryStretch 恢复档位、尾段增减 10m Z2、或室内转户外映射。</p>
+        <div id="adj-days-list" class="space-y-2.5"></div>
+      </div>
+
+      <!-- Archery / Cross-sport CAD Stacked Load -->
+      <div class="lg:col-span-5 card card-top-red p-5 space-y-4">
+        <h3 class="text-base font-bold text-white">当周射箭 / 跨项 CAD 叠加补偿</h3>
+        <p class="text-xs text-slate-400">采用 <strong>A-TSS 四分量模型</strong>（等长 38% + 神经 32% + 代谢 20% + 姿势 10%），手表无胸带自动按低置信 HR 处理；A-TSS 按 <code>0.30</code> 部分计入骑行 CTL、<code>0.60</code> 计入系统疲劳，动态阈值触发次日高强度保护。</p>
+        <label class="flex items-center gap-2 text-xs text-slate-300 bg-[#0d131d] border border-garmin-border rounded-lg px-2.5 py-2 cursor-pointer">
+          <input type="checkbox" id="arch-count-ctl" checked class="w-4 h-4 accent-rose-500">
+          <span>将射箭 A-TSS 按 0.30 权重计入等效骑行 CTL（关闭则仅用于系统疲劳与次日保护）</span>
+        </label>
+        <div id="adj-cross-list" class="space-y-2"></div>
+        <div class="pt-3 border-t border-garmin-border space-y-2">
+          <div class="text-xs font-semibold text-slate-300">手动登记射箭训练（A-TSS 测算）</div>
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+            <select id="man-cross-day" class="px-1.5 py-1.5 text-xs" title="日期">
+              <option value="0">周一</option><option value="1">周二</option><option value="2">周三</option>
+              <option value="3">周四</option><option value="4">周五</option><option value="5">周六</option><option value="6">周日</option>
+            </select>
+            <input type="number" id="man-cross-min" value="60" min="5" max="300" placeholder="分钟" title="总时长(分钟)" class="px-2 py-1.5 text-xs font-mono">
+            <input type="number" id="man-cross-arrows" value="72" min="1" max="500" placeholder="箭数" title="总箭数" class="px-2 py-1.5 text-xs font-mono">
+            <select id="man-cross-bow" class="px-1.5 py-1.5 text-xs" title="弓种">
+              <option value="recurve">反曲</option>
+              <option value="compound">复合</option>
+              <option value="barebow">光弓</option>
+              <option value="traditional">传统</option>
+            </select>
+            <input type="number" id="man-cross-rpe" value="6" min="1" max="10" step="0.5" placeholder="RPE" title="RPE 1-10" class="px-2 py-1.5 text-xs font-mono">
+          </div>
+          <details class="text-xs text-slate-400">
+            <summary class="cursor-pointer hover:text-slate-200 select-none">详细生物力学参数（拉重 / 满弓 / 持力 / 步数 / 场景）</summary>
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5 mt-2">
+              <input type="number" id="man-cross-dw" value="34" min="10" max="80" title="拉重(lb)" placeholder="lb" class="px-1.5 py-1 text-xs font-mono">
+              <input type="number" id="man-cross-hold" value="3.5" min="0.5" max="15" step="0.5" title="满弓(秒)" placeholder="满弓s" class="px-1.5 py-1 text-xs font-mono">
+              <input type="number" id="man-cross-frac" value="55" min="10" max="100" title="持力占比(%)" placeholder="持力%" class="px-1.5 py-1 text-xs font-mono">
+              <input type="number" id="man-cross-steps" value="1500" min="0" max="20000" title="步数" placeholder="步数" class="px-1.5 py-1 text-xs font-mono">
+              <select id="man-cross-scene" class="px-1 py-1 text-xs" title="场景">
+                <option value="1.0">练习 1.0</option>
+                <option value="1.08">高温 1.08</option>
+                <option value="1.12">比赛 1.12</option>
+              </select>
+            </div>
+          </details>
+          <button id="btn-add-archery" class="w-full py-2 rounded-lg bg-rose-600/80 hover:bg-rose-600 text-xs font-semibold text-white transition">+ 添加射箭 A-TSS 并联动保护次日</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: HISTORY & POST-WORKOUT ANALYTICS -->

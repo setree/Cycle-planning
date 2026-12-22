@@ -1,0 +1,352 @@
+  <section id="tab-fueling" class="hidden space-y-3">
+    <!-- Top Mode Bar -->
+    <div class="card card-top-green p-3 lg:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-base font-bold text-[#F3F4F6]">骑行补给计算器</h2>
+          <span class="pill bg-[#0B0E11] text-[#2ECC71] border border-[#262E3A] font-mono">纯本地离线引擎</span>
+          <span id="fuel-athlete-pill" class="pill bg-[#0B0E11] text-[#8B949E] border border-[#262E3A] font-mono">68kg · FTP 180W</span>
+        </div>
+        <p class="text-[11px] text-[#8B949E] mt-1">基于时长 × 强度碳水矩阵、双源吸收上限与水钠配平，实时生成携带清单与补给时间轴。</p>
+      </div>
+      <div class="grid grid-cols-3 w-full sm:w-auto sm:inline-flex rounded bg-[#0B0E11] border border-[#262E3A] p-0.5 shrink-0" id="fuel-mode-group">
+        <button type="button" data-fuel-mode="indoor" class="gc-tap px-3 py-1.5 rounded text-xs font-semibold transition">室内骑行</button>
+        <button type="button" data-fuel-mode="outdoor" class="gc-tap px-3 py-1.5 rounded text-xs font-semibold transition">室外长途</button>
+        <button type="button" data-fuel-mode="race" class="gc-tap px-3 py-1.5 rounded text-xs font-semibold transition">比赛模式</button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+      <!-- Left Column: Scenario Inputs + Custom Inventory (5 cols) -->
+      <div class="lg:col-span-5 space-y-3 min-w-0">
+        <!-- Card A: Ride & Environment Parameters -->
+        <div class="card card-top-blue p-3 lg:p-4 space-y-3">
+          <div class="flex items-center justify-between border-b border-[#262E3A] pb-2">
+            <h3 class="text-sm font-bold text-[#F3F4F6]">场景与环境参数</h3>
+            <span class="gc-label" id="fuel-mode-tag">OUTDOOR</span>
+          </div>
+
+          <!-- Indoor Inputs -->
+          <div id="fuel-panel-indoor" class="hidden space-y-2.5">
+            <div class="grid grid-cols-2 gap-2.5">
+              <div class="min-w-0">
+                <label class="block text-[11px] text-[#8B949E] mb-1">骑行时长 (分钟)</label>
+                <input type="number" id="fuel-in-dur" min="20" max="360" step="5" class="w-full px-2.5 py-1.5 text-sm font-mono">
+              </div>
+              <div class="min-w-0">
+                <label class="block text-[11px] text-[#8B949E] mb-1">训练强度 (Z2 起算)</label>
+                <select id="fuel-in-zone" class="w-full px-2.5 py-1.5 text-sm">
+                  <option value="Z2">Z2 有氧耐力 (56–75%)</option>
+                  <option value="Z3">Z3 节奏 / 甜区 (76–90%)</option>
+                  <option value="Z4">Z4 阈值 / 乳酸阈 (91–105%)</option>
+                  <option value="Z5+">Z5+ VO2max / 无氧 (&gt;105%)</option>
+                </select>
+              </div>
+              <div class="min-w-0">
+                <label class="block text-[11px] text-[#8B949E] mb-1">室内散热 / 风扇环境</label>
+                <select id="fuel-in-heat" class="w-full px-2.5 py-1.5 text-sm">
+                  <option value="cool_fan">强风扇 + 空调 (凉爽)</option>
+                  <option value="normal">普通室内风扇 (中等出汗)</option>
+                  <option value="hot_humid">闷热 / 高湿 (大量出汗)</option>
+                </select>
+              </div>
+              <div class="min-w-0">
+                <label class="block text-[11px] text-[#8B949E] mb-1">距离上一顿正餐/早餐</label>
+                <select id="fuel-in-mealgap" class="w-full px-2.5 py-1.5 text-sm">
+                  <option value="<1.5h">&lt; 1.5 小时 (刚吃饱)</option>
+                  <option value="1.5-3h">1.5 – 3 小时 (常规状态)</option>
+                  <option value=">3h_fasted">&gt; 3 小时 / 晨起空腹</option>
+                </select>
+              </div>
+              <div class="min-w-0">
+                <label class="block text-[11px] text-[#8B949E] mb-1">预计开骑时间 (小时·24h)</label>
+                <input type="number" id="fuel-in-hour" min="0" max="23" class="w-full px-2.5 py-1.5 text-sm font-mono">
+              </div>
+              <div class="min-w-0 flex items-end pb-1">
+                <label class="flex items-center gap-2 text-xs text-[#F3F4F6] cursor-pointer">
+                  <input type="checkbox" id="fuel-in-caff" class="w-4 h-4 accent-[#007CC3]">
+                  <span>室内启用咖啡因胶 (默认关)</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Outdoor / Race Shared Inputs -->
+          <div id="fuel-panel-outdoor-race" class="space-y-2.5">
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              <div class="min-w-0">
+                <label class="block text-[11px] text-[#8B949E] mb-1">距离 (km)</label>
+                <input type="number" id="fuel-out-dist" min="0" max="400" step="5" placeholder="可选" class="w-full px-2.5 py-1.5 text-sm font-mono">
+              </div>
+              <div class="min-w-0">
+                <label class="block text-[11px] text-[#8B949E] mb-1">总爬升 (m)</label>
+                <input type="number" id="fuel-out-elev" min="0" max="6000" step="50" class="w-full px-2.5 py-1.5 text-sm font-mono">
+              </div>
+              <div class="min-w-0">
+                <label class="block text-[11px] text-[#8B949E] mb-1">平路巡航均速 (km/h)</label>
+                <input type="number" id="fuel-out-speed" min="12" max="50" step="0.5" class="w-full px-2.5 py-1.5 text-sm font-mono">
+              </div>
+              <div class="min-w-0">
+                <label class="block text-[11px] text-[#8B949E] mb-1">目标强度 (Z2 起算)</label>
+                <select id="fuel-out-zone" class="w-full px-2.5 py-1.5 text-sm">
+                  <option value="Z2">Z2 有氧耐力</option>
+                  <option value="Z3">Z3 节奏 / 团练拉扯</option>
+                  <option value="Z4">Z4 阈值 / 比赛主力</option>
+                  <option value="Z5+">Z5+ 高强绕圈 / 冲刺赛</option>
+                </select>
+              </div>
+              <div class="min-w-0">
+                <label class="block text-[11px] text-[#8B949E] mb-1">气温 / 湿度</label>
+                <select id="fuel-out-temp" class="w-full px-2.5 py-1.5 text-sm">
+                  <option value="cool">凉爽 (&lt; 15°C)</option>
+                  <option value="moderate">温和 (15–25°C)</option>
+                  <option value="hot">炎热 / 高湿 (&gt; 25°C)</option>
+                </select>
+              </div>
+              <div class="min-w-0">
+                <label class="block text-[11px] text-[#8B949E] mb-1">个人出汗量</label>
+                <select id="fuel-out-sweat" class="w-full px-2.5 py-1.5 text-sm">
+                  <option value="low">偏少</option>
+                  <option value="med">中等</option>
+                  <option value="high">大量出汗</option>
+                </select>
+              </div>
+              <div class="min-w-0">
+                <label class="block text-[11px] text-[#8B949E] mb-1">水壶单瓶容量 (ml)</label>
+                <select id="fuel-bottle-ml" class="w-full px-2.5 py-1.5 text-sm font-mono">
+                  <option value="500">500 ml</option>
+                  <option value="600">600 ml</option>
+                  <option value="750">750 ml</option>
+                </select>
+              </div>
+              <div class="min-w-0">
+                <label class="block text-[11px] text-[#8B949E] mb-1">单车水壶上限</label>
+                <select id="fuel-carry-limit" class="w-full px-2.5 py-1.5 text-sm font-mono">
+                  <option value="1">1 壶 (单架)</option>
+                  <option value="2">2 壶 (标准双架)</option>
+                  <option value="3">3 壶 (含尾包/第3架)</option>
+                </select>
+              </div>
+              <div class="min-w-0">
+                <label class="block text-[11px] text-[#8B949E] mb-1">途中补水点/补给站</label>
+                <select id="fuel-refill-stops" class="w-full px-2.5 py-1.5 text-sm font-mono">
+                  <option value="0">0 次 (全程自备)</option>
+                  <option value="1">1 次补水</option>
+                  <option value="2">2 次补水</option>
+                  <option value="3">3 次补水</option>
+                  <option value="4">4 次补水</option>
+                  <option value="5">5 次补水</option>
+                  <option value="6">6 次补水</option>
+                  <option value="7">7 次补水</option>
+                  <option value="8">8 次补水</option>
+                </select>
+              </div>
+              <div class="min-w-0 col-span-2 sm:col-span-3">
+                <label class="block text-[11px] text-[#8B949E] mb-1">手动覆盖时长 (min·空自动)</label>
+                <input type="number" id="fuel-dur-override" min="0" max="720" placeholder="自动估算" class="w-full px-2.5 py-1.5 text-sm font-mono">
+              </div>
+            </div>
+          </div>
+
+          <!-- Shared Sweat/Spare Checkboxes -->
+          <div class="flex flex-wrap items-center gap-4 pt-1 border-t border-[#262E3A]">
+            <label class="flex items-center gap-2 text-xs text-[#F3F4F6] cursor-pointer">
+              <input type="checkbox" id="fuel-salty-sweat" class="w-4 h-4 accent-[#F39C12]">
+              <span>高盐出汗体质 (骑行服泛白盐渍 · +300mg/L钠)</span>
+            </label>
+            <label id="fuel-spare-wrap" class="flex items-center gap-2 text-xs text-[#F3F4F6] cursor-pointer">
+              <input type="checkbox" id="fuel-spare-gel" class="w-4 h-4 accent-[#2ECC71]">
+              <span>额外带 +1 支防爆胎/备用胶</span>
+            </label>
+          </div>
+
+          <!-- Outdoor-Only: Mid-Ride Breakfast Stop -->
+          <div id="fuel-mid-bf-box" class="bg-[#0B0E11] border border-[#262E3A] rounded p-2.5 space-y-2">
+            <label class="flex items-center gap-2 text-xs font-semibold text-[#F3F4F6] cursor-pointer">
+              <input type="checkbox" id="fuel-mid-bf-en" class="w-4 h-4 accent-[#007CC3]">
+              <span>骑行途中插入早餐 / 咖啡休整站</span>
+            </label>
+            <div id="fuel-mid-bf-fields" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+              <div class="min-w-0">
+                <label class="block text-[11px] text-[#8B949E] mb-1">停靠时间点 (第几分钟)</label>
+                <input type="number" id="fuel-mid-bf-min" min="30" max="360" step="10" class="w-full px-2 py-1 text-xs font-mono">
+              </div>
+              <div class="min-w-0">
+                <label class="block text-[11px] text-[#8B949E] mb-1">早餐消化类型</label>
+                <select id="fuel-mid-bf-type" class="w-full px-2 py-1 text-xs">
+                  <option value="light_carb">轻碳水 (吐司/香蕉/粥·停胶25m)</option>
+                  <option value="heavy_protein_fat">重油/高蛋白 (面/煎蛋·停胶45m)</option>
+                </select>
+              </div>
+              <div class="min-w-0">
+                <label class="block text-[11px] text-[#8B949E] mb-1">预计早餐碳水 (g)</label>
+                <select id="fuel-mid-bf-carb" class="w-full px-2 py-1 text-xs font-mono">
+                  <option value="40">轻食 ~40g</option>
+                  <option value="70">标准早餐 ~70g</option>
+                  <option value="100">丰盛主食 ~100g</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Race-Only: Pre-Race Breakfast Confirmation -->
+          <div id="fuel-race-bf-box" class="hidden bg-[#0B0E11] border border-[#F39C12]/50 rounded p-2.5 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-bold text-[#F39C12]">赛前早餐内容与数量确认</span>
+              <div class="flex items-center gap-1.5 text-[11px]">
+                <span class="text-[#8B949E]">发枪前</span>
+                <select id="fuel-race-pre-hrs" class="px-2 py-0.5 text-xs font-mono">
+                  <option value="1">1 小时 (1.0 g/kg)</option>
+                  <option value="2">2 小时 (1.75 g/kg)</option>
+                  <option value="3">3 小时 (2.5 g/kg)</option>
+                </select>
+              </div>
+            </div>
+            <div id="fuel-race-bf-progress" class="space-y-1"></div>
+            <div id="fuel-race-bf-list" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5"></div>
+            <div class="text-[11px] text-[#F39C12] bg-[#151A21] border border-[#262E3A] rounded px-2 py-1.5">防反应性低血糖提示：发枪前 30–60 分钟避免高 GI 纯糖；如需起跑胶，请安排在发枪前 10–15 分钟内服用。</div>
+          </div>
+        </div>
+
+        <!-- Card B: 3-Category x 5-Slot Custom Supplement Inventory -->
+        <div class="card card-top-purple p-3 lg:p-4 space-y-3">
+          <div class="flex items-center justify-between border-b border-[#262E3A] pb-2">
+            <div class="min-w-0">
+              <h3 class="text-sm font-bold text-[#F3F4F6]">自定义补给品营养成分（3 大类 · 5 槽位）</h3>
+              <p class="text-[11px] text-[#8B949E]">选择常见品类自动填入参考值，亦可直接修改为你手头品牌的包装数值（自动保存）</p>
+            </div>
+          </div>
+
+          <!-- Slot 1: Main Gel -->
+          <div class="bg-[#0B0E11] border border-[#262E3A] rounded p-2.5 space-y-2">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span class="text-xs font-semibold text-[#00A8E8]">1. 主力能量胶</span>
+              <select id="fuel-gel-main-preset" class="w-full sm:w-auto max-w-full min-w-0 px-2 py-1 text-xs">
+                <option value="normal">普通能量胶 (单糖 · 22g/50mg)</option>
+                <option value="dual">双效能量胶 (1:0.8 · 40g/60mg)</option>
+                <option value="electrolyte">电解质能量胶 (22g/200mg)</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-[11px]">
+              <div class="min-w-0"><label class="text-[#8B949E]">碳水 (g/支)</label><input type="number" id="fuel-gel-main-carb" min="5" max="80" class="w-full px-2 py-1 mt-0.5 text-xs font-mono"></div>
+              <div class="min-w-0"><label class="text-[#8B949E]">钠 (mg/支)</label><input type="number" id="fuel-gel-main-na" min="0" max="500" class="w-full px-2 py-1 mt-0.5 text-xs font-mono"></div>
+              <div class="min-w-0 flex items-end pb-1"><label class="flex items-center gap-1.5 text-xs text-[#F3F4F6] cursor-pointer"><input type="checkbox" id="fuel-gel-main-dual" class="w-4 h-4 accent-[#00A8E8]"><span>1:0.8 双源</span></label></div>
+            </div>
+          </div>
+
+          <!-- Slot 2: Caffeine Gel -->
+          <div class="bg-[#0B0E11] border border-[#262E3A] rounded p-2.5 space-y-2">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <label class="flex items-center gap-2 text-xs font-semibold text-[#F39C12] cursor-pointer">
+                <input type="checkbox" id="fuel-gel-caff-en" class="w-4 h-4 accent-[#F39C12]">
+                <span>2. 后程咖啡因胶（室外/比赛）</span>
+              </label>
+              <select id="fuel-gel-caff-preset" class="w-full sm:w-auto max-w-full min-w-0 px-2 py-1 text-xs">
+                <option value="caff">咖啡因胶 (25g/50mg/75mg)</option>
+                <option value="dual_caff">双效咖啡因胶 (40g/60mg/100mg)</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-[11px]">
+              <div class="min-w-0"><label class="text-[#8B949E]">碳水 (g/支)</label><input type="number" id="fuel-gel-caff-carb" min="5" max="80" class="w-full px-2 py-1 mt-0.5 text-xs font-mono"></div>
+              <div class="min-w-0"><label class="text-[#8B949E]">钠 (mg/支)</label><input type="number" id="fuel-gel-caff-na" min="0" max="500" class="w-full px-2 py-1 mt-0.5 text-xs font-mono"></div>
+              <div class="min-w-0"><label class="text-[#8B949E]">咖啡因 (mg)</label><input type="number" id="fuel-gel-caff-mg" min="0" max="200" class="w-full px-2 py-1 mt-0.5 text-xs font-mono"></div>
+            </div>
+          </div>
+
+          <!-- Slot 3: Bottle Drink Mix -->
+          <div class="bg-[#0B0E11] border border-[#262E3A] rounded p-2.5 space-y-2">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span class="text-xs font-semibold text-[#2ECC71]">3. 水壶电解质 / 冲剂（每壶）</span>
+              <select id="fuel-drink-preset" class="w-full sm:w-auto max-w-full min-w-0 px-2 py-1 text-xs">
+                <option value="elec_powder">电解质粉 (0g碳水/500mg钠)</option>
+                <option value="carb_drink">等渗碳水粉 (35g碳水/500mg钠)</option>
+                <option value="effervescent">电解质泡腾片 (2g碳水/350mg钠)</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-[11px]">
+              <div class="min-w-0"><label class="text-[#8B949E]">碳水 (g/壶)</label><input type="number" id="fuel-drink-carb" min="0" max="120" class="w-full px-2 py-1 mt-0.5 text-xs font-mono"></div>
+              <div class="min-w-0"><label class="text-[#8B949E]">钠 (mg/壶)</label><input type="number" id="fuel-drink-na" min="0" max="1500" class="w-full px-2 py-1 mt-0.5 text-xs font-mono"></div>
+              <div class="min-w-0 flex items-end pb-1"><label class="flex items-center gap-1.5 text-xs text-[#F3F4F6] cursor-pointer"><input type="checkbox" id="fuel-drink-dual" class="w-4 h-4 accent-[#2ECC71]"><span>1:0.8 双源</span></label></div>
+            </div>
+          </div>
+
+          <!-- Slot 4: Salt Capsule -->
+          <div class="bg-[#0B0E11] border border-[#262E3A] rounded p-2.5 space-y-2">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <label class="flex items-center gap-2 text-xs font-semibold text-[#F3F4F6] cursor-pointer">
+                <input type="checkbox" id="fuel-salt-en" class="w-4 h-4 accent-[#007CC3]">
+                <span>4. 盐丸（仅当钠缺口不足时自动补足）</span>
+              </label>
+              <select id="fuel-salt-preset" class="w-full sm:w-auto max-w-full min-w-0 px-2 py-1 text-xs">
+                <option value="salt_std">标准盐丸 (250mg钠)</option>
+                <option value="salt_hi">高钠盐丸 (350mg钠)</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-[11px]">
+              <div class="min-w-0"><label class="text-[#8B949E]">钠 (mg/粒)</label><input type="number" id="fuel-salt-na" min="50" max="600" class="w-full px-2 py-1 mt-0.5 text-xs font-mono"></div>
+              <div class="min-w-0 flex items-end text-[11px] text-[#8B949E] pb-1">自动扣除水壶+胶+固态含钠</div>
+            </div>
+          </div>
+
+          <!-- Slot 5: Solid Food -->
+          <div class="bg-[#0B0E11] border border-[#262E3A] rounded p-2.5 space-y-2">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <label class="flex items-center gap-2 text-xs font-semibold text-[#F3F4F6] cursor-pointer">
+                <input type="checkbox" id="fuel-solid-en" class="w-4 h-4 accent-[#2ECC71]">
+                <span>5. 固态补给（Z4 ≤20% · Z5+ 自动 0%）</span>
+              </label>
+              <select id="fuel-solid-preset" class="w-full sm:w-auto max-w-full min-w-0 px-2 py-1 text-xs">
+                <option value="oat_bar">燕麦棒/能量棒 (35g/120mg)</option>
+                <option value="chews">能量糖 (24g/70mg)</option>
+                <option value="banana">香蕉 1根 (25g/1mg)</option>
+                <option value="cracker">苏打/能量饼干 (30g/180mg)</option>
+                <option value="rice_cake">自制米饼/饭团 (32g/150mg)</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-[11px]">
+              <div class="min-w-0"><label class="text-[#8B949E]">碳水 (g/份)</label><input type="number" id="fuel-solid-carb" min="5" max="80" class="w-full px-2 py-1 mt-0.5 text-xs font-mono"></div>
+              <div class="min-w-0"><label class="text-[#8B949E]">钠 (mg/份)</label><input type="number" id="fuel-solid-na" min="0" max="500" class="w-full px-2 py-1 mt-0.5 text-xs font-mono"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: KPIs, Guardrails, Packing List, Timeline, Post-Ride Recovery (7 cols) -->
+      <div class="lg:col-span-7 space-y-3 min-w-0">
+        <!-- KPI Summary Strip -->
+        <div id="fuel-kpi-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
+
+        <!-- Nutritionist Guardrails / Warnings -->
+        <div id="fuel-warnings-box" class="hidden space-y-1.5"></div>
+
+        <!-- Packing List + Top-Tube Sticker Copy -->
+        <div class="card card-top-blue p-3 lg:p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#262E3A] pb-2">
+            <div class="min-w-0">
+              <h3 class="text-sm font-bold text-[#F3F4F6]">出发携带清单</h3>
+              <p id="fuel-packing-sub" class="text-[11px] text-[#8B949E] mt-0.5"></p>
+            </div>
+            <button type="button" id="btn-copy-fuel-sticker" class="gc-tap px-3 py-1.5 rounded bg-[#007CC3] hover:bg-[#0095E8] text-xs font-semibold text-white transition">复制「上管补给贴纸」</button>
+          </div>
+          <div id="fuel-packing-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
+        </div>
+
+        <!-- Step-by-Step Feeding Timeline -->
+        <div class="card card-top-green p-3 lg:p-4 space-y-2.5">
+          <div class="flex items-center justify-between border-b border-[#262E3A] pb-2">
+            <h3 class="text-sm font-bold text-[#F3F4F6]">精确食用与补水时间轴</h3>
+            <span class="gc-label" id="fuel-timeline-badge">TIMELINE</span>
+          </div>
+          <div id="fuel-timeline-list" class="space-y-1.5"></div>
+        </div>
+
+        <!-- Post-Ride 30-Min Recovery Card -->
+        <div id="fuel-recovery-card" class="card p-3 lg:p-4 border-[#2ECC71]/40 space-y-1.5"></div>
+
+        <!-- Non-medical Disclaimer -->
+        <div class="rounded border border-[#262E3A] bg-[#0B0E11] px-3 py-2 text-[11px] text-[#8B949E] leading-relaxed">
+          <strong class="text-[#F3F4F6]">免责声明：</strong>本补给计算器基于通用运动营养学参考模型（Jeukendrup / ACSM），仅作训练与备赛规划参考，不构成医疗或临床营养处方；高碳水策略（&gt;60 g/h）及新品牌补给品请务必在日常训练中提前完成肠胃耐受测试，骑后补液请以骑前后实测体重差为第一依据。
+        </div>
+      </div>
+    </div>
+  </section>

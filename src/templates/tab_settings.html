@@ -1,0 +1,142 @@
+  <section id="tab-settings" class="hidden space-y-3">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+      <!-- Card 1: Athlete Profile & Intervals.icu Connection -->
+      <div class="lg:col-span-7 card card-top-blue p-3 lg:p-4 space-y-3 min-w-0">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-sm font-bold text-[#F3F4F6]">生理基准与 Intervals.icu 直连</h3>
+          <span class="gc-label">PROFILE &amp; SYNC</span>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          <div>
+            <label class="block text-[11px] text-[#8B949E] mb-1">当前 FTP (W)</label>
+            <input type="number" id="set-ftp" value="180" min="80" max="450" class="w-full px-2.5 py-1.5 text-sm font-mono">
+          </div>
+          <div>
+            <label class="block text-[11px] text-[#8B949E] mb-1">体重 (kg)</label>
+            <input type="number" id="set-weight" value="68" min="35" max="150" step="0.1" class="w-full px-2.5 py-1.5 text-sm font-mono">
+          </div>
+          <div>
+            <label class="block text-[11px] text-[#8B949E] mb-1">最大心率</label>
+            <input type="number" id="set-maxhr" value="190" min="120" max="230" class="w-full px-2.5 py-1.5 text-sm font-mono">
+          </div>
+          <div>
+            <label class="block text-[11px] text-[#8B949E] mb-1">静息心率</label>
+            <input type="number" id="set-rhr" value="54" min="35" max="100" class="w-full px-2.5 py-1.5 text-sm font-mono">
+          </div>
+          <div>
+            <label class="block text-[11px] text-[#8B949E] mb-1">阈值心率</label>
+            <input type="number" id="set-lthr" value="172" min="110" max="210" class="w-full px-2.5 py-1.5 text-sm font-mono">
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2.5 border-t border-[#262E3A]">
+          <div>
+            <label class="block text-[11px] text-[#8B949E] mb-1">Intervals.icu Athlete ID</label>
+            <input type="text" id="set-icu-id" placeholder="例如 i123456" class="w-full px-2.5 py-1.5 text-sm font-mono">
+          </div>
+          <div>
+            <label class="block text-[11px] text-[#8B949E] mb-1">Intervals.icu API Key</label>
+            <input type="password" id="set-icu-key" placeholder="在 Intervals 设置页获取" class="w-full px-2.5 py-1.5 text-sm font-mono">
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2.5 border-t border-[#262E3A]">
+          <div>
+            <label class="block text-[11px] text-[#8B949E] mb-1">Intervals 代理前缀（可选，弱网/自建反代）</label>
+            <input type="text" id="set-icu-proxy" placeholder="留空直连 https://intervals.icu" class="w-full px-2.5 py-1.5 text-sm font-mono">
+          </div>
+          <div class="flex items-center pt-1">
+            <label class="flex items-center gap-2 text-xs text-[#F3F4F6] cursor-pointer">
+              <input type="checkbox" id="set-session-only" class="w-4 h-4 accent-[#F39C12] shrink-0">
+              <span>仅本次会话保存密钥（存 sessionStorage，关闭标签即清）</span>
+            </label>
+          </div>
+        </div>
+        <p class="text-[11px] text-[#8B949E]">安全与隐私说明：同步时浏览器直连 Intervals.icu 接口，本地持久化密钥等同于浏览器端明文，建议在公共设备勾选「仅本次会话保存密钥」并使用可随时轮换的专用 API Key。</p>
+        <div class="flex flex-wrap gap-2">
+          <button id="btn-test-icu" class="gc-tap px-3.5 py-2 rounded bg-[#007CC3] hover:bg-[#0095E8] text-xs font-semibold text-white transition">测试并同步 Intervals 近 6 个月数据</button>
+          <button id="btn-export-backup" class="gc-tap px-3 py-2 rounded bg-[#1E252F] hover:bg-[#262E3A] border border-[#262E3A] text-xs font-medium text-[#F3F4F6] transition">导出本地档案 JSON</button>
+          <button id="btn-import-backup" class="gc-tap px-3 py-2 rounded bg-[#1E252F] hover:bg-[#262E3A] border border-[#262E3A] text-xs font-medium text-[#00A8E8] transition">导入备份 JSON</button>
+          <input type="file" id="input-import-backup" accept=".json,application/json" class="hidden">
+        </div>
+      </div>
+
+      <!-- Card 2: Independent Workout Output, Push Contract & Hardware Preferences -->
+      <div class="lg:col-span-5 card card-top-green p-3 lg:p-4 space-y-3 min-w-0">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-sm font-bold text-[#F3F4F6]">课表输出与设备偏好（佳明数据体系 / 智能骑行台）</h3>
+          <span class="gc-label">DSL &amp; PUSH</span>
+        </div>
+        <p class="text-[11px] text-[#8B949E]">以下为全局硬件与推送格式偏好，不改变排课计划本身，修改后对当前课表的 DSL 预览与 Intervals.icu 推送立即生效。</p>
+        <div class="space-y-2.5 pt-1">
+          <label class="flex items-start gap-2.5 p-2.5 rounded bg-[#0B0E11] border border-[#262E3A] hover:border-[#007CC3] cursor-pointer transition">
+            <input type="checkbox" id="set-holiday-note" class="w-4 h-4 mt-0.5 accent-[#007CC3] shrink-0">
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-[#F3F4F6]">推送日历契约：假期首日自动写入 0 TSS 占位 NOTE</div>
+              <div class="text-[11px] text-[#8B949E] mt-0.5">检测到云端 HOLIDAY/SICK/INJURED 时自动跳过排课，并在首日写入休整占位说明。</div>
+            </div>
+          </label>
+          <label class="flex items-start gap-2.5 p-2.5 rounded bg-[#0B0E11] border border-[#262E3A] hover:border-[#007CC3] cursor-pointer transition">
+            <input type="checkbox" id="set-single-point-pwr" class="w-4 h-4 mt-0.5 accent-[#00A8E8] shrink-0">
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-[#F3F4F6]">DSL 功率目标改用单点百分比</div>
+              <div class="text-[11px] text-[#8B949E] mt-0.5">默认关闭（输出约 10–15W 对称区间，佳明数据体系与智能骑行台推荐）；测试台阶与短冲刺始终保持精确单点。</div>
+            </div>
+          </label>
+          <label class="flex items-start gap-2.5 p-2.5 rounded bg-[#0B0E11] border border-[#262E3A] hover:border-[#007CC3] cursor-pointer transition">
+            <input type="checkbox" id="set-auto-cadence" class="w-4 h-4 mt-0.5 accent-[#2ECC71] shrink-0">
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-[#F3F4F6]">常规分段自动补全推荐踏频</div>
+              <div class="text-[11px] text-[#8B949E] mt-0.5">默认关闭，严格尊重原课程库 91/136 堂自由踏频设计；开启后为无踏频分段补入 85–95 rpm 提示。</div>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <!-- Card 3: LLM AI Coach Engine & Garmin CN Gateway -->
+      <div class="lg:col-span-12 card card-top-purple p-3 lg:p-4 space-y-3 min-w-0">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-bold text-[#F3F4F6]">AI 教练引擎（LLM BYOK）与佳明代理</h3>
+          <span class="gc-label">LLM COACH &amp; GATEWAY</span>
+        </div>
+        <p class="text-[11px] text-[#8B949E]">默认关闭（纯本地确定性引擎独立运行，并自动隐藏「AI 教练」导航与入口）。启用后支持直连 DeepSeek / Gemini / 自定义 OpenAI 兼容网关，仅按需手动触发分析，绝不静默改写课表；API Key 同样受上方「仅本次会话保存密钥」保护。</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div>
+            <label class="block text-[11px] text-[#8B949E] mb-1">LLM 引擎（默认关闭）</label>
+            <select id="set-llm-provider" class="w-full px-2.5 py-1.5 text-sm">
+              <option value="none">关闭（纯本地确定性引擎）</option>
+              <option value="deepseek">DeepSeek (OpenAI 兼容)</option>
+              <option value="gemini">Google Gemini API</option>
+              <option value="openai_compat">自定义 OpenAI 兼容 / Ollama</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] text-[#8B949E] mb-1">LLM API Key</label>
+            <input type="password" id="set-llm-key" placeholder="sk-... 或 AIza..." class="w-full px-2.5 py-1.5 text-sm font-mono">
+          </div>
+          <div>
+            <label class="block text-[11px] text-[#8B949E] mb-1">自定义 Base URL（可选，留空走官方）</label>
+            <input type="text" id="set-llm-baseurl" placeholder="如 https://api.deepseek.com/v1" class="w-full px-2.5 py-1.5 text-sm font-mono">
+          </div>
+          <div>
+            <label class="block text-[11px] text-[#8B949E] mb-1">模型名称（可选，留空走默认）</label>
+            <input type="text" id="set-llm-model" placeholder="deepseek-chat / gemini-2.5-flash" class="w-full px-2.5 py-1.5 text-sm font-mono">
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-test-llm" type="button" class="gc-tap px-3 py-1.5 rounded bg-[#007CC3] hover:bg-[#0095E8] text-xs font-semibold text-white transition">测试 LLM 连接</button>
+          <span id="llm-test-status" class="text-[11px] font-mono text-[#8B949E]"></span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2.5 border-t border-[#262E3A]">
+          <div>
+            <label class="block text-[11px] text-[#8B949E] mb-1">中国区佳明代理网关（预留 · Cloudflare Worker）</label>
+            <input type="text" id="set-garmin-proxy" placeholder="https://your-worker.workers.dev" class="w-full px-2.5 py-1.5 text-sm font-mono">
+          </div>
+          <div>
+            <label class="block text-[11px] text-[#8B949E] mb-1">Garmin CN Personal API Key (预留 · GCDC_...)</label>
+            <input type="password" id="set-garmin-key" placeholder="GCDC_..." class="w-full px-2.5 py-1.5 text-sm font-mono">
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 6: AI COACH (Health Readiness Eval + Sunday Weekly Review + Compact Q&A; hidden when llmProvider === 'none') -->

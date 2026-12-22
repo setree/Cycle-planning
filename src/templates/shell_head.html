@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>CP (Cycle planning) · 智能骑行排课与复盘系统</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script>
+if (typeof tailwind !== 'undefined') {
+  tailwind.config = {
+    darkMode: 'class',
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'PingFang SC', 'Microsoft YaHei', 'sans-serif'],
+          mono: ['JetBrains Mono', 'monospace']
+        },
+        colors: {
+          garmin: {
+            bg: '#0B0E11',
+            card: '#151A21',
+            card2: '#1E252F',
+            border: '#262E3A',
+            blue: '#007CC3',
+            blueHover: '#0095E8',
+            green: '#2ECC71',
+            cyan: '#00A8E8',
+            amber: '#F39C12',
+            red: '#E74C3C',
+            purple: '#00A8E8',
+            text: '#F3F4F6',
+            muted: '#8B949E',
+            tick: '#484F58'
+          }
+        }
+      }
+    }
+  };
+}
+</script>
+<style>

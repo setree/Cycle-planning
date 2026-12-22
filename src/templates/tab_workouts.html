@@ -1,0 +1,177 @@
+  <section id="tab-workouts" class="space-y-5">
+    <!-- Empty State (No Pre-generated Plan) -->
+    <div id="plan-empty-state" class="hidden card card-top-blue p-8 text-center space-y-4">
+      <div class="w-12 h-12 rounded-2xl bg-garmin-blue/20 border border-garmin-blue/40 mx-auto flex items-center justify-center text-sky-400 text-xl font-bold">CAD</div>
+      <div class="space-y-1.5 max-w-lg mx-auto">
+        <h2 class="text-lg font-bold text-white">尚未生成训练计划</h2>
+        <p class="text-xs md:text-sm text-slate-400">系统不会自动预生成课表或预置任何个人凭证。你可以先在「系统设置」输入 FTP 与 Intervals.icu 凭证（输入后自动本地保存），再前往「排课工具」配置约束与课程池开关后生成你的长期计划。</p>
+      </div>
+      <div class="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+        <button id="btn-empty-goto-settings" class="px-4 py-2 rounded-lg bg-garmin-card2 hover:bg-slate-700 border border-garmin-border text-xs font-semibold text-slate-200 transition">1. 前往系统设置</button>
+        <button id="btn-empty-goto-planner" class="px-4 py-2 rounded-lg bg-garmin-blue hover:bg-sky-600 text-xs font-semibold text-white transition">2. 前往排课工具生成计划</button>
+        <button id="btn-empty-import-remote" class="px-4 py-2 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-xs font-semibold text-emerald-300 transition">3. 从 Intervals 导入并续写</button>
+        <button id="btn-empty-ai-onboard" class="hidden px-4 py-2 rounded-lg bg-[#1E252F] hover:bg-[#262E3A] border border-[#007CC3] text-xs font-semibold text-[#00A8E8] transition">AI 智能建档向导</button>
+      </div>
+    </div>
+
+    <!-- Active Plan Wrapper -->
+    <div id="plan-active-wrapper" class="hidden space-y-5">
+    <!-- Plan Summary Banner -->
+    <div class="card card-top-blue p-4 md:p-5">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 id="plan-title-display" class="text-lg font-bold text-white">12 周骑行能力提升计划</h2>
+            <span id="plan-goal-badge" class="pill bg-purple-500/15 text-purple-300 border border-purple-500/30">增长</span>
+            <button id="plan-invariants-badge" type="button" class="pill bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 cursor-pointer" title="点击查看12项独立计划不变量审计明细">不变量 12/12</button>
+            <span id="week-phase-badge" class="pill bg-sky-500/15 text-sky-300 border border-sky-500/30">基础期</span>
+            <span id="week-deload-badge" class="hidden pill bg-amber-500/20 text-amber-300 border border-amber-500/40">减量锁 65–70%</span>
+            <span id="week-locked-badge" class="hidden pill bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">云端锚定已锁</span>
+            <span id="week-shock-badge" class="hidden pill bg-purple-500/20 text-purple-300 border border-purple-500/40">FTP 防震缓冲</span>
+          </div>
+          <p id="week-focus-text" class="text-xs md:text-sm text-slate-400 mt-1.5"></p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex rounded-lg bg-[#0d131d] border border-garmin-border p-0.5">
+            <button id="btn-view-single" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-garmin-blue text-white transition">单周详情</button>
+            <button id="btn-view-overview" class="px-2.5 py-1 rounded-md text-xs font-semibold text-slate-400 hover:text-white transition">各周总览</button>
+          </div>
+          <button id="btn-sunday-refresh" class="px-3 py-2 rounded-lg bg-garmin-card2 hover:bg-slate-700 border border-garmin-border text-xs font-semibold text-sky-300 transition">周日滚动刷新次周</button>
+          <button id="btn-push-week" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition">一键推送本周至 Intervals</button>
+          <button id="btn-share-week" type="button" class="px-3 py-2 rounded-lg bg-[#1E252F] hover:bg-[#262E3A] border border-[#007CC3] text-xs font-semibold text-[#00A8E8] transition">分享本周截图</button>
+          <button id="btn-clear-plan" class="px-2.5 py-2 rounded-lg bg-garmin-card2 hover:bg-rose-950/60 border border-garmin-border text-xs font-medium text-slate-400 hover:text-rose-300 transition" title="清空已生成的计划（保留个人设置与凭证）">清空计划</button>
+        </div>
+      </div>
+
+      <!-- Week Metrics Row -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 lg:gap-3 mt-3 pt-3 border-t border-[#262E3A]">
+        <div class="min-w-0">
+          <div class="gc-label">WEEK DURATION · 周总时长</div>
+          <div id="wk-stat-hours" class="gc-kpi font-mono text-[#F3F4F6] mt-0.5">0.0h</div>
+        </div>
+        <div class="min-w-0">
+          <div class="gc-label">WEEK LOAD · 周总 TSS</div>
+          <div id="wk-stat-tss" class="gc-kpi font-mono text-[#00A8E8] mt-0.5">0</div>
+          <div id="wk-stat-target-diff" class="text-[11px] font-mono text-[#8B949E] mt-0.5 truncate"></div>
+        </div>
+        <div class="min-w-0">
+          <div class="gc-label">SESSIONS · 有效日/射箭</div>
+          <div id="wk-stat-days" class="gc-kpi font-mono text-[#2ECC71] mt-0.5">5 天</div>
+        </div>
+        <div class="min-w-0">
+          <div class="gc-label">AUDIT · 硬约束校验</div>
+          <div id="wk-stat-audit" class="text-sm font-semibold text-[#8B949E] mt-1.5">—</div>
+        </div>
+      </div>
+
+      <!-- Body Red-Flag Quick Selector (v17.0 + v0.1.9.2 Injury Management) -->
+      <div class="flex flex-wrap items-center gap-1.5 mt-3 pt-3 border-t border-garmin-border/70 text-xs">
+        <span class="text-slate-400 mr-1">今日身体红旗：</span>
+        <div id="body-flag-group" class="flex flex-wrap items-center gap-1.5">
+          <button type="button" data-bflag="ok" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">状态正常</button>
+          <button type="button" data-bflag="doms" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">轻度酸痛</button>
+          <button type="button" data-bflag="joint" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">关节·肌腱·腰背痛</button>
+          <button type="button" data-bflag="neck_up" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">颈上轻症</button>
+          <button type="button" data-bflag="neck_down" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">颈下/发烧</button>
+        </div>
+        <span id="body-flag-hint" class="text-[11px] text-slate-400 ml-auto"></span>
+      </div>
+      <!-- Progressive disclosure secondary inline bar for joint/tendon/back injuries -->
+      <div id="injury-detail-bar" class="hidden flex flex-col gap-2 mt-2 p-2.5 rounded-lg bg-[#0d131d] border border-amber-500/35 text-xs">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-slate-400 mr-1 shrink-0">高频部位：</span>
+          <button type="button" data-inj-site="knee_ant" class="px-2 py-1 rounded border text-[11px] transition">膝前痛</button>
+          <button type="button" data-inj-site="knee_lat" class="px-2 py-1 rounded border text-[11px] transition">膝外侧</button>
+          <button type="button" data-inj-site="lower_back" class="px-2 py-1 rounded border text-[11px] transition">下背/腰</button>
+          <button type="button" data-inj-site="neck_shoulder" class="px-2 py-1 rounded border text-[11px] transition">颈肩/上背</button>
+          <button type="button" data-inj-site="achilles_foot" class="px-2 py-1 rounded border text-[11px] transition">跟腱/足底</button>
+          <button type="button" data-inj-site="other" class="px-2 py-1 rounded border text-[11px] transition">其他/坐骨/手腕</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-slate-400 shrink-0">严重度：</span>
+          <button type="button" data-inj-vas="2" class="px-2 py-1 rounded border text-[11px] transition">轻度 (1–3)</button>
+          <button type="button" data-inj-vas="4" class="px-2 py-1 rounded border text-[11px] transition">中度 (4–6)</button>
+          <button type="button" data-inj-vas="7" class="px-2 py-1 rounded border text-[11px] transition">重度/锐痛 (7–10)</button>
+          <label class="inline-flex items-center gap-1.5 text-[11px] text-rose-300 cursor-pointer ml-1">
+            <input type="checkbox" id="inj-redflags" class="rounded">
+            <span>伴麻木、放射痛、肿胀或静息痛</span>
+          </label>
+        </div>
+        <div id="injury-site-advice" class="text-[11px] text-amber-200/90 leading-relaxed"></div>
+      </div>
+
+      <!-- Week Selector Strip -->
+      <div class="flex items-center gap-2 mt-4 min-w-0 max-w-full">
+        <button id="btn-prev-week" class="px-2.5 py-1.5 rounded bg-garmin-card2 hover:bg-slate-700 border border-garmin-border text-xs font-mono text-slate-300 shrink-0">&larr;</button>
+        <div id="week-tabs" class="min-w-0 flex-1 flex items-center gap-1.5 overflow-x-auto scrollbar-thin pb-1"></div>
+        <button id="btn-next-week" class="px-2.5 py-1.5 rounded bg-garmin-card2 hover:bg-slate-700 border border-garmin-border text-xs font-mono text-slate-300 shrink-0">&rarr;</button>
+      </div>
+    </div>
+
+    <!-- All-Weeks Overview Panel (Runyala-style multi-week view) -->
+    <div id="all-weeks-overview" class="hidden space-y-3"></div>
+
+    <!-- Single-Week View Wrapper -->
+    <div id="single-week-view" class="space-y-5">
+    <!-- v18.0 Module 1: Natural-Language Plan Edit Bar (hidden when LLM disabled) -->
+    <div id="nl-edit-bar" class="hidden card p-3 flex flex-col sm:flex-row sm:items-center gap-2 border-[#007CC3]/60">
+      <div class="flex items-center gap-2 flex-1 min-w-0">
+        <span class="pill bg-[#0B0E11] text-[#00A8E8] border border-[#262E3A] shrink-0">AI 改课</span>
+        <input type="text" id="nl-edit-input" placeholder="用一句话调整本周课表（如：周三出差把周四高强提前到周二，周六长骑加30分钟）" class="flex-1 min-w-0 px-2.5 py-1.5 text-xs">
+      </div>
+      <button id="btn-nl-edit-run" type="button" class="gc-tap px-3.5 py-1.5 rounded bg-[#007CC3] hover:bg-[#0095E8] text-xs font-semibold text-white shrink-0 transition">解析并预览变更</button>
+    </div>
+    <!-- Non-Silent Adjustment Proposals Bar (M8) -->
+    <div id="plan-proposals-bar" class="hidden space-y-2"></div>
+
+    <!-- 7-Day Grid -->
+    <div id="week-days-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3"></div>
+
+    <!-- Selected Day Detail Panel -->
+    <div id="day-detail-panel" class="card p-4 md:p-5 space-y-4">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-garmin-border pb-3">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="det-date-badge" class="font-mono text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300">周一</span>
+            <h3 id="det-title" class="text-base md:text-lg font-bold text-white">选择一天查看课表详情</h3>
+            <span id="det-id-badge" class="font-mono text-xs text-sky-400"></span>
+          </div>
+          <p id="det-meta" class="text-xs text-slate-400 mt-1"></p>
+          <div id="det-diff-banner" class="hidden mt-2 text-xs bg-amber-500/10 border border-amber-500/30 text-amber-200 rounded-lg px-2.5 py-1.5"><div id="det-diff-inner" class="flex flex-wrap items-center gap-2"></div></div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-ai-day-brief" class="hidden px-3 py-1.5 rounded bg-[#1E252F] hover:bg-[#262E3A] border border-[#007CC3] text-xs font-semibold text-[#00A8E8] transition">AI 教练解读</button>
+          <button id="btn-goto-fueling" class="px-3 py-1.5 rounded-lg bg-garmin-card2 hover:bg-slate-700 border border-garmin-border text-xs font-medium text-emerald-300 transition">补给计算</button>
+          <button id="btn-swap-day-open" class="px-3 py-1.5 rounded-lg bg-garmin-card2 hover:bg-slate-700 border border-garmin-border text-xs font-medium text-slate-200 transition">从合规课池换课</button>
+          <button id="btn-copy-dsl" class="px-3 py-1.5 rounded-lg bg-garmin-card2 hover:bg-slate-700 border border-garmin-border text-xs font-medium text-sky-300 transition">复制 Intervals DSL</button>
+          <button id="btn-push-day" class="px-3 py-1.5 rounded-lg bg-garmin-blue hover:bg-sky-600 text-xs font-semibold text-white transition">推送单日课表</button>
+        </div>
+      </div>
+      <div id="det-ai-brief-box" class="hidden bg-[#0B0E11] border border-[#007CC3] rounded p-3 text-xs text-[#F3F4F6] leading-relaxed space-y-1.5"></div>
+
+      <!-- Visual Power Profile SVG -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold text-slate-300">功率分段结构图</span>
+          <span id="det-cadence-note" class="text-xs font-mono text-amber-300"></span>
+        </div>
+        <div id="det-svg-container" class="w-full bg-[#0B0E11] border border-[#262E3A] rounded p-3 overflow-visible"></div>
+      </div>
+
+      <!-- Coach 4-Part Notes + Intervals DSL -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3" id="det-coach-grid"></div>
+        <div class="lg:col-span-5 flex flex-col">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-semibold text-slate-300">Intervals.icu 扁平显式步骤 DSL</span>
+            <span id="det-dsl-check" class="pill bg-emerald-500/15 text-emerald-400">语法校验通过</span>
+          </div>
+          <pre id="det-dsl-pre" class="flex-1 bg-[#0b1018] border border-garmin-border rounded-xl p-3 font-mono text-xs text-sky-200 overflow-x-auto max-h-64 whitespace-pre"></pre>
+        </div>
+      </div>
+    </div>
+    </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: PLANNER & ADJUSTMENTS -->
