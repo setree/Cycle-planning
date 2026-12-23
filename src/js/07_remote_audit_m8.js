@@ -614,7 +614,7 @@ function buildPlanProposals() {
         }
       }
       if (upcomingRestricted.length) {
-        const upPid = `inj_7d_warn_${todayStr}_${bf}_${inj.level}_${upcomingRestricted.length}`;
+        const upPid = `inj_7d_warn_${todayStr}_${bf}_${inj.level}_${inj.site || 'none'}_${upcomingRestricted.length}`;
         if (!dismissed.has(upPid)) {
           proposals.push({
             id: upPid, kind: 'injury_7d_advisory', locked: true, weekNum: curWk.weekNum, dayIdx: 0,
@@ -926,7 +926,7 @@ function renderHistoryTab() {
   showList.forEach(a => {
     const dt = (a.start_date_local || '').slice(0, 10);
     const active = a.id === STATE.selectedActivityId;
-    const tag = a.type === 'Ride' ? '户外' : a.type === 'VirtualRide' ? '室内' : a.type === 'Workout' ? '候选射箭' : a.type;
+    const tag = a.type === 'Ride' ? '户外' : a.type === 'VirtualRide' ? '室内' : a.type === 'GravelRide' ? '砾石' : a.type === 'MountainBikeRide' ? '山地' : a.type === 'Workout' ? '候选射箭' : a.type;
     const item = document.createElement('button');
     item.className = `w-full text-left p-3 rounded-xl border transition ${active ? 'bg-garmin-card2 border-sky-500' : 'bg-[#0d131d] border-garmin-border hover:border-slate-500'}`;
     item.innerHTML = `
@@ -960,7 +960,10 @@ function renderHistoryDetail(a) {
   const revAiB = document.getElementById('rev-ai-box');
   if (revAiB) { revAiB.classList.add('hidden'); revAiB.innerHTML = ''; }
   const mmpPh = document.getElementById('rev-mmp-placeholder');
-  if (mmpPh) mmpPh.classList.remove('hidden');
+  if (mmpPh) {
+    mmpPh.textContent = STATE.settings.icuKey ? '点击右上角「拉取秒级流高阶复盘」后生成本次 MMP 峰值曲线' : '请先在「系统设置」填入 Intervals.icu API Key';
+    mmpPh.classList.remove('hidden');
+  }
   if (chartRevM) { chartRevM.destroy(); chartRevM = null; }
 
   const ef = (a.icu_weighted_avg_watts && a.average_heartrate) ? (a.icu_weighted_avg_watts / a.average_heartrate).toFixed(2) : '--';
@@ -988,7 +991,7 @@ function renderHistoryDetail(a) {
   chartRevP = new Chart(ctxP, {
     type: 'bar',
     data: {
-      labels: zt.length ? zt.slice(0,7).map(z => z.id) : ['Z1','Z2','Z3','Z4','Z5','Z6','Z7'],
+      labels: zt.length ? zt.slice(0,7).map((z, i) => (z && typeof z === 'object' && z.id) ? z.id : 'Z' + (i + 1)) : ['Z1','Z2','Z3','Z4','Z5','Z6','Z7'],
       datasets: [{ label: '分钟', data: zt.length ? zt.slice(0,7).map(z => +(zoneSec(z)/60).toFixed(1)) : [0,0,0,0,0,0,0], backgroundColor: ['#64748b','#0ea5e9','#10b981','#f59e0b','#f97316','#ef4444','#a855f7'] }]
     },
     options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#94a3b8' } }, y: { ticks: { color: '#94a3b8' }, grid: { color: '#1e293b' } } } }
@@ -1002,7 +1005,8 @@ function renderHistoryDetail(a) {
   const execHtml = execSc
     ? `<div class="mt-2 pt-2 border-t border-garmin-border/60 flex flex-wrap items-center gap-2"><span class="pill ${execSc.badgeCls}">执行评分 ${execSc.score}/100 · ${execSc.label}</span><span class="text-[11px] font-mono text-slate-400">对照（${execSc.sourceLabel || '本地计划'}）「${esc(execSc.matchedWorkoutName)}」· 时长 ${execSc.axes.durPct ?? '--'}% · 负荷 ${execSc.axes.loadPct ?? '--'}% · 处方区间 ${execSc.axes.tizPct ?? '--'}%</span></div>`
     : '';
-  document.getElementById('rev-coach-box').innerHTML = `<strong>单日复盘结论：</strong>本场完成 ${Math.round((a.moving_time||0)/60)} 分钟、NP ${Math.round(a.icu_weighted_avg_watts||0)}W、负荷 ${Math.round(a.icu_training_load||0)} TSS，有氧效率 EF ${ef}；${decStr}。点击右上角「拉取秒级流高阶复盘」可实时计算 MMP 峰值曲线与踏频相关性。${execHtml}`;
+  const streamHint = STATE.settings.icuKey ? '点击右上角「拉取秒级流高阶复盘」可实时计算 MMP 峰值曲线与踏频相关性。' : '请先在「系统设置」填入 Intervals.icu API Key 后即可拉取秒级流计算 MMP 峰值曲线与踏频相关性。';
+  document.getElementById('rev-coach-box').innerHTML = `<strong>单日复盘结论：</strong>本场完成 ${Math.round((a.moving_time||0)/60)} 分钟、NP ${Math.round(a.icu_weighted_avg_watts||0)}W、负荷 ${Math.round(a.icu_training_load||0)} TSS，有氧效率 EF ${ef}；${decStr}。${streamHint}${execHtml}`;
 }
 
 function updateExpectedPowerUi() {
@@ -1015,7 +1019,10 @@ function updateExpectedPowerUi() {
     unitBtn.classList.toggle('active', epDisplayUnit === 'wkg');
   }
   if (!inp || !outW) return;
-  const mins = Math.max(0.1, Number(inp.value) || 22.5);
+  const rawMins = Number(inp.value) || 22.5;
+  const clampedHigh = rawMins > 240;
+  const mins = Math.max(0.1, Math.min(240, rawMins));
+  if (clampedHigh) inp.value = '240';
   const secs = Math.round(mins * 60);
   const ftp = STATE.settings.ftp || 180;
   const wt = Math.max(35, Number(STATE.settings.weight) || 68);
@@ -1023,10 +1030,10 @@ function updateExpectedPowerUi() {
   if (ep != null) {
     const wkgStr = (ep / wt).toFixed(2);
     outW.textContent = epDisplayUnit === 'wkg' ? `${wkgStr} W/kg` : `${ep} W`;
-    outM.textContent = `${mins} 分钟 (${secs}s) 预期持续功率 ${ep}W · 占当前 FTP ${Math.round(ep * 100 / ftp)}% · 功重比 ${wkgStr} W/kg${secs > 3600 ? '（超1h指数外推）' : ''}`;
+    outM.textContent = `${mins} 分钟 (${secs}s) 预期持续功率 ${ep}W · 占当前 FTP ${Math.round(ep * 100 / ftp)}% · 功重比 ${wkgStr} W/kg${secs > 3600 ? '（超1h指数外推）' : ''}${clampedHigh ? ' · 已钳位至上限 240 分钟' : ''}`;
   } else {
     outW.textContent = epDisplayUnit === 'wkg' ? '-- W/kg' : '-- W';
-    outM.textContent = '同步 Intervals.icu 90 天功率曲线后可实时插值任意时长预期功率。';
+    outM.textContent = clampedHigh ? '输入时长超过 240 分钟，已自动钳位至 240 分钟。同步 Intervals.icu 90 天功率曲线后可实时插值。' : '同步 Intervals.icu 90 天功率曲线后可实时插值任意时长预期功率。';
   }
 }
 

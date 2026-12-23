@@ -39,7 +39,7 @@
   /* Touch Targets on Mobile (<1024px) */
   @media (max-width: 1023px) {
     .gc-tap, #week-tabs button, #body-flag-group button,
-    #btn-sync-mobile, #injury-detail-bar button, #modal-close,
+    #btn-sync-mobile, #btn-coach-mobile, #btn-prev-week, #btn-next-week, #btn-injury-clear, #injury-detail-bar button, #modal-close,
     .ana-subtab-btn, .ana-seg-btn,
     #tab-settings input:not([type="checkbox"]):not([type="radio"]), #tab-settings select,
     #tab-planner input[type="date"], #tab-planner select,
@@ -188,7 +188,6 @@
     .sm\:w-auto { width: auto; }
     .sm\:inline-flex { display: inline-flex; }
   }
-  .whitespace-normal { white-space: normal; }
   .px-0\.5 { padding-left: 0.125rem; padding-right: 0.125rem; }
   @media (min-width: 768px) {
     .md\:flex { display: flex; }

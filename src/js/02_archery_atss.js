@@ -306,7 +306,13 @@ function loadState() {
   try {
     let raw = localStorage.getItem(STORAGE_KEY);
     let migratedLegacy = false;
-    if (!raw) {
+    if (raw) {
+      try {
+        if (localStorage.getItem(LEGACY_STORAGE_KEY) !== null) {
+          localStorage.removeItem(LEGACY_STORAGE_KEY);
+        }
+      } catch (_) {}
+    } else {
       const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
       if (legacyRaw) { raw = legacyRaw; migratedLegacy = true; }
     }
@@ -318,12 +324,6 @@ function loadState() {
         try { localStorage.setItem(STORAGE_KEY + '_corrupt', raw); } catch (_) {}
         setTimeout(() => toast('本地档案损坏，已备份原文至 _corrupt 键并重置默认状态', 'err'), 300);
         return;
-      }
-      if (migratedLegacy) {
-        try {
-          localStorage.setItem(STORAGE_KEY, raw);
-          localStorage.removeItem(LEGACY_STORAGE_KEY);
-        } catch (_) {}
       }
       STATE = {
         ...defaultState(),
@@ -369,12 +369,15 @@ function loadState() {
     if (!STATE.settings.ftpBasis || !STATE.settings.ftpBasis.value) {
       STATE.settings.ftpBasis = { value: STATE.settings.ftp || 180, source: 'manual', cert: 'self_reported', appliedAt: '', alternatives: {} };
     }
+    let legacySRaw = null;
+    try { legacySRaw = sessionStorage.getItem(LEGACY_SESSION_SECRET_KEY); } catch (_) {}
     if (STATE.settings.icuKeySessionOnly) {
-      let sRaw = sessionStorage.getItem(SESSION_SECRET_KEY);
+      let sRaw = null;
+      try { sRaw = sessionStorage.getItem(SESSION_SECRET_KEY); } catch (_) {}
       let migratedLegacySecret = false;
-      if (!sRaw) {
-        const legacySRaw = sessionStorage.getItem(LEGACY_SESSION_SECRET_KEY);
-        if (legacySRaw) { sRaw = legacySRaw; migratedLegacySecret = true; }
+      if (!sRaw && legacySRaw) {
+        sRaw = legacySRaw;
+        migratedLegacySecret = true;
       }
       if (sRaw) {
         const sec = JSON.parse(sRaw);
@@ -382,12 +385,16 @@ function loadState() {
         STATE.settings.llmKey = sec.llmKey || '';
         STATE.settings.garminKey = sec.garminKey || '';
         if (migratedLegacySecret) {
-          try {
-            sessionStorage.setItem(SESSION_SECRET_KEY, sRaw);
-            sessionStorage.removeItem(LEGACY_SESSION_SECRET_KEY);
-          } catch (_) {}
+          try { sessionStorage.setItem(SESSION_SECRET_KEY, sRaw); } catch (_) {}
         }
       }
+    }
+    if (legacySRaw !== null) {
+      try { sessionStorage.removeItem(LEGACY_SESSION_SECRET_KEY); } catch (_) {}
+    }
+    if (migratedLegacy) {
+      saveState();
+      try { localStorage.removeItem(LEGACY_STORAGE_KEY); } catch (_) {}
     }
   } catch (e) {
     setTimeout(() => toast('读取本地存储受限，当前仅在内存运行', 'warn'), 300);

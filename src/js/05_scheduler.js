@@ -610,7 +610,7 @@ function buildWeekPlan(wNum, pool, prod, recentIds, contextOpts = {}) {
   const originalDays = JSON.parse(JSON.stringify(days));
   const floorInfo = (goalMode === 'maintain' && prod.hasRealData && refCtl != null && !isDeload && !isTaper) ? { floor: Math.round(refCtl * 7 * 1.01), applied: targetWkTss >= Math.round(refCtl * 7 * 1.01) } : null;
   const finalFocusText = g4Active ? `[G4 ACWR 保护 -15% / HI-1] ${focusText}` : (floorInfo && !floorInfo.applied ? `${focusText}（维持下限 ${floorInfo.floor} TSS 受当前容量/上限约束）` : focusText);
-  return { week: { weekNum: wNum, startDate: wkStart, phase, isDeload, isTaper, isRaceWeek, isShock, g4Active, floorInfo, targetWkTss, holdDown: !!(needConsolidate || isTcReset || isTaper || g4Active), audit: {}, focusText: finalFocusText, days, originalDays }, usedIds: usedThisWeek };
+  return { week: { weekNum: wNum, startDate: wkStart, phase, isDeload, isTaper, isRaceWeek, isShock, g4Active, floorInfo, targetWkTss, postDeloadCap, holdDown: !!(needConsolidate || isTcReset || isTaper || g4Active), audit: {}, focusText: finalFocusText, days, originalDays }, usedIds: usedThisWeek };
 }
 
 function enforceMonotonic31(weeks, prod) {
@@ -624,7 +624,8 @@ function enforceMonotonic31(weeks, prod) {
   const wkSum = wk => wk.days.reduce((a, d) => a + ((d.workoutId && !d.skipped && CATALOG_BY_ID[d.workoutId]) ? calcMetricsFromSegments(getEffectiveSegments(CATALOG_BY_ID[d.workoutId], flt, d.mod)).tss : 0), 0);
 
   const boostWeek = (wk, minTarget) => {
-    const cap = lim.wkTssEn ? lim.wkTssMax : 900;
+    const baseCap = lim.wkTssEn ? lim.wkTssMax : 900;
+    const cap = wk.postDeloadCap ? Math.min(baseCap, wk.postDeloadCap) : baseCap;
     const goal = Math.min(cap, minTarget);
     if (wkSum(wk) >= goal) return;
     for (const d of wk.days) {
@@ -868,13 +869,14 @@ function generateFullPlan(persist = true) {
       for (const wk of weeks) {
         if (net >= targetNet - 0.3) break;
         if (wk.isDeload || wk.isTaper || wk.partial || wk.g4Active) continue;
+        const effWkMaxCap = wk.postDeloadCap ? Math.min(wkMaxCap, wk.postDeloadCap) : wkMaxCap;
         const easyDays = wk.days.filter(d => (d.role === 'LOW' || d.role === 'REC') && d.workoutId && !d.skipped)
           .sort((a, b) => dayMet(a).durationMin - dayMet(b).durationMin).slice(0, 2);
         for (const d of easyDays) {
           if (net >= targetNet - 0.3) break;
           const curM = dayMet(d);
           const room = wdMax - curM.durationMin;
-          if (room >= 10 && wkTssNow(wk) + 10 <= wkMaxCap) {
+          if (room >= 10 && wkTssNow(wk) + 10 <= effWkMaxCap) {
             const addM = Math.min(15, Math.floor(room / 5) * 5);
             if (addM >= 5) {
               d.mod = { ...(d.mod || {}), z2DeltaMin: (d.mod?.z2DeltaMin || 0) + addM };
@@ -888,7 +890,7 @@ function generateFullPlan(persist = true) {
             if (net >= targetNet - 0.3) break;
             const curM = dayMet(d);
             const room = satMax - curM.durationMin;
-            if (room >= 10 && wkTssNow(wk) + 12 <= wkMaxCap) {
+            if (room >= 10 && wkTssNow(wk) + 12 <= effWkMaxCap) {
               const addM = Math.min(15, Math.floor(room / 5) * 5);
               if (addM >= 5) {
                 d.mod = { ...(d.mod || {}), z2DeltaMin: (d.mod?.z2DeltaMin || 0) + addM };

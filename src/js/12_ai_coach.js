@@ -712,21 +712,29 @@ function dryRunPlanEditIntent(intent, plan = STATE.plan, cfg = STATE.planConfig)
         rejected.push(`健康黄灯（${decision.verdict.label}）：禁止在 7 日恢复窗受限日 ${hit.d.date}（${todayStr}~${restrictEnd}）对 HI/LONG 加量或加组`); continue;
       }
       const before = dayBrief(hit.d);
-      hit.d.mod = hit.d.mod || { stretchBand: 5, repDelta: 0, z2DeltaMin: 0 };
+      const nextMod = { ...(hit.d.mod || { stretchBand: 5, repDelta: 0, z2DeltaMin: 0 }) };
       if (act.z2DeltaMin != null && !isNaN(Number(act.z2DeltaMin))) {
         const dz = Math.max(-60, Math.min(60, Math.round(Number(act.z2DeltaMin) / 5) * 5));
-        hit.d.mod.z2DeltaMin = Math.max(-60, Math.min(90, (hit.d.mod.z2DeltaMin || 0) + dz));
+        nextMod.z2DeltaMin = Math.max(-60, Math.min(90, (nextMod.z2DeltaMin || 0) + dz));
       }
       if (act.repDelta != null && !isNaN(Number(act.repDelta))) {
         const dr = Math.max(-2, Math.min(2, Math.round(Number(act.repDelta))));
-        hit.d.mod.repDelta = Math.max(-3, Math.min(3, (hit.d.mod.repDelta || 0) + dr));
+        nextMod.repDelta = Math.max(-3, Math.min(3, (nextMod.repDelta || 0) + dr));
       }
+      if (isYellow && isRestrictedDate(hit.d.date) && ((act.z2DeltaMin != null && Number(act.z2DeltaMin) > 0) || (act.repDelta != null && Number(act.repDelta) > 0))) {
+        const modW = CATALOG_BY_ID[hit.d.workoutId];
+        const afterMin = modW ? calcMetricsFromSegments(getEffectiveSegments(modW, flt, nextMod)).durationMin : 0;
+        if (afterMin >= 105) {
+          rejected.push(`健康黄灯（${decision.verdict.label}）：加量后时长 ${afterMin}m（≥105m，跨入 LONG 长骑），已禁止在 7 日恢复窗受限日 ${hit.d.date}（${todayStr}~${restrictEnd}）执行`); continue;
+        }
+      }
+      hit.d.mod = nextMod;
       affected.add(hit.wk.weekNum);
       applied.push(`${hit.d.date} 微调：${before} → ${dayBrief(hit.d)}`);
     } else if (op === 'swap') {
       const hit = findByDate(String(act.date || '').slice(0, 10));
       const wid = String(act.workoutId || '').trim();
-      const w = CATALOG_BY_ID[wid];
+      const w = hasOwnKey(CATALOG_BY_ID, wid) ? CATALOG_BY_ID[wid] : null;
       if (!hit) { rejected.push(`日期不在计划内：${act.date}`); continue; }
       if (hit.wk.locked || hit.d.past) { rejected.push(`锁定或过去日期不可换课（${hit.d.date}）`); continue; }
       if (!w) { rejected.push(`课程库中不存在 ID「${cleanUntrustedText(wid, 30)}」，已拦截`); continue; }

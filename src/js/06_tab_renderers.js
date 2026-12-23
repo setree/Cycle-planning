@@ -784,9 +784,25 @@ function renderPlannerTab() {
   }
   const wk = getActiveWeek();
   if (!wk) return;
+  const isLockedWk = !!wk.locked;
+  ['btn-adj-prio-trim', 'btn-adj-undo', 'btn-adj-reset-week'].forEach(bid => {
+    const bEl = document.getElementById(bid);
+    if (!bEl) return;
+    bEl.disabled = isLockedWk;
+    bEl.classList.toggle('opacity-50', isLockedWk);
+    bEl.classList.toggle('cursor-not-allowed', isLockedWk);
+  });
   document.getElementById('adj-week-label').textContent = wk.weekNum;
   const list = document.getElementById('adj-days-list');
   list.innerHTML = '';
+  if (isLockedWk) {
+    const banner = document.createElement('div');
+    banner.className = 'bg-sky-500/10 border border-sky-500/35 rounded-lg px-3 py-2 text-xs text-sky-200';
+    banner.textContent = '云端锁定周为只读，如需改动请前往 Intervals.icu';
+    list.appendChild(banner);
+  }
+  const disAttr = isLockedWk ? ' disabled' : '';
+  const disCls = isLockedWk ? ' opacity-50 cursor-not-allowed' : '';
   wk.days.forEach((d, idx) => {
     const w = d.workoutId ? CATALOG_BY_ID[d.workoutId] : null;
     const orig = (wk.originalDays && wk.originalDays[idx]) ? wk.originalDays[idx] : null;
@@ -806,18 +822,19 @@ function renderPlannerTab() {
         ${w && !d.skipped ? `<div class="text-[11px] text-slate-400 font-mono mt-0.5">${curM.durationMin}m · 恢复 Band ${d.mod.stretchBand||5} · 组数 ${d.mod.repDelta||0} · 尾段Z2 ${d.mod.z2DeltaMin||0}m</div>` : ''}
       </div>
       <div class="flex flex-wrap gap-1.5">
-        ${w ? `<button data-act="skip" data-idx="${idx}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200">${d.skipped ? '恢复' : '跳过'}</button>` : ''}
-        ${w && !d.skipped && idx < 6 ? `<button data-act="shift" data-idx="${idx}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-amber-300">顺延1天</button>` : ''}
-        ${canRep && !d.skipped ? `<button data-act="rep-1" data-idx="${idx}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-sky-300">-1组</button><button data-act="rep+1" data-idx="${idx}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-sky-300">+1组</button>` : ''}
-        ${canStretch && !d.skipped ? `<button data-act="stretch" data-idx="${idx}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-purple-300">拉长恢复</button>` : ''}
-        ${w && !d.skipped ? `<button data-act="z2+10" data-idx="${idx}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-emerald-300">+10m Z2</button><button data-act="z2-10" data-idx="${idx}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-emerald-300">-10m Z2</button>` : ''}
-        ${isMod ? `<button data-act="reset-day" data-idx="${idx}" class="px-2 py-1 rounded bg-rose-950/70 hover:bg-rose-900 border border-rose-500/30 text-[11px] text-rose-200">复位</button>` : ''}
+        ${w ? `<button data-act="skip" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200${disCls}">${d.skipped ? '恢复' : '跳过'}</button>` : ''}
+        ${w && !d.skipped && idx < 6 ? `<button data-act="shift" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-amber-300${disCls}">顺延1天</button>` : ''}
+        ${canRep && !d.skipped ? `<button data-act="rep-1" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-sky-300${disCls}">-1组</button><button data-act="rep+1" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-sky-300${disCls}">+1组</button>` : ''}
+        ${canStretch && !d.skipped ? `<button data-act="stretch" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-purple-300${disCls}">拉长恢复</button>` : ''}
+        ${w && !d.skipped ? `<button data-act="z2+10" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-emerald-300${disCls}">+10m Z2</button><button data-act="z2-10" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-emerald-300${disCls}">-10m Z2</button>` : ''}
+        ${isMod ? `<button data-act="reset-day" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-rose-950/70 hover:bg-rose-900 border border-rose-500/30 text-[11px] text-rose-200${disCls}">复位</button>` : ''}
       </div>`;
     list.appendChild(row);
   });
 
   list.querySelectorAll('button[data-act]').forEach(btn => {
     btn.addEventListener('click', () => {
+      if (wk.locked) return;
       const idx = +btn.dataset.idx, act = btn.dataset.act;
       const d = wk.days[idx];
       if (act === 'shift' && wk.days[idx + 1].role === 'LONG' && wk.days[idx + 1].workoutId) {

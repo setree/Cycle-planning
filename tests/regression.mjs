@@ -2203,7 +2203,7 @@ assert.equal(v0192Check.aiFabHidden, true, 'Offline: llmProvider==="none" must h
 
 // Branding, version normalization & CP/legacy storage/sync contracts (Requirement 7)
 assert.ok(html.includes('CP (Cycle planning)'), 'Brand: dist HTML must contain CP (Cycle planning)');
-assert.ok(html.includes('v0.1.9.3'), 'Version: dist HTML must contain v0.1.9.3');
+assert.ok(html.includes('v0.1.9.5'), 'Version: dist HTML must contain v0.1.9.5');
 assert.ok(html.includes("const STORAGE_KEY = 'CP_PLANNING_V21_STATE';"), 'Contract: STORAGE_KEY must be CP_PLANNING_V21_STATE');
 assert.ok(html.includes("const LEGACY_STORAGE_KEY = 'CAD_PLANNING_V21_STATE';"), 'Contract: LEGACY_STORAGE_KEY must stay CAD_PLANNING_V21_STATE');
 assert.ok(html.includes("const SESSION_SECRET_KEY = 'CP_PLANNING_SESSION_SECRETS';"), 'Contract: SESSION_SECRET_KEY must be CP_PLANNING_SESSION_SECRETS');
@@ -2923,6 +2923,230 @@ assert.equal(v0194FuelAnCheck.madNegStatus, 'outside_model_range', `C1-4: Mader 
 assert.equal(v0194FuelAnCheck.madNegMlss, null, 'C1-4: Mader all-negative must return mlssWatts: null');
 assert.equal(v0194FuelAnCheck.lacSmallDipStatus, 'unreliable', `C1-5: fitted curve internal dip must return unreliable, got ${v0194FuelAnCheck.lacSmallDipStatus}`);
 assert.equal(v0194FuelAnCheck.aggFracSamples, 1, `AN-N3: fractional maxHr 189.6 must match rounded 190 cache, got ${v0194FuelAnCheck.aggFracSamples}`);
-console.log(`✓ [30/30] v0.1.9.4 Fueling/Metabolic/HRDC passed (NU-R1 na=${v0194FuelAnCheck.f1EffNa}mg, NU-R2 carb=${v0194FuelAnCheck.tlSumCarb}/${v0194FuelAnCheck.f2TotalCarb} na=${v0194FuelAnCheck.tlSumNa}/${v0194FuelAnCheck.f2TotalNa}, NU-R3 minGap=${v0194FuelAnCheck.minGap}, C1-4/5, AN-N3 ok)`);
+console.log(`✓ [30/31] v0.1.9.4 Fueling/Metabolic/HRDC passed (NU-R1 na=${v0194FuelAnCheck.f1EffNa}mg, NU-R2 carb=${v0194FuelAnCheck.tlSumCarb}/${v0194FuelAnCheck.f2TotalCarb} na=${v0194FuelAnCheck.tlSumNa}/${v0194FuelAnCheck.f2TotalNa}, NU-R3 minGap=${v0194FuelAnCheck.minGap}, C1-4/5, AN-N3 ok)`);
+
+// 31. v0.1.9.5 Final Hardening & Closure Assertions
+const v0195Check = vm.runInContext(`(async () => {
+  const backup = JSON.parse(JSON.stringify(STATE));
+  const origLsGet = localStorage.getItem.bind(localStorage);
+  const origLsSet = localStorage.setItem.bind(localStorage);
+  const origLsRm = localStorage.removeItem.bind(localStorage);
+  const origSsGet = sessionStorage.getItem.bind(sessionStorage);
+  const origSsSet = sessionStorage.setItem.bind(sessionStorage);
+  const origSsRm = sessionStorage.removeItem.bind(sessionStorage);
+  const origConfirm = window.confirm;
+  const origFetch = window.fetch;
+  try {
+    const todayStr = localDateStr(new Date());
+
+    // 1. QA-N4: icuKeySessionOnly=true AND false both clear legacy keys; true keeps no plaintext key in CP_PLANNING_V21_STATE
+    const runLegacyMig = (sessionOnly) => {
+      const memLs = {};
+      const memSs = {};
+      localStorage.getItem = k => (k in memLs ? memLs[k] : null);
+      localStorage.setItem = (k, v) => { memLs[k] = String(v); };
+      localStorage.removeItem = k => { delete memLs[k]; };
+      sessionStorage.getItem = k => (k in memSs ? memSs[k] : null);
+      sessionStorage.setItem = (k, v) => { memSs[k] = String(v); };
+      sessionStorage.removeItem = k => { delete memSs[k]; };
+      const fakeSecret = 'SECRET_MIG_KEY_9988';
+      memLs[LEGACY_STORAGE_KEY] = JSON.stringify({
+        settings: { ftp: 225, icuId: 'ath_test', icuKey: fakeSecret, icuKeySessionOnly: sessionOnly }
+      });
+      memSs[LEGACY_SESSION_SECRET_KEY] = JSON.stringify({ icuKey: fakeSecret });
+      loadState();
+      const newStateRaw = memLs[STORAGE_KEY] || '';
+      return {
+        legacyLsGone: !(LEGACY_STORAGE_KEY in memLs),
+        legacySsGone: !(LEGACY_SESSION_SECRET_KEY in memSs),
+        newStateHasSecret: newStateRaw.includes(fakeSecret),
+        loadedKey: STATE.settings.icuKey,
+        sessionOnlyAfter: !!STATE.settings.icuKeySessionOnly
+      };
+    };
+    const migTrue = runLegacyMig(true);
+    const migFalse = runLegacyMig(false);
+    localStorage.getItem = origLsGet;
+    localStorage.setItem = origLsSet;
+    localStorage.removeItem = origLsRm;
+    sessionStorage.getItem = origSsGet;
+    sessionStorage.setItem = origSsSet;
+    sessionStorage.removeItem = origSsRm;
+
+    // 2. Tab 2 locked week: readonly banner & disabled action buttons
+    STATE = defaultState();
+    STATE.planConfig.startDate = mondayOfDateStr(todayStr);
+    STATE.planConfig.weeks = 2;
+    generateFullPlan(false);
+    STATE.activeWeek = 1;
+    STATE.plan.weeks[0].locked = true;
+    renderPlannerTab();
+    const lockListHtml = document.getElementById('adj-days-list').children.map(c => c.textContent || c.innerHTML || '').join('\\n');
+    const lockBannerShown = lockListHtml.includes('云端锁定周为只读');
+    const lockBtnsDisabled = ['btn-adj-prio-trim', 'btn-adj-undo', 'btn-adj-reset-week'].every(bid => document.getElementById(bid).disabled === true);
+
+    // 3. neck_down push hard-block (active AND sticky) returns without calling confirm() or fetch()
+    let confirmCalls = 0;
+    let fetchCalls = 0;
+    window.confirm = () => { confirmCalls++; return true; };
+    window.fetch = async () => { fetchCalls++; throw new Error('Should not fetch when neck_down'); };
+    STATE.settings.icuId = 'ath_test';
+    STATE.settings.icuKey = 'dummy_key';
+    STATE.plan.weeks[0].locked = false;
+    STATE.bodyStatus = { code: 'neck_down', date: todayStr };
+    STATE.injuryLog = [];
+    await pushEventsToIntervals(STATE.plan.weeks[0].days, STATE.plan.weeks[0].startDate);
+    const activeBlock = { confirmCalls, fetchCalls };
+
+    confirmCalls = 0;
+    fetchCalls = 0;
+    STATE.bodyStatus = { code: 'ok', date: todayStr };
+    STATE.injuryLog = [{ date: addDays(todayStr, -2), code: 'neck_down', site: null, vas: null, redFlags: true, cleared: false }];
+    await pushEventsToIntervals(STATE.plan.weeks[0].days, STATE.plan.weeks[0].startDate);
+    const stickyBlock = { confirmCalls, fetchCalls };
+
+    // 4. postDeloadCap persistence & Net CTL compensation does not breach cap
+    STATE = defaultState();
+    STATE.settings.ftp = 220;
+    STATE.wellness = Array.from({ length: 14 }, (_, i) => ({ id: addDays(todayStr, i - 13), ctl: 80, atl: 80 }));
+    STATE.planConfig.startDate = mondayOfDateStr(todayStr);
+    STATE.planConfig.weeks = 8;
+    STATE.planConfig.trainDays = [0, 1, 3, 4, 5];
+    STATE.planConfig.longDays = [5];
+    STATE.planConfig.goalMode = 'build';
+    STATE.planConfig.limits = { ...STATE.planConfig.limits, wkTssEn: false, wkTssMin: 0, wkTssMax: 900 };
+    generateFullPlan(false);
+    const wDeload = STATE.plan.weeks.find(w => w.isDeload);
+    const wPost = wDeload ? STATE.plan.weeks.find(w => w.weekNum === wDeload.weekNum + 1) : null;
+    const postSum = wPost ? getWeekSummary(wPost, STATE.planConfig.filters).sumTss : null;
+    const postCap = wPost ? wPost.postDeloadCap : null;
+    const poolTest = getFilteredPool(STATE.planConfig.filters);
+    const prodTest = computeProductiveState();
+    const directPost = buildWeekPlan(5, poolTest, prodTest, new Set(), { prevDeloadTss: 250, prevBuildTss: 420 }).week;
+
+    // 5. NU-R4 exoDualRatio: computeDurabilitySim({ exoDualRatio: 0.4 }) -> exoCap === 72
+    const durRatio = computeDurabilitySim({ ftp: 220, weightKg: 68, powerPct: 75, exoCarbPerHr: 90, exoDualRatio: 0.4 });
+
+    // 6. NU-R1 secondary sodium scaling (non-hyperosmotic low-carb budget clip + hyperosmotic budget clip)
+    const fLowBudget = calcFuelingPlan(mergeFuelingConfig({
+      mode: 'outdoor',
+      durationOverrideMin: 60,
+      zone: 'Z1',
+      temp: 'mild',
+      bottleMl: 500,
+      refillStops: 0,
+      drink: { preset: 'custom', carb: 35, sodium: 500, dual: false },
+      gelMain: { preset: 'normal', carb: 22, sodium: 50, dual: false },
+      solid: { enabled: false }
+    }), 68, 220);
+    const fOsmBudget = calcFuelingPlan(mergeFuelingConfig({
+      mode: 'outdoor',
+      durationOverrideMin: 60,
+      zone: 'Z1',
+      temp: 'mild',
+      bottleMl: 500,
+      refillStops: 0,
+      drink: { preset: 'custom', carb: 120, sodium: 500, dual: true },
+      gelMain: { preset: 'normal', carb: 22, sodium: 50, dual: false },
+      solid: { enabled: false }
+    }), 68, 220);
+
+    // 7. Yellow mod crossing >=105m rejected + swap prototype key rejected
+    STATE = defaultState();
+    STATE.planConfig.startDate = todayStr;
+    STATE.planConfig.weeks = 2;
+    STATE.planConfig.trainDays = [0, 1, 2, 3, 4, 5, 6];
+    STATE.planConfig.longDays = [5];
+    generateFullPlan(false);
+    const pEdit = JSON.parse(JSON.stringify(STATE.plan));
+    const lowDay = pEdit.weeks.flatMap(w => w.days).find(d => d.date >= addDays(todayStr, 1) && d.date <= addDays(todayStr, 6) && !d.past);
+    const low60W = WORKOUT_CATALOG.find(w => w.int !== 'HIGH' && (w.realDm || w.dm) >= 55 && (w.realDm || w.dm) <= 65);
+    if (!low60W) throw new Error('No 55-65m LOW workout found in WORKOUT_CATALOG');
+    lowDay.workoutId = low60W.id;
+    lowDay.role = 'LOW';
+    lowDay.skipped = false;
+    lowDay.mod = { stretchBand: 5, repDelta: 0, z2DeltaMin: 0 };
+    STATE.injuryLog = [];
+    STATE.bodyStatus = { code: 'neck_up', date: todayStr };
+    const yellowModCross = dryRunPlanEditIntent([{ op: 'mod', date: lowDay.date, z2DeltaMin: 60 }], pEdit, STATE.planConfig);
+    const swapProto = dryRunPlanEditIntent([{ op: 'swap', date: lowDay.date, workoutId: '__proto__' }], pEdit, STATE.planConfig);
+    const swapCtor = dryRunPlanEditIntent([{ op: 'swap', date: lowDay.date, workoutId: 'constructor' }], pEdit, STATE.planConfig);
+
+    return {
+      migTrue, migFalse,
+      lockBannerShown, lockBtnsDisabled,
+      activeBlock, stickyBlock,
+      postCap, postSum, directPostCap: directPost.postDeloadCap, directPostTarget: directPost.targetWkTss,
+      exoCap: durRatio.exoCap,
+      lowDrinkCarb: fLowBudget.packing.drink.carb,
+      lowDrinkNa: fLowBudget.packing.drink.sodium,
+      lowExpectedNa: Math.round(500 * (fLowBudget.packing.drink.carb / 35)),
+      osmDrinkCarb: fOsmBudget.packing.drink.carb,
+      osmDrinkNa: fOsmBudget.packing.drink.sodium,
+      osmExpectedNa: Math.round(500 * (fOsmBudget.packing.drink.carb / 120)),
+      yellowModRejected: yellowModCross.rejected.length > 0 && yellowModCross.applied.length === 0,
+      yellowModMsg: yellowModCross.rejected[0] || '',
+      swapProtoRejected: swapProto.rejected.length > 0 && swapProto.applied.length === 0,
+      swapCtorRejected: swapCtor.rejected.length > 0 && swapCtor.applied.length === 0,
+      wkFocusExpr: typeof (wPost ? (wPost.focus || wPost.focusText) : '') === 'string' && !!(wPost && (wPost.focus || wPost.focusText))
+    };
+  } finally {
+    window.confirm = origConfirm;
+    window.fetch = origFetch;
+    localStorage.getItem = origLsGet;
+    localStorage.setItem = origLsSet;
+    localStorage.removeItem = origLsRm;
+    sessionStorage.getItem = origSsGet;
+    sessionStorage.setItem = origSsSet;
+    sessionStorage.removeItem = origSsRm;
+    STATE = backup;
+  }
+})()`, ctx).then(r => r);
+
+const v0195Res = await v0195Check;
+
+// QA-N4 assertions
+assert.equal(v0195Res.migTrue.legacyLsGone, true, 'QA-N4 (true): LEGACY_STORAGE_KEY must be cleared');
+assert.equal(v0195Res.migTrue.legacySsGone, true, 'QA-N4 (true): LEGACY_SESSION_SECRET_KEY must be cleared');
+assert.equal(v0195Res.migTrue.newStateHasSecret, false, 'QA-N4 (true): CP_PLANNING_V21_STATE must NOT store plaintext icuKey');
+assert.equal(v0195Res.migFalse.legacyLsGone, true, 'QA-N4 (false): LEGACY_STORAGE_KEY must be cleared');
+assert.equal(v0195Res.migFalse.legacySsGone, true, 'QA-N4 (false): LEGACY_SESSION_SECRET_KEY must be cleared');
+
+// Tab 2 locked week assertions
+assert.equal(v0195Res.lockBannerShown, true, 'Tab 2 locked week must display readonly banner');
+assert.equal(v0195Res.lockBtnsDisabled, true, 'Tab 2 locked week must disable adj action buttons');
+
+// neck_down push hard-block assertions
+assert.equal(v0195Res.activeBlock.confirmCalls, 0, 'Active neck_down must hard-block push without confirm()');
+assert.equal(v0195Res.activeBlock.fetchCalls, 0, 'Active neck_down must hard-block push without fetch()');
+assert.equal(v0195Res.stickyBlock.confirmCalls, 0, 'Sticky neck_down must hard-block push without confirm()');
+assert.equal(v0195Res.stickyBlock.fetchCalls, 0, 'Sticky neck_down must hard-block push without fetch()');
+
+// postDeloadCap persistence assertions
+assert.ok(v0195Res.directPostCap != null && v0195Res.directPostCap <= 338, `buildWeekPlan must set postDeloadCap (<=338), got ${v0195Res.directPostCap}`);
+assert.ok(v0195Res.directPostTarget <= v0195Res.directPostCap, `buildWeekPlan targetWkTss (${v0195Res.directPostTarget}) must not exceed postDeloadCap (${v0195Res.directPostCap})`);
+assert.ok(v0195Res.postCap != null && v0195Res.postCap > 0, `generateFullPlan post-deload week must retain postDeloadCap, got ${v0195Res.postCap}`);
+assert.ok(v0195Res.postSum <= v0195Res.postCap + 15, `post-deload sumTss (${v0195Res.postSum}) must not breach postDeloadCap (${v0195Res.postCap}) via Net CTL compensation`);
+
+// NU-R4 exoDualRatio assertion
+assert.equal(v0195Res.exoCap, 72, `NU-R4: computeDurabilitySim({ exoDualRatio: 0.4 }) must return exoCap === 72, got ${v0195Res.exoCap}`);
+
+// NU-R1 secondary sodium scaling assertions
+assert.equal(v0195Res.lowDrinkNa, v0195Res.lowExpectedNa, `NU-R1 (low budget): effectiveDrinkNa (${v0195Res.lowDrinkNa}) must strictly equal round(500 * ${v0195Res.lowDrinkCarb} / 35) = ${v0195Res.lowExpectedNa}`);
+assert.equal(v0195Res.osmDrinkNa, v0195Res.osmExpectedNa, `NU-R1 (osm + budget): effectiveDrinkNa (${v0195Res.osmDrinkNa}) must strictly equal round(500 * ${v0195Res.osmDrinkCarb} / 120) = ${v0195Res.osmExpectedNa}`);
+
+// UX polish assertions
+assert.ok(html.includes('id="btn-adj-reset-week"'), 'UX: #btn-adj-reset-week must exist');
+assert.ok(html.includes('覆盖云端旧课表并重发本周'), 'UX: 覆盖云端旧课表并重发本周 button must exist');
+assert.ok(html.includes('wk.focus || wk.focusText'), 'UX: wk.focus || wk.focusText fallback must exist');
+assert.ok(!html.includes('v0.1.9.4'), 'Version: dist HTML must have no v0.1.9.4 residue');
+
+// Yellow mod >=105m & swap prototype key assertions
+assert.equal(v0195Res.yellowModRejected, true, 'Yellow mod crossing >=105m must be rejected');
+assert.ok(v0195Res.yellowModMsg.includes('105'), `Yellow mod reject message must mention 105m boundary, got: ${v0195Res.yellowModMsg}`);
+assert.equal(v0195Res.swapProtoRejected, true, 'swap __proto__ must be rejected');
+assert.equal(v0195Res.swapCtorRejected, true, 'swap constructor must be rejected');
+
+console.log(`✓ [31/31] v0.1.9.5 Closure passed (QA-N4, Tab2 lock, neck_down hard-block, postDeloadCap=${v0195Res.postSum}/${v0195Res.postCap}, exoCap=${v0195Res.exoCap}, NU-R1=${v0195Res.lowDrinkNa}/${v0195Res.osmDrinkNa}mg, yellowMod105, swapProto, UX ok)`);
 
 console.log('\nALL REGRESSION CHECKS PASSED.');

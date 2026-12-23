@@ -63,7 +63,7 @@ function renderWeekShareCanvas(wk, opts = {}) {
   const flt = (STATE.planConfig && STATE.planConfig.filters) || {};
   const totalWeeks = (STATE.plan && STATE.plan.weeks && STATE.plan.weeks.length) || (STATE.planConfig && STATE.planConfig.weeks) || 12;
   const planTitle = (STATE.plan && STATE.plan.title) || `${totalWeeks} 周骑行能力提升计划`;
-  const coachNote = String(opts.coachNote || wk.focus || '保持节奏，稳步推进').trim();
+  const coachNote = String(opts.coachNote || wk.focus || wk.focusText || '保持节奏，稳步推进').trim();
 
   const crossArr = (STATE.weeklyCrossByWeek && STATE.weeklyCrossByWeek[wk.weekNum])
     ? STATE.weeklyCrossByWeek[wk.weekNum].filter(c => c.checked)
@@ -402,7 +402,7 @@ function openShareWeekModal() {
     showWatts: true,
     includeRest: false,
     includeArchery: true,
-    coachNote: wk.focus || '保持节奏，稳步推进'
+    coachNote: wk.focus || wk.focusText || '保持节奏，稳步推进'
   };
   let lastRender = null;
 
@@ -942,7 +942,7 @@ const bindDurControl = (id, evt, getter) => {
   });
 };
 bindDurControl('dur-exo-carb', 'input', (el, s) => { s.exoCarbPerHr = Number(el.value) || 0; });
-bindDurControl('dur-dual-source', 'change', (el, s) => { s.exoDualSource = !!el.checked; });
+bindDurControl('dur-dual-source', 'change', (el, s) => { s.exoDualSource = !!el.checked; s.exoDualRatio = null; });
 bindDurControl('dur-power-pct', 'input', (el, s) => { s.powerPct = Number(el.value) || 75; });
 bindDurControl('dur-meal-gap', 'change', (el, s) => { s.mealGap = el.value || '1.5-3h'; });
 bindDurControl('dur-phenotype', 'change', (el, s) => { s.phenotype = el.value || 'balanced'; });

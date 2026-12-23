@@ -3,7 +3,7 @@ const WORKOUT_CATALOG = __CATALOG_JSON__;
 const CATALOG_BY_ID = Object.fromEntries(WORKOUT_CATALOG.map(w => [w.id, w]));
 
 // ==================== 2. PERSISTENT STATE (AUTO-SAVE) ====================
-const APP_VERSION = 'v0.1.9.4';
+const APP_VERSION = 'v0.1.9.5';
 const isRideType = t => /Ride$/i.test(String(t || ''));
 const zoneSec = z => { const v = (typeof z === 'number') ? z : (z && z.secs != null ? z.secs : 0); return (Number.isFinite(Number(v)) && Number(v) > 0) ? Number(v) : 0; };
 const hasOwnKey = (obj, k) => !!(obj && typeof k === 'string' && Object.prototype.hasOwnProperty.call(obj, k));

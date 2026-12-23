@@ -172,8 +172,15 @@ async function pushEventsToIntervals(daysToPush, deleteFromDate = null) {
   const wk = getActiveWeek();
   if (!wk) { toast('尚未选中有效训练周', 'warn'); return; }
   if (wk.locked) { toast('当前周为云端已锁定锚定周，无需重复推送；请切至续写的未来周推送', 'info'); return; }
-  // CO-R2: Block/confirm before pushing workouts while in RED injury/medical state
-  const pushInj = evaluateInjuryStatus(STATE.bodyStatus, STATE.injuryLog, localDateStr(new Date()));
+  // CO-R2 + v0.1.9.5: Hard-block push on active neck_down medical red line; confirm() for other stickyRed injury states
+  const pushTodayStr = localDateStr(new Date());
+  const pushInj = evaluateInjuryStatus(STATE.bodyStatus, STATE.injuryLog, pushTodayStr);
+  const hasActiveNeckDown = (STATE.bodyStatus && STATE.bodyStatus.code === 'neck_down' && STATE.bodyStatus.date === pushTodayStr) ||
+    (Array.isArray(STATE.injuryLog) && STATE.injuryLog.some(x => x && x.cleared !== true && x.code === 'neck_down' && isValidIsoDate(String(x.date || '').slice(0, 10)) && String(x.date).slice(0, 10) <= pushTodayStr));
+  if (hasActiveNeckDown) {
+    toast('医学红线（颈下/发烧）已硬阻断课表推送，请在确认恢复后重试', 'err');
+    return;
+  }
   if (pushInj.level === 'red') {
     const warnMsg = `当前处于伤病/医学红灯状态（${pushInj.label}）。\n\n${pushInj.advice}\n\n确认仍要向 Intervals.icu 推送课表吗？`;
     if (typeof confirm === 'function') {

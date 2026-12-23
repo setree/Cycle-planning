@@ -141,6 +141,9 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
     if (carbBottles < bottlesTotal || effectiveDrinkCarb < drinkCarb) {
       drinkCarbCapped = true;
     }
+    // NU-R1: Always re-scale sodium once using final effectiveDrinkCarb after both osmolality and budget capping
+    effectiveDrinkNa = Math.round(drinkNa * (effectiveDrinkCarb / drinkCarb));
+    drinkNaScaled = effectiveDrinkCarb < drinkCarb;
   } else if (drinkNa > 0) {
     // Pure electrolyte powder (0g carb, >0mg sodium)
     mixedBottles = bottlesTotal;

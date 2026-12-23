@@ -612,7 +612,7 @@ const prioTrimBtn = document.getElementById('btn-adj-prio-trim');
 if (prioTrimBtn) {
   prioTrimBtn.addEventListener('click', () => {
     const wk = getActiveWeek();
-    if (!wk) return;
+    if (!wk || wk.locked) return;
     pushUndoSnapshot(wk);
     const dropped = dropLowestPrioritySessions(wk, 1);
     if (dropped.length) {
@@ -625,7 +625,7 @@ if (prioTrimBtn) {
 }
 document.getElementById('btn-adj-undo').addEventListener('click', () => {
   const wk = getActiveWeek();
-  if (!wk) return;
+  if (!wk || wk.locked) return;
   document.getElementById('adj-week-label').textContent = wk.weekNum;
   const stack = (STATE.undoByWeek && STATE.undoByWeek[wk.weekNum]) || [];
   if (!stack.length) { toast('本周暂无可撤销的操作', 'info'); return; }
@@ -634,12 +634,13 @@ document.getElementById('btn-adj-undo').addEventListener('click', () => {
 });
 document.getElementById('btn-adj-reset-week').addEventListener('click', () => {
   const wk = getActiveWeek();
-  if (!wk) return;
+  if (!wk || wk.locked) return;
   document.getElementById('adj-week-label').textContent = wk.weekNum;
   if (!wk.originalDays) { toast('未找到本周初始快照', 'warn'); return; }
   openModal(`恢复第 ${wk.weekNum} 周初始课表`, '<p class="text-xs text-slate-300">将撤销本周所有的换课、跳课、顺延与组数/Z2 微调，恢复为生成时的原始排课。</p>', [
     { label: '取消' },
     { label: '确认恢复', cls: 'px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white', onClick: () => {
+      if (wk.locked) return;
       pushUndoSnapshot(wk);
       wk.days = JSON.parse(JSON.stringify(wk.originalDays));
       saveState(); renderAll(); toast(`已恢复第 ${wk.weekNum} 周初始课表`, 'ok');

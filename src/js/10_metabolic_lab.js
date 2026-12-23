@@ -376,7 +376,9 @@ function computeDurabilitySim(opts = {}) {
   const ftp = Math.max(50, Number(opts.ftp) > 0 ? Number(opts.ftp) : 180);
   const powerPct = Math.max(50, Math.min(100, Number(opts.powerPct) || 75));
   const exoDualSource = opts.exoDualSource !== undefined ? !!opts.exoDualSource : true;
-  const exoCap = exoDualSource ? 90 : 60;
+  const hasRatio = opts.exoDualRatio !== null && opts.exoDualRatio !== undefined && Number.isFinite(Number(opts.exoDualRatio));
+  const clampedDualRatio = hasRatio ? Math.max(0, Math.min(1, Number(opts.exoDualRatio))) : null;
+  const exoCap = clampedDualRatio !== null ? Math.round(60 + 30 * clampedDualRatio) : (exoDualSource ? 90 : 60);
   const rawExo = Math.max(0, Number(opts.exoCarbPerHr) || 0);
   const cappedExoPerHr = Math.min(exoCap, rawExo);
   const loading = ['depleted', 'normal', 'full'].includes(opts.loading) ? opts.loading : 'normal';
@@ -635,6 +637,7 @@ function renderMetabolicLab(allowChart = false) {
     powerPct: dSimState.powerPct,
     exoCarbPerHr: dSimState.exoCarbPerHr,
     exoDualSource: dSimState.exoDualSource,
+    exoDualRatio: dSimState.exoDualRatio,
     loading: dSimState.loading,
     mealGap: dSimState.mealGap,
     phenotype: dSimState.phenotype

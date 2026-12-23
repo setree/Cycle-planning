@@ -1,4 +1,4 @@
-# CP (Cycle planning) (v0.1.9.4)
+# CP (Cycle planning) (v0.1.9.5)
 
 单文件、零后端、纯前端的骑行 + 射箭自适应训练规划系统，基于 Intervals.icu、佳明数据体系与智能骑行台工作流。
 
@@ -23,6 +23,6 @@ node tests/regression.mjs
   - `src/templates/`：`shell_head.html`、`shell_nav.html`、`tab_*.html`、`shell_footer.html`
   - `src/js/`：`01_state_injury.js` ~ `16_init_selftest.js`（按执行顺序连续切分，零重排）
 - `data/riduck_workout_catalog.json`：136 堂课程库数据源（133 Riduck + 3 户外课）
-- `dist/cad_planning.html`：编译生成的单文件应用（v0.1.9.4，**严禁手改**）
+- `dist/cad_planning.html`：编译生成的单文件应用（v0.1.9.5，**严禁手改**）
 - `tests/regression.mjs`：自动化回归测试（自检、30 组排课矩阵、射箭 A-TSS、云端续写、AI 边界护栏、补给计算引擎、数据分析 4 子 Tab / HRDC v2 / 双轨乳酸与 Mader 启发式模拟 / 糖原启发式教学模拟 / 伤痛三级拦截）
 - `docs/`：历史架构白皮书、射箭模块设计说明、开源对标与审阅报告
