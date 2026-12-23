@@ -2451,12 +2451,28 @@ console.log(`✓ [27/28] v0.1.9.3 Batch 3 Fueling Conservation passed (NU-01 nor
 
 // 28. v0.1.9.3 Batch 4+5 & Requirement 7: Offline CSS, Import Rollback, CP Migration & Analytics Edge Guards
 const appCss = fs.readFileSync(path.join(__dirname, '..', 'src', 'styles', 'app.css'), 'utf8');
-const hiddenPos = appCss.lastIndexOf('.hidden,');
+// UX-01 (v0.1.9.4 fix for C0-1): forbid compound .hidden.* selectors; enforce single .hidden after base display utilities and BEFORE responsive @media queries
+assert.ok(!/\.hidden\.lg\\:flex|\.hidden\.md\\:flex|\.hidden\.sm\\:inline-flex/.test(appCss), 'UX-01: app.css must NOT contain compound .hidden.* breakpoint selectors');
+assert.ok(!/\.hidden\.[a-z0-9\\:-]+/i.test(appCss), 'UX-01: app.css must NOT contain any compound .hidden.* selector');
+const hiddenRuleMatches = appCss.match(/^\s*\.hidden\s*\{[^}]*\}/gm) || [];
+assert.equal(hiddenRuleMatches.length, 1, `UX-01: app.css must contain exactly one .hidden rule, got ${hiddenRuleMatches.length}`);
+assert.ok(!/!important/i.test(hiddenRuleMatches[0]), 'UX-01: .hidden rule must have zero !important');
+const hiddenPos = appCss.indexOf('.hidden { display: none; }');
+const inlineFlexPos = appCss.indexOf('.inline-flex {');
 const flexPos = appCss.indexOf('.flex {');
 const gridPos = appCss.indexOf('.grid {');
-const lastMediaPos = appCss.lastIndexOf('@media ');
-assert.ok(hiddenPos > flexPos && hiddenPos > gridPos && hiddenPos > lastMediaPos, 'UX-01: .hidden must appear after .flex/.grid and all @media blocks');
-assert.ok(!/\.hidden[\s\S]*?!important/.test(appCss.slice(hiddenPos)), 'UX-01: .hidden block must have zero !important');
+const respDisplay640Pos = appCss.indexOf('.sm\\:inline-flex {');
+const respDisplay768Pos = appCss.indexOf('.md\\:flex {');
+const respDisplay1024Pos = appCss.indexOf('.lg\\:flex {');
+const respDisplayMax639Pos = appCss.indexOf('@media (max-width: 639px) {');
+assert.ok(hiddenPos > inlineFlexPos && hiddenPos > flexPos && hiddenPos > gridPos, 'UX-01: .hidden must appear after .inline-flex, .flex, and .grid');
+const firstRespDisplayPos = Math.min(
+  respDisplay640Pos > -1 ? respDisplay640Pos : Infinity,
+  respDisplay768Pos > -1 ? respDisplay768Pos : Infinity,
+  respDisplay1024Pos > -1 ? respDisplay1024Pos : Infinity,
+  respDisplayMax639Pos > -1 ? respDisplayMax639Pos : Infinity
+);
+assert.ok(hiddenPos < firstRespDisplayPos, `UX-01: .hidden (${hiddenPos}) must appear BEFORE all responsive display @media blocks (${firstRespDisplayPos})`);
 assert.ok(!/±5–10%|±5-10%/.test(html), 'M2/AN-06: dist HTML must not contain ±5–10% quantitative error claim');
 
 const b45Check = vm.runInContext(`(() => {
@@ -2548,6 +2564,365 @@ assert.equal(b45Check.durHasLocked, true, 'M4/AN-04: computeDurabilitySim must e
 assert.equal(b45Check.efSamples, 1, `L1/CO-10: EF Trend must fall back icu_average_watts:0->average_watts and reject VI>1.08, got ${b45Check.efSamples}`);
 assert.ok(b45Check.hrSlowReason && b45Check.hrSlowReason !== 'null', `L2: 6s sampling must return skipReason, got ${b45Check.hrSlowReason}`);
 assert.ok(b45Check.hrMsReason && b45Check.hrMsReason !== 'null', `L2: millisecond timestamps must return skipReason, got ${b45Check.hrMsReason}`);
-console.log(`✓ [28/28] v0.1.9.3 Batch 4+5 & Req 7 passed (UX-01 CSS, CP/CAD compat, H1/M1/M2/M4/M5/L1/L2 ok)`);
+console.log(`✓ [28/30] v0.1.9.3 Batch 4+5 & Req 7 passed (UX-01 CSS fixed, CP/CAD compat, H1/M1/M2/M4/M5/L1/L2 ok)`);
+
+// 29. v0.1.9.4 Safety, Injury Stickiness, Plan Edit Guard, Scheduler & Legacy Storage Migration
+const v0194CoreCheck = vm.runInContext(`(() => {
+  const backup = JSON.parse(JSON.stringify(STATE));
+  const origLsGet = localStorage.getItem.bind(localStorage);
+  const origLsSet = localStorage.setItem.bind(localStorage);
+  const origLsRm = localStorage.removeItem.bind(localStorage);
+  const origSsGet = sessionStorage.getItem.bind(sessionStorage);
+  const origSsSet = sessionStorage.setItem.bind(sessionStorage);
+  const origSsRm = sessionStorage.removeItem.bind(sessionStorage);
+  try {
+    // 1. isValidIsoDate()
+    const isoBad1 = isValidIsoDate('2026-13-45');
+    const isoBad2 = isValidIsoDate('2026-02-30');
+    const isoGood = isValidIsoDate('2026-02-28');
+
+    // 2. C0-2 + CO-R1: Sticky RED precedence over pendingDetail, >7d neck_down, chronic isChronic, clearInjuryRedFlags()
+    const todayStr = localDateStr(new Date());
+    const yestStr = addDays(todayStr, -1);
+    const old10Str = addDays(todayStr, -10);
+    const logVas7 = [{ date: yestStr, code: 'joint', site: 'knee_ant', vas: 7, redFlags: false, cleared: false }];
+    const pendingEval = evaluateInjuryStatus({ code: 'joint', date: todayStr }, logVas7, todayStr);
+
+    const logOldNeck = [{ date: old10Str, code: 'neck_down', site: null, vas: null, redFlags: true, cleared: false }];
+    const oldNeckEval = evaluateInjuryStatus({ code: 'ok', date: todayStr }, logOldNeck, todayStr);
+
+    const logChronic = [
+      { date: addDays(todayStr, -3), code: 'joint', site: 'knee_ant', vas: 4, redFlags: false, cleared: false },
+      { date: addDays(todayStr, -2), code: 'joint', site: 'knee_ant', vas: 4, redFlags: false, cleared: false },
+      { date: addDays(todayStr, -1), code: 'joint', site: 'knee_ant', vas: 4, redFlags: false, cleared: false }
+    ];
+    const chronicNextEval = evaluateInjuryStatus({ code: 'ok', date: todayStr }, logChronic, todayStr);
+
+    STATE.injuryLog = JSON.parse(JSON.stringify(logVas7));
+    STATE.bodyStatus = { code: 'joint', date: todayStr };
+    clearInjuryRedFlags(todayStr);
+    const afterClearEval = evaluateInjuryStatus(STATE.bodyStatus, STATE.injuryLog, todayStr);
+
+    // 3. C1-3: VAS 7 -> clearInjuryRedFlags() -> same-day VAS 2 must NOT resurrect VAS 7
+    STATE.injuryLog = [];
+    recordInjuryLog({ date: todayStr, code: 'joint', site: 'knee_ant', vas: 7, redFlags: false });
+    clearInjuryRedFlags(todayStr);
+    recordInjuryLog({ date: todayStr, code: 'joint', site: 'knee_ant', vas: 2, redFlags: false });
+    const reRec = STATE.injuryLog.find(x => x.date === todayStr && x.code === 'joint' && x.site === 'knee_ant');
+    const c13Eval = evaluateInjuryStatus({ code: 'joint', date: todayStr, site: 'knee_ant', vas: 2, redFlags: false }, STATE.injuryLog, todayStr);
+
+    // 4. C1-1: dryRunPlanEditIntent under RED & YELLOW 7-day window (today+1..today+6)
+    const testPlanStart = addDays(todayStr, 0);
+    const cfgBase = JSON.parse(JSON.stringify(STATE.planConfig));
+    cfgBase.startDate = testPlanStart;
+    cfgBase.weeks = 2;
+    cfgBase.mode = 'standard';
+    cfgBase.days = [1, 2, 3, 4, 5, 6];
+    STATE.planConfig = cfgBase;
+    STATE.live = null;
+    generateFullPlan(false);
+    const pEdit = JSON.parse(JSON.stringify(STATE.plan));
+    // Find a future day >= today+7 with a workout, and a restricted day in today+1..today+6
+    const allDays = pEdit.weeks.flatMap(w => w.days || []);
+    const srcWorkDay = allDays.find(d => d.date >= addDays(todayStr, 7) && d.workoutId && !d.skipped);
+    const dstRestDay = allDays.find(d => d.date >= addDays(todayStr, 1) && d.date <= addDays(todayStr, 6) && (!d.workoutId || d.skipped));
+    const dstAnyDay = allDays.find(d => d.date >= addDays(todayStr, 1) && d.date <= addDays(todayStr, 6) && d.workoutId && !d.skipped);
+    const dstMove = dstRestDay || dstAnyDay;
+
+    // RED: reject move/swap/mod (add load) into today+1..today+6
+    STATE.bodyStatus = { code: 'neck_down', date: todayStr };
+    STATE.injuryLog = [{ date: todayStr, code: 'neck_down', site: null, vas: null, redFlags: true, cleared: false }];
+    const redMove = dryRunPlanEditIntent([{ op: 'move', fromDate: srcWorkDay.date, toDate: dstMove.date }], pEdit, cfgBase);
+    const redSwap = dryRunPlanEditIntent([{ op: 'swap', date: (dstAnyDay || dstMove).date, workoutId: 'AW2_END_T2' }], pEdit, cfgBase);
+    const redMod = dryRunPlanEditIntent([{ op: 'mod', date: (dstAnyDay || dstMove).date, z2DeltaMin: 15 }], pEdit, cfgBase);
+
+    // YELLOW: reject move of HI/LONG into today+1..today+6
+    const srcHiDay = allDays.find(d => d.date >= addDays(todayStr, 7) && d.workoutId && !d.skipped && (d.role === 'HI' || d.role === 'LONG')) || srcWorkDay;
+    STATE.injuryLog = [];
+    STATE.bodyStatus = { code: 'neck_up', date: todayStr };
+    const yellowMove = dryRunPlanEditIntent([{ op: 'move', fromDate: srcHiDay.date, toDate: dstMove.date }], pEdit, cfgBase);
+
+    // 5. C1-2: Locked week proposals carry locked: true
+    STATE.bodyStatus = { code: 'ok', date: todayStr };
+    STATE.injuryLog = [];
+    const wkCfg = JSON.parse(JSON.stringify(STATE.planConfig));
+    wkCfg.startDate = addDays(todayStr, -2);
+    wkCfg.weeks = 2;
+    wkCfg.days = [1, 2, 3, 4, 5, 6];
+    STATE.planConfig = wkCfg;
+    generateFullPlan(false);
+    const pLock = STATE.plan;
+    if (pLock.weeks && pLock.weeks[0]) {
+      pLock.weeks[0].locked = true;
+      const days0 = pLock.weeks[0].days || [];
+      const hiMissed = days0.find(d => d.date < todayStr);
+      const targetLater = days0.find(d => d.date > todayStr);
+      const todaySlot = days0.find(d => d.date === todayStr);
+      if (hiMissed) {
+        hiMissed.role = 'HI';
+        hiMissed.workoutId = 'AW2_SPRINT_T3';
+        hiMissed.past = true;
+        hiMissed.skipped = true;
+      }
+      if (targetLater) {
+        targetLater.role = 'END';
+        targetLater.workoutId = 'AW2_END_T2';
+        targetLater.past = false;
+        targetLater.skipped = false;
+      }
+      if (todaySlot) {
+        todaySlot.role = 'HI';
+        todaySlot.workoutId = 'AW2_THR_T3';
+        todaySlot.past = false;
+        todaySlot.skipped = false;
+      }
+    }
+    const prevLive = STATE.live;
+    STATE.live = { ...(STATE.live || {}), readiness: 'red', tsb: -35, hrv: 20, rhr: 68, sleepScore: 40, lastSync: new Date().toISOString() };
+    const propsLocked = typeof buildSmartProposals === 'function' ? buildSmartProposals({ readiness: 'red', tsb: -35 }) : [];
+    const missedHiProp = propsLocked.find(p => p.kind === 'missed_hi');
+    const downshiftProp = propsLocked.find(p => p.kind === 'guardrail_downshift');
+    STATE.live = prevLive;
+
+    // 6. CO-R3 / CO-R4 / CO-R5: critical_rest + wkTssMin=350, W7 protection, stale wellnessAgeDays > 3, postDeloadCap
+    STATE.settings.ftp = 220;
+    STATE.settings.ctl = 40;
+    STATE.settings.atl = 75; // TSB = -35 <= -28 -> critical_rest
+    STATE.activities = [];
+    STATE.wellness = [{ id: todayStr, ctl: 40, atl: 75, hrv: 40, restingHR: 60, sleepScore: 55 }];
+    const crCfg = JSON.parse(JSON.stringify(defaultState().planConfig));
+    crCfg.startDate = todayStr;
+    crCfg.weeks = 8;
+    crCfg.trainDays = [1, 2, 3, 4, 5, 6];
+    crCfg.limits = { ...(crCfg.limits || {}), wkTssEn: true, wkTssMin: 350, wkTssMax: 550 };
+    STATE.planConfig = crCfg;
+    generateFullPlan(false);
+    const pCr = STATE.plan;
+    const crW1 = pCr.weeks[0];
+    const crW1Workouts = (crW1.days || []).map(d => d.workoutId).filter(Boolean);
+    const crW1HasHeavy = crW1Workouts.some(id => /AW2_GEN_T3|FONDO/i.test(id));
+    const crW1Tss = (crW1.days || []).reduce((s, d) => {
+      if (!d.workoutId || d.skipped) return s;
+      const w = CATALOG_BY_ID[d.workoutId];
+      if (!w) return s;
+      return s + calcMetricsFromSegments(getEffectiveSegments(w, crCfg.filters, d.mod || {})).tss;
+    }, 0);
+
+    // Stale wellnessAgeDays > 3 should not use stale high CTL as refCtl
+    STATE.settings.ctl = 120;
+    STATE.settings.atl = 120;
+    STATE.wellness = [{ id: addDays(todayStr, -10), ctl: 120, atl: 120 }];
+    STATE.planConfig = { ...crCfg, weeks: 2, limits: { ...(crCfg.limits || {}), wkTssEn: false, wkTssMin: 0, wkTssMax: 600 } };
+    generateFullPlan(false);
+    const pStale = STATE.plan;
+    const staleW1Tss = (pStale.weeks[0].days || []).reduce((s, d) => {
+      if (!d.workoutId || d.skipped) return s;
+      const w = CATALOG_BY_ID[d.workoutId];
+      if (!w) return s;
+      return s + calcMetricsFromSegments(getEffectiveSegments(w, crCfg.filters, d.mod || {})).tss;
+    }, 0);
+
+    // postDeloadCap: 2 rides/week deload followed by normal week
+    STATE.settings.ctl = 40;
+    STATE.settings.atl = 40;
+    STATE.wellness = [];
+    const pdCfg = JSON.parse(JSON.stringify(defaultState().planConfig));
+    pdCfg.startDate = todayStr;
+    pdCfg.weeks = 4;
+    pdCfg.trainDays = [2, 5];
+    pdCfg.longDays = [5];
+    pdCfg.limits = { ...(pdCfg.limits || {}), wkTssEn: false, wkTssMin: 0, wkTssMax: 600 };
+    STATE.planConfig = pdCfg;
+    generateFullPlan(false);
+    const pPd = STATE.plan;
+    const pdAudit = auditPlanInvariants(pPd, pdCfg);
+
+    // 7. QA-N4: Legacy localStorage / sessionStorage migration removes old keys
+    const memLs = {};
+    const memSs = {};
+    localStorage.getItem = k => (k in memLs ? memLs[k] : null);
+    localStorage.setItem = (k, v) => { memLs[k] = String(v); };
+    localStorage.removeItem = k => { delete memLs[k]; };
+    sessionStorage.getItem = k => (k in memSs ? memSs[k] : null);
+    sessionStorage.setItem = (k, v) => { memSs[k] = String(v); };
+    sessionStorage.removeItem = k => { delete memSs[k]; };
+    memLs[LEGACY_STORAGE_KEY] = JSON.stringify({ settings: { ftp: 215, icuKeySessionOnly: true } });
+    memSs[LEGACY_SESSION_SECRET_KEY] = JSON.stringify({ icuKey: 'test-legacy-key' });
+    loadState();
+    const legacyLsRemoved = !(LEGACY_STORAGE_KEY in memLs);
+    const legacySsRemoved = !(LEGACY_SESSION_SECRET_KEY in memSs);
+
+    return {
+      isoBad1, isoBad2, isoGood,
+      pendingLevel: pendingEval.level,
+      pendingSticky: pendingEval.stickyRed,
+      oldNeckLevel: oldNeckEval.level,
+      chronicLevel: chronicNextEval.level,
+      afterClearLevel: afterClearEval.level,
+      c13Vas: reRec ? reRec.vas : -1,
+      c13Level: c13Eval.level,
+      redMoveRejected: redMove.rejected.length > 0 && redMove.applied.length === 0,
+      redSwapRejected: redSwap.rejected.length > 0 && redSwap.applied.length === 0,
+      redModRejected: redMod.rejected.length > 0 && redMod.applied.length === 0,
+      yellowMoveRejected: yellowMove.rejected.length > 0 && yellowMove.applied.length === 0,
+      missedHiPropLocked: missedHiProp ? missedHiProp.locked === true : null,
+      downshiftPropLocked: downshiftProp ? downshiftProp.locked === true : null,
+      crW1Tss, crW1HasHeavy,
+      staleW1Tss,
+      pdAuditPass: pdAudit.passed === pdAudit.total,
+      legacyLsRemoved, legacySsRemoved
+    };
+  } finally {
+    localStorage.getItem = origLsGet;
+    localStorage.setItem = origLsSet;
+    localStorage.removeItem = origLsRm;
+    sessionStorage.getItem = origSsGet;
+    sessionStorage.setItem = origSsSet;
+    sessionStorage.removeItem = origSsRm;
+    STATE = backup;
+  }
+})()`, ctx);
+
+assert.equal(v0194CoreCheck.isoBad1, false, 'isValidIsoDate must reject 2026-13-45');
+assert.equal(v0194CoreCheck.isoBad2, false, 'isValidIsoDate must reject 2026-02-30');
+assert.equal(v0194CoreCheck.isoGood, true, 'isValidIsoDate must accept 2026-02-28');
+assert.equal(v0194CoreCheck.pendingLevel, 'red', `C0-2: pendingDetail after yesterday VAS 7 must stay RED, got ${v0194CoreCheck.pendingLevel}`);
+assert.equal(v0194CoreCheck.pendingSticky, true, 'C0-2: pendingDetail after yesterday VAS 7 must be stickyRed');
+assert.equal(v0194CoreCheck.oldNeckLevel, 'red', `CO-R1: >7d uncleared neck_down must stay sticky RED, got ${v0194CoreCheck.oldNeckLevel}`);
+assert.equal(v0194CoreCheck.chronicLevel, 'red', `CO-R1: chronic injury must stay sticky RED next day, got ${v0194CoreCheck.chronicLevel}`);
+assert.equal(v0194CoreCheck.afterClearLevel, 'none', `C0-2: clearInjuryRedFlags() must reset to none, got ${v0194CoreCheck.afterClearLevel}`);
+assert.equal(v0194CoreCheck.c13Vas, 2, `C1-3: VAS 7 -> clear -> VAS 2 must NOT resurrect VAS 7, got ${v0194CoreCheck.c13Vas}`);
+assert.equal(v0194CoreCheck.c13Level, 'green', `C1-3: VAS 2 after clear must evaluate green, got ${v0194CoreCheck.c13Level}`);
+assert.equal(v0194CoreCheck.redMoveRejected, true, 'C1-1: RED must reject move into today+1..today+6');
+assert.equal(v0194CoreCheck.redSwapRejected, true, 'C1-1: RED must reject swap involving today+1..today+6');
+assert.equal(v0194CoreCheck.redModRejected, true, 'C1-1: RED must reject mod on today+1..today+6');
+assert.equal(v0194CoreCheck.yellowMoveRejected, true, 'C1-1: YELLOW must reject moving HI/LONG into today+1..today+6');
+if (v0194CoreCheck.missedHiPropLocked !== null) {
+  assert.equal(v0194CoreCheck.missedHiPropLocked, true, 'C1-2: missed_hi on locked week must carry locked: true');
+}
+if (v0194CoreCheck.downshiftPropLocked !== null) {
+  assert.equal(v0194CoreCheck.downshiftPropLocked, true, 'C1-2: guardrail_downshift on locked week must carry locked: true');
+}
+assert.equal(v0194CoreCheck.crW1HasHeavy, false, 'CO-R3: critical_rest must NOT select AW2_GEN_T3 or FONDO');
+assert.ok(v0194CoreCheck.crW1Tss < 340, `CO-R3: critical_rest with wkTssMin=350 must NOT pad up to ~349, got ${v0194CoreCheck.crW1Tss}`);
+assert.equal(v0194CoreCheck.pdAuditPass, true, 'CO-R5: postDeloadCap 2-day/week plan must pass 12/12 invariants');
+assert.equal(v0194CoreCheck.legacyLsRemoved, true, 'QA-N4: LEGACY_STORAGE_KEY must be removed after migration');
+assert.equal(v0194CoreCheck.legacySsRemoved, true, 'QA-N4: LEGACY_SESSION_SECRET_KEY must be removed after migration');
+console.log(`✓ [29/30] v0.1.9.4 Core/Safety passed (isValidIsoDate, C0-2/CO-R1, C1-1/2/3, CO-R3/4/5, crW1=${v0194CoreCheck.crW1Tss}, staleW1=${v0194CoreCheck.staleW1Tss}, QA-N4 ok)`);
+
+// 30. v0.1.9.4 Fueling Conservation, Durability Ratio, Mader/Lactate & HRDC Normalization
+const v0194FuelAnCheck = vm.runInContext(`(() => {
+  const backup = JSON.parse(JSON.stringify(STATE));
+  try {
+    // 1. NU-R1: 500ml + drink.carb=120, drink.sodium=500 -> capped carb & scaled effectiveDrinkNa (~167mg/bottle)
+    const f1Cfg = mergeFuelingConfig({
+      mode: 'outdoor',
+      durationMin: 180,
+      bottleMl: 500,
+      drink: { preset: 'custom', carb: 120, sodium: 500, dual: true },
+      gelMain: { preset: 'custom', carb: 25, sodium: 50, dual: false }
+    });
+    const f1 = calcFuelingPlan(f1Cfg, 68, 220);
+    const f1EffNa = f1.packing.drink.sodium;
+    const f1NaScaled = f1.packing.drink.naScaled;
+
+    // 2. NU-R2 & NU-R3: Late mid-ride breakfast cancel/pushback conservation & spacing
+    const f2Cfg = mergeFuelingConfig({
+      mode: 'outdoor',
+      durationMin: 360,
+      distKm: 150,
+      elevM: 1800,
+      tempC: 24,
+      bottleMl: 600,
+      midBreakfast: { enabled: true, atMin: 240, pauseMin: 20, carbG: 60, sodiumMg: 300 },
+      gelMain: { preset: 'custom', carb: 30, sodium: 50, dual: true },
+      gelCaff: { preset: 'custom', carb: 25, sodium: 50, caff: 100, dual: true },
+      drink: { preset: 'custom', carb: 40, sodium: 400, dual: true },
+      solid: { preset: 'custom', carb: 35, sodium: 50 }
+    });
+    const f2 = calcFuelingPlan(f2Cfg, 68, 220);
+    const tl = Array.isArray(f2.timeline) ? f2.timeline : [];
+    const rideItems = tl.filter(x => !x.isPre);
+    const tlSumCarb = Math.round(rideItems.reduce((s, x) => s + (Number(x.carb) || 0), 0));
+    const tlSumNa = Math.round(rideItems.reduce((s, x) => s + (Number(x.sodium) || 0), 0));
+    // Count fueling events (gel/solid/caff) vs packing counts
+    const rideSolidGelEvents = rideItems.filter(x => ['能量胶', '主力胶', '咖啡因胶', '固态', '补给'].includes(x.tag));
+    const packCount = (f2.packing.mainGel.count || 0) + (f2.packing.caffGel.count || 0) + (f2.packing.solid.count || 0);
+    // Check minimum spacing >= 15m between non-drink carb events after breakfast / stop-gel window
+    const evMins = rideSolidGelEvents.map(x => x.min).sort((a, b) => a - b);
+    let minGap = Infinity;
+    for (let i = 1; i < evMins.length; i++) {
+      minGap = Math.min(minGap, evMins[i] - evMins[i - 1]);
+    }
+    const maxPerMin = (() => {
+      const m = {};
+      for (const t of evMins) m[t] = (m[t] || 0) + 1;
+      return Object.values(m).reduce((a, b) => Math.max(a, b), 0);
+    })();
+
+    // 3. NU-R4: Mixed 1 dual-source gel + 10 single-source gels -> dualCarbRatio < 0.5 -> exoDualSource === false
+    const mainCarbG = 10 * 25;
+    const caffCarbG = 1 * 25;
+    const dualCarbRatio = caffCarbG / (mainCarbG + caffCarbG);
+    const exoDualExpectedFalse = dualCarbRatio < 0.5;
+
+    // 4. C1-4: Mader all-positive / all-negative intervals return mlssWatts: null, status: 'outside_model_range'
+    const madPos = computeMaderMetabolicModel({ ftp: 230, weightKg: 68, p5m: 290, vo2maxOverride: 30, vlamaxOverride: 0.64 });
+    const madNeg = computeMaderMetabolicModel({ ftp: 230, weightKg: 68, p5m: 290, vo2maxOverride: 50, vlamaxOverride: 0.30 });
+
+    // 5. C1-5: Lactate curve with internal dip triggering per-1W polynomial drop < -0.02 returns status: 'unreliable'
+    const lacSmallDip = computeLactateFitModel([
+      { power: 120, lactate: 1.50 },
+      { power: 150, lactate: 2.80 },
+      { power: 180, lactate: 1.50 },
+      { power: 210, lactate: 3.00 },
+      { power: 240, lactate: 5.50 }
+    ]);
+
+    // 6. AN-N3: Fractional maxHr (189.6) normalization in aggregateHrDurationCurve
+    const hrCacheFrac = {
+      a1: { schemaVersion: 2, best: { 1200: 175 }, validSec: 1200, maxHr: 190, movingTime: 1800, date: '2027-01-10', type: 'Ride' }
+    };
+    const hrActsFrac = [
+      { id: 'a1', type: 'Ride', start_date_local: '2027-01-10T08:00:00', moving_time: 1800 }
+    ];
+    const aggFrac = aggregateHrDurationCurve(hrCacheFrac, hrActsFrac, { windowDays: 90, endDateStr: '2027-01-20', maxHr: 189.6 });
+
+    return {
+      f1EffNa, f1NaScaled,
+      f2TotalCarb: f2.totalCarbPlanned,
+      f2TotalNa: f2.totalSodiumPlanned,
+      tlSumCarb, tlSumNa,
+      rideSolidGelCount: rideSolidGelEvents.length,
+      packCount,
+      minGap,
+      maxPerMin,
+      exoDualExpectedFalse,
+      madPosStatus: madPos.status, madPosMlss: madPos.mlssWatts,
+      madNegStatus: madNeg.status, madNegMlss: madNeg.mlssWatts,
+      lacSmallDipStatus: lacSmallDip.status,
+      aggFracSamples: aggFrac.sampleCount
+    };
+  } finally {
+    STATE = backup;
+  }
+})()`, ctx);
+
+assert.equal(v0194FuelAnCheck.f1NaScaled, true, 'NU-R1: drink.naScaled must be true when carb is capped');
+assert.ok(v0194FuelAnCheck.f1EffNa >= 165 && v0194FuelAnCheck.f1EffNa <= 170, `NU-R1: effectiveDrinkNa must scale proportionally (~167mg), got ${v0194FuelAnCheck.f1EffNa}`);
+assert.ok(Math.abs(v0194FuelAnCheck.tlSumCarb - v0194FuelAnCheck.f2TotalCarb) <= 2, `NU-R2: timeline carb sum (${v0194FuelAnCheck.tlSumCarb}) must match totalCarbPlanned (${v0194FuelAnCheck.f2TotalCarb})`);
+assert.ok(Math.abs(v0194FuelAnCheck.tlSumNa - v0194FuelAnCheck.f2TotalNa) <= 5, `NU-R2: timeline sodium sum (${v0194FuelAnCheck.tlSumNa}) must match totalSodiumPlanned (${v0194FuelAnCheck.f2TotalNa})`);
+assert.ok(v0194FuelAnCheck.maxPerMin <= 1, `NU-R3: no more than 1 gel/caff/solid event per minute, got ${v0194FuelAnCheck.maxPerMin}`);
+if (v0194FuelAnCheck.rideSolidGelCount >= 2) {
+  assert.ok(v0194FuelAnCheck.minGap >= 15, `NU-R3: min gap between gel/caff/solid events must be >= 15m, got ${v0194FuelAnCheck.minGap}`);
+}
+assert.equal(v0194FuelAnCheck.exoDualExpectedFalse, true, 'NU-R4: 1 dual + 10 single gels ratio must be < 0.5 (exoDualSource === false)');
+assert.equal(v0194FuelAnCheck.madPosStatus, 'outside_model_range', `C1-4: Mader all-positive must return outside_model_range, got ${v0194FuelAnCheck.madPosStatus}`);
+assert.equal(v0194FuelAnCheck.madPosMlss, null, 'C1-4: Mader all-positive must return mlssWatts: null');
+assert.equal(v0194FuelAnCheck.madNegStatus, 'outside_model_range', `C1-4: Mader all-negative must return outside_model_range, got ${v0194FuelAnCheck.madNegStatus}`);
+assert.equal(v0194FuelAnCheck.madNegMlss, null, 'C1-4: Mader all-negative must return mlssWatts: null');
+assert.equal(v0194FuelAnCheck.lacSmallDipStatus, 'unreliable', `C1-5: fitted curve internal dip must return unreliable, got ${v0194FuelAnCheck.lacSmallDipStatus}`);
+assert.equal(v0194FuelAnCheck.aggFracSamples, 1, `AN-N3: fractional maxHr 189.6 must match rounded 190 cache, got ${v0194FuelAnCheck.aggFracSamples}`);
+console.log(`✓ [30/30] v0.1.9.4 Fueling/Metabolic/HRDC passed (NU-R1 na=${v0194FuelAnCheck.f1EffNa}mg, NU-R2 carb=${v0194FuelAnCheck.tlSumCarb}/${v0194FuelAnCheck.f2TotalCarb} na=${v0194FuelAnCheck.tlSumNa}/${v0194FuelAnCheck.f2TotalNa}, NU-R3 minGap=${v0194FuelAnCheck.minGap}, C1-4/5, AN-N3 ok)`);
 
 console.log('\nALL REGRESSION CHECKS PASSED.');

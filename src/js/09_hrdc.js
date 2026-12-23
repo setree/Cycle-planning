@@ -160,7 +160,7 @@ function aggregateHrDurationCurve(cacheActs, activities, opts = {}) {
     if (!act) continue;
     // H1/AN-01: Strict per-entry fingerprint validation (schemaVersion, maxHr, movingTime, date, type)
     if (entry.schemaVersion !== 2) continue;
-    if ((Number(entry.maxHr) || 0) !== maxHrSetting) continue;
+    if ((Math.round(Number(entry.maxHr) || 0)) !== maxHrSetting) continue;
     const actMt = Math.round(Number(act.moving_time) || 0);
     if (Math.abs((Number(entry.movingTime) || 0) - actMt) > 5) continue;
     const actDate = String(act.start_date_local || '').slice(0, 10);
@@ -276,11 +276,11 @@ async function fetchAndComputeHrCurve(forceRefresh = false) {
     STATE.hrCurveCache.activities = {};
   }
   STATE.hrCurveCache.schemaVersion = 2;
-  const curMaxHr = Number(STATE.settings.maxHr) || 0;
+  const curMaxHr = Number(STATE.settings.maxHr) > 0 ? Math.round(Number(STATE.settings.maxHr)) : 0;
   const todo = candidates.filter(a => {
     const ent = STATE.hrCurveCache.activities[String(a.id)];
     if (!ent || !ent.best) return true;
-    return ent.schemaVersion !== 2 || (Number(ent.movingTime) || 0) !== (Number(a.moving_time) || 0) || (Number(ent.maxHr) || 0) !== curMaxHr;
+    return ent.schemaVersion !== 2 || (Number(ent.movingTime) || 0) !== (Number(a.moving_time) || 0) || Math.round(Number(ent.maxHr) || 0) !== curMaxHr;
   });
   if (!todo.length) {
     STATE.hrCurveCache.computedAt = new Date().toISOString();

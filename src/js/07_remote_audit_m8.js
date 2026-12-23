@@ -473,7 +473,7 @@ function auditPlanInvariants(plan = STATE.plan, cfg = STATE.planConfig) {
     if (hardDays.length > 3 || (!wk.isTaper && !wk.partial && sesCnt >= 4 && wkTss > 0 && (hardTss / wkTss) > 0.60)) {
       violations.hard_share_cap.push(`W${wk.weekNum}:${hardDays.length}堂/${Math.round(hardTss*100/Math.max(1,wkTss))}%`);
     }
-    if (!wk.isTaper && !wk.isDeload && !wk.partial && !wk.locked && sesCnt >= 6 && wkMin > 0 && (wkTss / (wkMin / 60)) > 65) {
+    if (!wk.isTaper && !wk.isDeload && !wk.partial && !wk.locked && sesCnt >= 4 && wkMin > 0 && (wkTss / (wkMin / 60)) > 65) {
       violations.hard_share_cap.push(`W${wk.weekNum}:密度${Math.round(wkTss / (wkMin / 60))}TSS/h>65`);
     }
     for (let i = 0; i < hardDays.length; i++) {
@@ -602,8 +602,8 @@ function buildPlanProposals() {
         proposals.push({ id: pid, kind: 'body_redflag', locked: isLocked, weekNum: curWk.weekNum, dayIdx: todayDay.dayIdx, bfAction: meta.action, title: meta.title, desc: meta.desc });
       }
     }
-    // CO-03: For active joint restriction, also check upcoming 7 days (excl. today) for HI/LONG sessions
-    if (bf === 'joint' && (inj.level === 'red' || inj.level === 'yellow')) {
+    // CO-03 + CO-R2: For active joint or neck_down restriction, also check upcoming 7 days (excl. today) for HI/LONG sessions
+    if ((bf === 'joint' || bf === 'neck_down') && (inj.level === 'red' || inj.level === 'yellow')) {
       const next7End = addDays(todayStr, 6);
       const upcomingRestricted = [];
       for (const wk of STATE.plan.weeks) {
@@ -619,7 +619,7 @@ function buildPlanProposals() {
           proposals.push({
             id: upPid, kind: 'injury_7d_advisory', locked: true, weekNum: curWk.weekNum, dayIdx: 0,
             title: `${inj.label} · 未来 7 天受限课提醒`,
-            desc: `未来 7 天内安排了 ${upcomingRestricted.length} 堂重点课：${upcomingRestricted.join('、')}。如疼痛未缓解，建议提前降载为轻松 Z1/Z2 或休整。`
+            desc: `未来 7 天内安排了 ${upcomingRestricted.length} 堂重点课：${upcomingRestricted.join('、')}。如症状未缓解，建议提前降载为轻松 Z1/Z2 或休整（提醒，未自动修改远期计划）。`
           });
         }
       }
@@ -638,10 +638,11 @@ function buildPlanProposals() {
         if (!dismissed.has(pid)) {
           const wName = (CATALOG_BY_ID[missedHi.workoutId] || {}).n || missedHi.workoutId;
           const dstName = targetDay.workoutId && CATALOG_BY_ID[targetDay.workoutId] ? `（将替换当日轻松课「${CATALOG_BY_ID[targetDay.workoutId].n}」）` : '';
+          const isLocked = !!curWk.locked;
           proposals.push({
-            id: pid, kind: 'missed_hi', weekNum: curWk.weekNum, fromIdx: missedHi.dayIdx, toIdx: targetDay.dayIdx,
-            title: '缺席核心课周内顺延建议',
-            desc: `检测到 ${DAY_NAMES[missedHi.dayIdx]} (${missedHi.date.slice(5)}) 的高强课「${wName}」未打卡，建议顺延至 ${DAY_NAMES[targetDay.dayIdx]} (${targetDay.date.slice(5)})${dstName}，保持高强间距 ≥48h。`
+            id: pid, kind: 'missed_hi', locked: isLocked, weekNum: curWk.weekNum, fromIdx: missedHi.dayIdx, toIdx: targetDay.dayIdx,
+            title: `缺席核心课周内顺延${isLocked ? '提醒（锁定周）' : '建议'}`,
+            desc: `检测到 ${DAY_NAMES[missedHi.dayIdx]} (${missedHi.date.slice(5)}) 的高强课「${wName}」未打卡，建议顺延至 ${DAY_NAMES[targetDay.dayIdx]} (${targetDay.date.slice(5)})${dstName}，保持高强间距 ≥48h。${isLocked ? ' 云端锁定周，请前往 Intervals.icu 手动调整。' : ''}`
           });
         }
       }
@@ -680,10 +681,11 @@ function buildPlanProposals() {
       const pid = `guard_down_${curWk.weekNum}_${todayHi.dayIdx}_${todayStr}`;
       if (!dismissed.has(pid)) {
         const reasons = (prod.guardrails || []).map(g => g.label).join(' / ') || prod.rLabel;
+        const isLocked = !!curWk.locked;
         proposals.push({
-          id: pid, kind: 'guardrail_downshift', weekNum: curWk.weekNum, dayIdx: todayHi.dayIdx,
-          title: '安全护栏触发 · 今日高强降阶建议',
-          desc: `触发信号：${reasons}。建议将今日高强课降阶为轻松有氧/恢复骑行，避免过度负荷。`
+          id: pid, kind: 'guardrail_downshift', locked: isLocked, weekNum: curWk.weekNum, dayIdx: todayHi.dayIdx,
+          title: `安全护栏触发 · 今日高强降阶${isLocked ? '提醒（锁定周）' : '建议'}`,
+          desc: `触发信号：${reasons}。建议将今日高强课降阶为轻松有氧/恢复骑行，避免过度负荷。${isLocked ? ' 云端锁定周，请前往 Intervals.icu 手动调整。' : ''}`
         });
       }
     }

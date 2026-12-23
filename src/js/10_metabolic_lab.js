@@ -96,8 +96,10 @@ function computeLactateFitModel(rawPoints) {
     return coeffs[0] + coeffs[1] * u + coeffs[2] * u * u + coeffs[3] * u * u * u;
   };
 
-  // V7 & M1/AN-02: Check dense grid for pathological overshoot (< 0 or > 25 mmol/L) or significant interior decline (oscillation)
+  // V7 & M1/AN-02 & C1-5: Check dense grid for pathological overshoot (< 0 or > 25 mmol/L) or interior decline (step drop or cumulative peak-to-trough drop)
   let prevGridY = null;
+  let peakY = -Infinity;
+  let hasInternalDrop = false;
   for (let p = minP; p <= maxP; p++) {
     const v = evalP(p);
     if (!Number.isFinite(v) || v < 0 || v > 25) {
@@ -108,11 +110,18 @@ function computeLactateFitModel(rawPoints) {
         points: pts, coeffs: null, r2: null, curve: [], lt1LogLog: null, lt1Base05: null, lt2ModDmax: null, obla2: null, obla4: null
       };
     }
-    if (prevGridY != null && (v - prevGridY) < -0.1) {
+    if (v > peakY) peakY = v;
+    const stepDrop = prevGridY != null ? (v - prevGridY) : 0;
+    const cumDrop = peakY - v;
+    if (cumDrop > 0.05 || (prevGridY != null && stepDrop < -0.005)) {
+      hasInternalDrop = true;
+      const detail = cumDrop > 0.05
+        ? `累计峰谷回落 -${cumDrop.toFixed(2)} mmol/L`
+        : `单瓦下降 Δ = ${stepDrop.toFixed(3)} mmol/L`;
       return {
         version: 'lactate_fit_v2',
         status: 'unreliable',
-        reason: `拟合曲线在 ${p}W 处出现显著内部下降（Δ = ${(v - prevGridY).toFixed(2)} mmol/L），存在振荡过拟合风险，不输出阈值结果`,
+        reason: `拟合曲线在 ${p}W 处出现内部下降（${detail}），存在振荡过拟合风险，不输出阈值结果`,
         points: pts, coeffs: null, r2: null, curve: [], lt1LogLog: null, lt1Base05: null, lt2ModDmax: null, obla2: null, obla4: null
       };
     }
@@ -309,10 +318,11 @@ function computeMaderMetabolicModel(opts = {}) {
     const ss = vLaSsAt(p, vlamax);
     const ox = vLaOxAt(p);
     const net = ss - ox;
-    if (mlssWatts == null) {
-      if (Math.abs(net) <= 0.05) {
+    if (mlssWatts == null && prevNet != null) {
+      // C1-4: Only accept a true negative->positive zero crossing or saturation from negative to zero
+      if (prevNet < 0 && Math.abs(net) <= 1e-6) {
         mlssWatts = Math.round(p);
-      } else if (prevNet != null && prevNet <= 0 && net >= 0 && (net - prevNet) > 1e-9) {
+      } else if (prevNet <= 0 && net >= 0 && prevNet !== net && (net - prevNet) > 1e-9) {
         mlssWatts = Math.round(prevP + (p - prevP) * (-prevNet / (net - prevNet)));
       }
     }
@@ -639,7 +649,7 @@ function renderMetabolicLab(allowChart = false) {
     ? '>360m'
     : `${fmtBonk(durRes.bonkMinLow)}–${fmtBonk(durRes.bonkMinHigh)}`;
   setTxt('dur-kpi-window', winTxt);
-  setTxt('dur-kpi-mid', `中性估算 ${fmtBonk(durRes.bonkMinMid)}`);
+  setTxt('dur-kpi-mid', `目标强度参考值 · 中性估算 ${fmtBonk(durRes.bonkMinMid)}（受限阶段详见下方提示）`);
   setTxt('dur-kpi-limiter', durRes.limiter);
   const gainTxt = (durRes.bonkMinMid == null && durRes.noCarbBonkMid != null)
     ? `>+${360 - durRes.noCarbBonkMid} min`

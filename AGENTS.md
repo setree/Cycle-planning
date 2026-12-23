@@ -1,6 +1,6 @@
-# CP (Cycle planning) (v0.1.9.3) — Antigravity 架构交接书与开发规则
+# CP (Cycle planning) (v0.1.9.4) — Antigravity 架构交接书与开发规则
 
-本项目是 **CP (Cycle planning)（当前版本 v0.1.9.3）**：单文件、零后端、纯前端的骑行 + 射箭自适应训练规划系统，直连 Intervals.icu API，基于佳明数据体系与智能骑行台，支持室内外骑行、补给计算器、本周海报截图分享与反曲/复合弓射箭跨项负荷管理。
+本项目是 **CP (Cycle planning)（当前版本 v0.1.9.4）**：单文件、零后端、纯前端的骑行 + 射箭自适应训练规划系统，直连 Intervals.icu API，基于佳明数据体系与智能骑行台，支持室内外骑行、补给计算器、本周海报截图分享与反曲/复合弓射箭跨项负荷管理。
 
 ## 一、五条开发铁律（修改前必读）
 
@@ -98,7 +98,7 @@ src/
 - `sanitizeLactateTests(arr)`：v0.1.9.2 共享乳酸样本清洗函数（仅保留有限 `50–600 W` / `0.4–20 mmol/L` 有效条目，防止 DOM XSS 与空指针）
 - `computeActivityHrCurve(hrArr, timeArr, opts)` / `aggregateHrDurationCurve(cacheActs, activities, opts)`：v0.1.9.2 HRDC v2（真实时间戳 1Hz 重采样、固定宽生理边界 `[20, 250]`、缓存 schema v2 指纹失效、排除幽灵活动、阈值努力门槛 LTHR 推算）
 - `computeLactateFitModel(rawPoints)` / `computeMaderMetabolicModel(opts)` / `computeDurabilitySim(opts)`：v0.1.9.2 代谢与耐久实验室（≥5 点与病态过冲护栏、Mader 无平衡根返回 `outside_model_range`、扁平 PDC 仅看 `!vlaOvr`、糖原动态功率与外源糖守恒）
-- `evaluateInjuryStatus(bodyStatus, injuryLog, todayStr)` / `getInjuryChronicStatus(injuryLog, site, todayStr)` / `recordInjuryLog(entry)` / `clearInjuryRedFlags(todayStr)` / `sanitizeInjuryLog(arr)` / `sanitizeBodyStatus(bs)`：v0.1.9.3 骑行高频伤痛三级拦截、严格清洗与原型键防护、粘性 RED + 恢复确认、30 天日志与慢性劳损按去重日期统计，联动 `buildPlanProposals()`（锁定周提示、7日受限提醒与 P0 `missed_hi` 抑制）与 `DecisionPacket.injuryContext`
+- `isValidIsoDate(s)` / `evaluateInjuryStatus(bodyStatus, injuryLog, todayStr)` / `getInjuryChronicStatus(injuryLog, site, todayStr)` / `recordInjuryLog(entry)` / `clearInjuryRedFlags(todayStr)` / `sanitizeInjuryLog(arr)` / `sanitizeBodyStatus(bs)`：v0.1.9.4 骑行高频伤痛三级拦截、UTC 往返日历校验与原型键防护、粘性 RED（无 7 日自动过期、优先于 `pendingDetail`、含慢性劳损）+ 显式恢复确认、同日已清除记录不复活、AI 7 日恢复窗门禁、锁定周去死按钮与推送前红灯阻断
 - `zoneSec(z)`：v0.1.9.3 共享分区时长适配器（兼容数值秒数组与 `{secs}` 对象）
 - `switchAnalyticsSubtab(subtab)` / `renderAnalyticsTab()`：数据分析 4 子 Tab（体能与负荷 / 功率档案 / 心率与效率 / 代谢与耐久）与惰性 Chart.js 渲染
 - `calcArcheryLoad(o)`：射箭 A-TSS 四分量计算

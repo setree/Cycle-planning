@@ -640,7 +640,8 @@ function dryRunPlanEditIntent(intent, plan = STATE.plan, cfg = STATE.planConfig)
   }
   const isRed = decision.verdict.code === 'RED' || inj.level === 'red';
   const isYellow = !isRed && (decision.verdict.code === 'YELLOW' || inj.level === 'yellow');
-  const isRestrictedDate = dt => dt === todayStr;
+  const restrictEnd = addDays(todayStr, 6);
+  const isRestrictedDate = dt => dt >= todayStr && dt <= restrictEnd;
   const isHardRoleOrW = (role, w) => role === 'HI' || role === 'LONG' || (w && (w.int === 'HIGH' || (w.realDm || w.dm) >= 105));
   const beforeAudit = auditPlanInvariants(plan, cfg);
   const clone = JSON.parse(JSON.stringify(plan));
@@ -677,10 +678,12 @@ function dryRunPlanEditIntent(intent, plan = STATE.plan, cfg = STATE.planConfig)
       const srcW = src.d.workoutId ? CATALOG_BY_ID[src.d.workoutId] : null;
       const dstW = dst.d.workoutId ? CATALOG_BY_ID[dst.d.workoutId] : null;
       if (isRed && ((isRestrictedDate(dst.d.date) && srcHasWork) || (isRestrictedDate(src.d.date) && dstHasWork))) {
-        rejected.push(`健康红灯（${decision.verdict.label}）：禁止将训练移入受限日 ${todayStr}，仅允许跳过/休息`); continue;
+        const hitDt = isRestrictedDate(dst.d.date) ? dst.d.date : src.d.date;
+        rejected.push(`健康红灯（${decision.verdict.label}）：禁止将训练移入 7 日恢复窗受限日 ${hitDt}（${todayStr}~${restrictEnd}），仅允许跳过/休息`); continue;
       }
       if (isYellow && ((isRestrictedDate(dst.d.date) && srcHasWork && isHardRoleOrW(src.d.role, srcW)) || (isRestrictedDate(src.d.date) && dstHasWork && isHardRoleOrW(dst.d.role, dstW)))) {
-        rejected.push(`健康黄灯（${decision.verdict.label}）：禁止将 HI/LONG 高强或长骑移入受限日 ${todayStr}`); continue;
+        const hitDt = isRestrictedDate(dst.d.date) ? dst.d.date : src.d.date;
+        rejected.push(`健康黄灯（${decision.verdict.label}）：禁止将 HI/LONG 高强或长骑移入 7 日恢复窗受限日 ${hitDt}（${todayStr}~${restrictEnd}）`); continue;
       }
       const beforeS = dayBrief(src.d), beforeD = dayBrief(dst.d);
       const tmp = { workoutId: dst.d.workoutId, role: dst.d.role, mod: { ...(dst.d.mod || {}) }, skipped: !!dst.d.skipped };
@@ -703,7 +706,10 @@ function dryRunPlanEditIntent(intent, plan = STATE.plan, cfg = STATE.planConfig)
       if (!hit || !hit.d.workoutId || hit.d.skipped) { rejected.push(`无可调整的课表：${act.date}`); continue; }
       if (hit.wk.locked || hit.d.past) { rejected.push(`锁定或过去日期不可调整（${hit.d.date}）`); continue; }
       if (isRed && isRestrictedDate(hit.d.date) && ((act.z2DeltaMin != null && Number(act.z2DeltaMin) > 0) || (act.repDelta != null && Number(act.repDelta) > 0))) {
-        rejected.push(`健康红灯（${decision.verdict.label}）：禁止在受限日 ${todayStr} 加量或加组`); continue;
+        rejected.push(`健康红灯（${decision.verdict.label}）：禁止在 7 日恢复窗受限日 ${hit.d.date}（${todayStr}~${restrictEnd}）加量或加组`); continue;
+      }
+      if (isYellow && isRestrictedDate(hit.d.date) && isHardRoleOrW(hit.d.role, CATALOG_BY_ID[hit.d.workoutId]) && ((act.z2DeltaMin != null && Number(act.z2DeltaMin) > 0) || (act.repDelta != null && Number(act.repDelta) > 0))) {
+        rejected.push(`健康黄灯（${decision.verdict.label}）：禁止在 7 日恢复窗受限日 ${hit.d.date}（${todayStr}~${restrictEnd}）对 HI/LONG 加量或加组`); continue;
       }
       const before = dayBrief(hit.d);
       hit.d.mod = hit.d.mod || { stretchBand: 5, repDelta: 0, z2DeltaMin: 0 };
@@ -725,10 +731,10 @@ function dryRunPlanEditIntent(intent, plan = STATE.plan, cfg = STATE.planConfig)
       if (hit.wk.locked || hit.d.past) { rejected.push(`锁定或过去日期不可换课（${hit.d.date}）`); continue; }
       if (!w) { rejected.push(`课程库中不存在 ID「${cleanUntrustedText(wid, 30)}」，已拦截`); continue; }
       if (isRed && isRestrictedDate(hit.d.date)) {
-        rejected.push(`健康红灯（${decision.verdict.label}）：禁止在受限日 ${todayStr} 换入/新增训练，仅允许跳过/休息`); continue;
+        rejected.push(`健康红灯（${decision.verdict.label}）：禁止在 7 日恢复窗受限日 ${hit.d.date}（${todayStr}~${restrictEnd}）换入/新增训练，仅允许跳过/休息`); continue;
       }
       if (isYellow && isRestrictedDate(hit.d.date) && isHardRoleOrW(null, w)) {
-        rejected.push(`健康黄灯（${decision.verdict.label}）：禁止在受限日 ${todayStr} 换入/新增 HI/LONG 课程「${w.id}」`); continue;
+        rejected.push(`健康黄灯（${decision.verdict.label}）：禁止在 7 日恢复窗受限日 ${hit.d.date}（${todayStr}~${restrictEnd}）换入/新增 HI/LONG 课程「${w.id}」`); continue;
       }
       if (!compliantPoolIds.has(w.id)) { rejected.push(`课程「${w.id}」不在当前合规课程池内（测试课或被过滤开关排除），已拦截`); continue; }
       const wm = calcMetricsFromSegments(getEffectiveSegments(w, flt, {}));

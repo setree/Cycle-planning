@@ -15,10 +15,10 @@ function switchTab(tabName) {
 
 document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 function findLatestTodayJoint(today) {
-  const cur = (STATE.bodyStatus && STATE.bodyStatus.date === today && STATE.bodyStatus.code === 'joint') ? STATE.bodyStatus : null;
+  const cur = (STATE.bodyStatus && STATE.bodyStatus.date === today && STATE.bodyStatus.code === 'joint' && STATE.bodyStatus.cleared !== true) ? STATE.bodyStatus : null;
   if (cur && (cur.site != null || cur.vas != null || cur.redFlags === true)) return cur;
   const list = Array.isArray(STATE.injuryLog) ? STATE.injuryLog : [];
-  const sameDay = list.filter(x => x && x.date === today && x.code === 'joint');
+  const sameDay = list.filter(x => x && x.date === today && x.code === 'joint' && x.cleared !== true);
   return sameDay.length ? sameDay[sameDay.length - 1] : null;
 }
 
@@ -76,7 +76,7 @@ if (btnInjClear) {
   btnInjClear.addEventListener('click', () => {
     clearInjuryRedFlags(localDateStr(new Date()));
     saveState(); renderAll();
-    toast('已清除当前及近 7 天粘性红灯标记，恢复正常评估', 'ok');
+    toast('已清除所有未清除的粘性红灯标记，恢复正常评估', 'ok');
   });
 }
 

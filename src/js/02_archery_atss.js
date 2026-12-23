@@ -320,7 +320,10 @@ function loadState() {
         return;
       }
       if (migratedLegacy) {
-        try { localStorage.setItem(STORAGE_KEY, raw); } catch (_) {}
+        try {
+          localStorage.setItem(STORAGE_KEY, raw);
+          localStorage.removeItem(LEGACY_STORAGE_KEY);
+        } catch (_) {}
       }
       STATE = {
         ...defaultState(),
@@ -379,7 +382,10 @@ function loadState() {
         STATE.settings.llmKey = sec.llmKey || '';
         STATE.settings.garminKey = sec.garminKey || '';
         if (migratedLegacySecret) {
-          try { sessionStorage.setItem(SESSION_SECRET_KEY, sRaw); } catch (_) {}
+          try {
+            sessionStorage.setItem(SESSION_SECRET_KEY, sRaw);
+            sessionStorage.removeItem(LEGACY_SESSION_SECRET_KEY);
+          } catch (_) {}
         }
       }
     }

@@ -211,7 +211,14 @@ function buildWeekPlan(wNum, pool, prod, recentIds, contextOpts = {}) {
   const shStart = STATE.settings.ftpShockStartWeek || (STATE.settings.ftpShockWeeksLeft > 0 ? 1 : 0);
   const shEnd = STATE.settings.ftpShockEndWeek || (STATE.settings.ftpShockWeeksLeft || 0);
   const isShock = (!isDeload && !isTaper && shStart > 0 && wNum >= shStart && wNum <= shEnd);
-  const applyLiveState = (contextOpts.applyLiveState !== undefined) ? contextOpts.applyLiveState : (wNum === 1);
+  const todayStrLive = localDateStr(new Date());
+  const isTodayInWeek = (todayStrLive >= wkStart && todayStrLive <= wkEndDate);
+  const isPlanStarted = (todayStrLive >= cfg.startDate);
+  const activeWkRef = (STATE.plan && STATE.plan.weeks) ? getActiveWeek() : null;
+  const isActiveUnlocked = !!(activeWkRef && activeWkRef.weekNum === wNum && !activeWkRef.locked);
+  const applyLiveState = (contextOpts.applyLiveState !== undefined)
+    ? contextOpts.applyLiveState
+    : (isTodayInWeek || (isPlanStarted && isActiveUnlocked) || (!isPlanStarted && wNum === 1));
 
   let phase = '基础期', targetTier = 1;
   if (isTaper) { phase = isRaceWeek ? 'A级赛前减量与开赛周' : '赛前减量过渡周'; targetTier = 2; }
@@ -228,7 +235,7 @@ function buildWeekPlan(wNum, pool, prod, recentIds, contextOpts = {}) {
   const satMax = lim.satDurEn ? lim.satDurMax : 240;
 
   // P2-2: G4 ACWR > 1.50 linkage -> reduce 1 HI slot & scale weekly TSS x0.85 on active live week
-  const g4Window = (contextOpts.applyLiveState !== undefined) ? contextOpts.applyLiveState : (wNum <= 2);
+  const g4Window = (contextOpts.applyLiveState !== undefined) ? contextOpts.applyLiveState : (isTodayInWeek || (isPlanStarted && isActiveUnlocked) || (!isPlanStarted && wNum <= 2));
   const g4Active = !!(g4Window && !isDeload && !isTaper && prod.acwr != null && prod.acwr > 1.50);
   const liveCriticalRest = !!(applyLiveState && (prod.rCode === 'critical_rest' || (prod.tsb != null && prod.tsb <= -28) || (prod.acwr != null && prod.acwr > 1.50)));
   const g2Active = !!(applyLiveState && (prod.guardrails || []).some(g => g.code === 'G2'));
@@ -258,19 +265,20 @@ function buildWeekPlan(wNum, pool, prod, recentIds, contextOpts = {}) {
 
   // §6 #3: Exact CTL weekly response inversion: TSS_wk = 7 * (CTL + 6.52 * weeklyRamp)
   const CTL_INV_K = 1 / (1 - Math.exp(-7 / 42));
-  const refCtl = isCrossTransfer ? (prod.cyclingCtl || 10) : ((prod.cyclingCtl != null && prod.cyclingCtl > 0) ? prod.cyclingCtl : prod.ctl);
+  // CO-R4: On stale wellness (>3d), do NOT open high volume using stale high CTL; fall back to conservative no-data baseline.
+  const refCtl = prod.isStaleWellness ? null : (isCrossTransfer ? (prod.cyclingCtl || 10) : ((prod.cyclingCtl != null && prod.cyclingCtl > 0) ? prod.cyclingCtl : prod.ctl));
 
   // Batch H-1: Dual-track cycling anchor >= max(cyclingCtl*7, 28d recent cycling weekly * 0.95)
   let rawMaint;
-  if (isCrossTransfer) {
+  if (isCrossTransfer && !prod.isStaleWellness) {
     const cycBase = Math.max(80, Math.round((prod.cyclingCtl || 10) * 7));
     const aeroBonus = Math.min(95, Math.round((prod.ctl - (prod.cyclingCtl || 0)) * 2.2));
     rawMaint = cycBase + aeroBonus;
-  } else if (prod.hasRealData && prod.cyclingCtl != null && prod.cyclingCtl > 0) {
+  } else if (prod.hasRealData && !prod.isStaleWellness && prod.cyclingCtl != null && prod.cyclingCtl > 0) {
     const ctlBase = Math.round(prod.cyclingCtl * 7);
     const rec28Base = prod.cycling28dWeekly > 0 ? Math.round(prod.cycling28dWeekly * 0.95) : 0;
     rawMaint = Math.max(60, Math.min(720, Math.max(ctlBase, rec28Base)));
-  } else if (prod.hasRealData && prod.ctl != null) {
+  } else if (prod.hasRealData && !prod.isStaleWellness && prod.ctl != null) {
     rawMaint = Math.max(60, Math.min(720, Math.round(prod.ctl * 7)));
   } else {
     rawMaint = lim.wkTssEn ? Math.round((lim.wkTssMin + lim.wkTssMax) * 0.46) : Math.round((capMin + capMax) * 0.55);
@@ -305,11 +313,13 @@ function buildWeekPlan(wNum, pool, prod, recentIds, contextOpts = {}) {
   else if (!isDeload && !isTaper) wkMult *= liveScale;
   if (isShock) wkMult *= 0.94;
   if (g4Active) wkMult *= 0.85;
+  else if (liveCriticalRest && !isDeload && !isTaper) wkMult = Math.min(wkMult, 0.84);
 
   const refBuild = Math.min(lim.wkTssEn ? lim.wkTssMax : capMax, Math.min(capMax, Math.round(blockBase * multArr[1])));
   let targetWkTss = Math.round(blockBase * wkMult);
+  let postDeloadCap = null;
   // C1: Unified rampGoal aligned with 12w MODE_TARGET (maintain 0, build +4, breakthrough +7)
-  if (prod.hasRealData && refCtl != null && !isDeload && !isTaper && !isTcReset && !g4Active) {
+  if (prod.hasRealData && refCtl != null && !isDeload && !isTaper && !isTcReset && !g4Active && !liveCriticalRest) {
     const rampGoal = goalMode === 'maintain' ? 0.0 : (goalMode === 'breakthrough' ? 0.85 : 0.45);
     const invWkTss = Math.round(7 * (refCtl + CTL_INV_K * rampGoal * (0.75 + blockPos * 0.25)));
     if (goalMode === 'maintain') {
@@ -324,14 +334,14 @@ function buildWeekPlan(wNum, pool, prod, recentIds, contextOpts = {}) {
   } else if (isTcReset) {
     targetWkTss = Math.round(Math.min(targetWkTss, refBuild) * 0.85);
   } else if (!isDeload) {
-    // v17.3 (Q6) + v17.4 (N3): Exempt needConsolidate from wkTssMin & apply -10% AFTER capMax ceiling
-    if (lim.wkTssEn && !g4Active && !needConsolidate) targetWkTss = Math.max(Math.min(lim.wkTssMin, capMax), Math.min(lim.wkTssMax, targetWkTss));
+    // v17.3 (Q6) + v17.4 (N3) + CO-R3: Exempt needConsolidate / g4Active / liveCriticalRest from wkTssMin
+    if (lim.wkTssEn && !g4Active && !liveCriticalRest && !needConsolidate) targetWkTss = Math.max(Math.min(lim.wkTssMin, capMax), Math.min(lim.wkTssMax, targetWkTss));
     else if (lim.wkTssEn) targetWkTss = Math.min(lim.wkTssMax, targetWkTss);
     targetWkTss = Math.min(targetWkTss, capMax);
     if (needConsolidate) targetWkTss = Math.min(targetWkTss, Math.round(Math.min(lim.wkTssEn ? lim.wkTssMax : capMax, capMax) * 0.90));
     // CO-07: Cap first week after deload to min(prevBuildTss, round(deloadTss * 1.35))
     if (contextOpts.prevDeloadTss != null && contextOpts.prevDeloadTss > 0) {
-      const postDeloadCap = Math.min(
+      postDeloadCap = Math.min(
         contextOpts.prevBuildTss > 0 ? contextOpts.prevBuildTss : Infinity,
         Math.round(contextOpts.prevDeloadTss * 1.35)
       );
@@ -356,19 +366,19 @@ function buildWeekPlan(wNum, pool, prod, recentIds, contextOpts = {}) {
 
   const minWorkHiSec = (isDeload || isTaper) ? 0 : Math.min(900, Math.round(wdMax * 60 * 0.24));
   // Taper keeps short sharp intensity (does NOT forbid VO2!), while deload & maintain forbid VO2
-  // CO-06: When G2 / G4 / !liveAllowVo2 triggers, forbid ALL Z4+ high-intensity purposes (not just VO2MAX/APP_VO2)
-  const ALL_HI_PURPOSES = ['VO2MAX', 'APP_VO2', 'ANAEROBIC', 'HIIT', 'THRD', 'OVER_UNDER', 'SST', 'HILL_REPEATS', 'APP_HILL', 'SPRINT', 'APP_SPRINT', 'SPT', 'APP_CRIT', 'APP_ROAD', 'APP_FTP', 'APP_TT', 'APP_CLIMB', 'APP_GRAVEL', 'APP_GROUP', 'FTP_TEST', 'LOW_CADENCE_TORQUE'];
-  const forbidAllHi = !!(g2Active || g4Active || (applyLiveState && !liveAllowVo2));
+  // CO-06 + CO-R3: When G2 / G4 / critical_rest / !liveAllowVo2 triggers, forbid ALL Z3+/Z4+ high-intensity purposes including APP_BASE/APP_FONDO
+  const ALL_HI_PURPOSES = ['VO2MAX', 'APP_VO2', 'ANAEROBIC', 'HIIT', 'THRD', 'OVER_UNDER', 'SST', 'HILL_REPEATS', 'APP_HILL', 'SPRINT', 'APP_SPRINT', 'SPT', 'RPT', 'APP_CRIT', 'APP_ROAD', 'APP_FTP', 'APP_TT', 'APP_CLIMB', 'APP_GRAVEL', 'APP_GROUP', 'APP_FONDO', 'APP_BASE', 'APP_AEROBIC', 'APP_FINISH', 'APP_HEALTH', 'APP_OPENER', 'BAL', 'CLIMB_TEMPO', 'TEMPO', 'FTP_TEST', 'LOW_CADENCE_TORQUE'];
+  const forbidAllHi = !!(g2Active || g4Active || liveCriticalRest || (applyLiveState && !liveAllowVo2));
   const forbidVo2 = forbidAllHi ? ALL_HI_PURPOSES : ((goalMode === 'maintain' || isDeload || !liveAllowVo2) ? ['VO2MAX', 'APP_VO2'] : []);
   const forbidIds = (isCrossTransfer && wNum <= 6) ? ['THRD_1X40', 'THRD_2X25'] : [];
 
   let hi1Purposes = forbidAllHi
-    ? ['BASE', 'APP_BASE', 'ENDURANCE', 'APP_AEROBIC', 'APP_RETURN', 'RECOVERY']
+    ? ['BASE', 'ENDURANCE', 'APP_RETURN', 'RECOVERY', 'SKILL']
     : (isDeload
       ? (cfg.gentleDeload ? ['APP_BASE', 'BASE', 'TEMPO'] : ['APP_FTP', 'APP_BASE', 'TEMPO', 'SST'])
       : (phase === '阈值与有氧上限期' || phase === '峰值整合期' ? ['THRD', 'APP_FTP', 'SST', 'APP_TT'] : ['SST', 'APP_FTP', 'THRD', 'TEMPO']));
   let hi2Purposes = forbidAllHi
-    ? ['BASE', 'APP_BASE', 'ENDURANCE', 'APP_AEROBIC', 'RECOVERY']
+    ? ['BASE', 'ENDURANCE', 'APP_RETURN', 'RECOVERY', 'SKILL']
     : (isDeload
       ? (cfg.gentleDeload ? ['APP_BASE', 'BASE'] : ['APP_FTP', 'APP_BASE', 'TEMPO'])
       : (!liveAllowVo2 ? ['BASE', 'APP_BASE', 'ENDURANCE', 'APP_AEROBIC']
@@ -527,7 +537,10 @@ function buildWeekPlan(wNum, pool, prod, recentIds, contextOpts = {}) {
   }
 
   if (!isDeload && !isTaper) {
-    const minAim = Math.min(capMax, lim.wkTssEn ? Math.max(lim.wkTssMin, targetWkTss - 6) : (targetWkTss - 6));
+    // CO-R3 + CO-R5: Suppress wkTssMin floor on critical_rest / G4 / consolidate / post-deload week
+    const suppressWkTssMin = !!(liveCriticalRest || g4Active || needConsolidate || postDeloadCap != null);
+    let minAim = Math.min(capMax, (lim.wkTssEn && !suppressWkTssMin) ? Math.max(lim.wkTssMin, targetWkTss - 6) : (targetWkTss - 6));
+    if (postDeloadCap != null) minAim = Math.min(minAim, postDeloadCap);
     if (calcWkTss() < minAim) {
       for (const d of days) {
         if (d.role === 'LOW' && d.workoutId && calcWkTss() < minAim) {
@@ -830,7 +843,7 @@ function generateFullPlan(persist = true) {
 
   // 1-1: Deterministic post-generation Net CTL calibration (pads LOW/REC z2DeltaMin & LONG only, strictly within caps)
   let floorNote = '';
-  const startCtlRef = prod.hasRealData ? ((prod.cyclingCtl != null && prod.cyclingCtl > 0) ? prod.cyclingCtl : prod.ctl) : null;
+  const startCtlRef = (prod.hasRealData && !prod.isStaleWellness) ? ((prod.cyclingCtl != null && prod.cyclingCtl > 0) ? prod.cyclingCtl : prod.ctl) : null;
   if (startCtlRef != null && cfg.weeks >= 8) {
     const MODE_TARGET = { maintain: 0.0, build: 4.0, breakthrough: 7.0, specialty: 3.5 };
     const targetNet = (MODE_TARGET[cfg.goalMode || 'build'] ?? 4.0) * (cfg.weeks / 12);

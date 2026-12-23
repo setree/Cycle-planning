@@ -302,7 +302,7 @@ function renderWorkoutsTab() {
         const box = document.createElement('div');
         box.className = 'bg-amber-500/10 border border-amber-500/35 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5';
         const actBtnHtml = p.locked
-          ? `<span class="px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-600/60 text-slate-300 text-[11px]">${p.kind === 'injury_7d_advisory' ? '7日提醒' : '锁定周·请云端操作'}</span>`
+          ? `<span class="px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-600/60 text-slate-300 text-[11px]">${p.kind === 'injury_7d_advisory' ? '7日提醒' : '云端锁定周，请前往 Intervals.icu 手动调整'}</span>`
           : `<button data-act="accept" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition">采纳调整</button>`;
         box.innerHTML = `<div class="text-xs"><div class="font-bold text-amber-300">${esc(p.title)}</div><div class="text-slate-300 mt-0.5">${esc(p.desc)}</div></div><div class="flex items-center gap-2 shrink-0">${actBtnHtml}<button data-act="dismiss" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs transition">忽略</button></div>`;
         const accBtn = box.querySelector('[data-act="accept"]');

@@ -175,6 +175,8 @@
   #pc-sidebar { width: 220px; background: var(--gc-bg); border-right: 1px solid var(--gc-border); }
   #btn-sync-top, #btn-sync-mobile, #btn-test-icu, #btn-push-day { background: var(--gc-blue); color: #fff; border-radius: 4px; }
   #btn-push-week { background: #16a34a; color: #fff; border-radius: 4px; }
+  /* UX-01: Single .hidden after base display utilities (.block/.inline-flex/.flex/.grid) and BEFORE responsive @media queries (no !important) */
+  .hidden { display: none; }
   @media (min-width: 640px) {
     .sm\:inline { display: inline; }
     .sm\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -228,13 +230,3 @@
     .card { min-width: 0; max-width: 100%; overflow-x: hidden; }
     #plan-active-wrapper, #tab-workouts, #tab-planner, #tab-fueling, #tab-history, #tab-analytics, #tab-settings, #tab-coach { max-width: 100%; min-width: 0; }
   }
-  /* UX-01: Keep .hidden last in cascade so it overrides .flex/.inline-flex/.grid and responsive display classes without !important */
-  .hidden,
-  .hidden.block,
-  .hidden.inline-flex,
-  .hidden.flex,
-  .hidden.grid,
-  .hidden.sm\:inline,
-  .hidden.sm\:inline-flex,
-  .hidden.md\:flex,
-  .hidden.lg\:flex { display: none; }

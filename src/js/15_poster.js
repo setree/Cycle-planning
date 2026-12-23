@@ -961,17 +961,26 @@ if (btnDurSync) btnDurSync.addEventListener('click', () => {
     if (!STATE.durabilitySim) STATE.durabilitySim = defaultState().durabilitySim;
     const hrs = Math.max(0.5, (plan.durationMin || 60) / 60);
     STATE.durabilitySim.exoCarbPerHr = Math.min(90, Math.round((plan.totalCarbPlanned || 0) / hrs / 5) * 5);
-    // NU-05: Respect user's actual dual-source checkbox state (fallback to FUEL_PRESETS only when field is missing)
+    // NU-05 + NU-R4: Compute actual dual-source carbohydrate ratio (avoid boolean OR over-counting mixed single/dual plans)
     const fc = STATE.fuelingConfig || {};
-    const isIndoorFuel = fc.mode === 'indoor';
-    const gelMainDual = !!(fc.gelMain?.dual ?? FUEL_PRESETS?.gelMain?.[fc.gelMain?.preset]?.dual);
-    const caffEnabled = isIndoorFuel ? !!fc.indoorCaffEnabled : !!fc.gelCaff?.enabled;
-    const gelCaffDual = !!(caffEnabled && (fc.gelCaff?.dual ?? FUEL_PRESETS?.gelCaff?.[fc.gelCaff?.preset]?.dual));
+    const pk = plan.packing || {};
+    const mainDual = !!(fc.gelMain?.dual ?? FUEL_PRESETS?.gelMain?.[fc.gelMain?.preset]?.dual);
+    const caffDual = !!(fc.gelCaff?.dual ?? FUEL_PRESETS?.gelCaff?.[fc.gelCaff?.preset]?.dual);
     const drinkDual = !!(fc.drink?.dual ?? FUEL_PRESETS?.drink?.[fc.drink?.preset]?.dual);
-    STATE.durabilitySim.exoDualSource = gelMainDual || gelCaffDual || drinkDual;
+    const solidDual = ['banana', 'chews'].includes(fc.solid?.preset);
+    const mainCarbG = (pk.mainGel?.count || 0) === 0.5 ? Math.round((pk.mainGel?.carb || 0) * 0.5) : Math.round((pk.mainGel?.count || 0) * (pk.mainGel?.carb || 0));
+    const caffCarbG = Math.round((pk.caffGel?.count || 0) * (pk.caffGel?.carb || 0));
+    const drinkCarbG = Math.round((pk.drink?.carbBottles || 0) * (pk.drink?.carb || 0));
+    const solidCarbG = Math.round((pk.solid?.count || 0) * (pk.solid?.carb || 0));
+    const totalCarbG = mainCarbG + caffCarbG + drinkCarbG + solidCarbG;
+    const dualCarbG = (mainDual ? mainCarbG : 0) + (caffDual ? caffCarbG : 0) + (drinkDual ? drinkCarbG : 0) + (solidDual ? solidCarbG : 0);
+    const dualCarbRatio = totalCarbG > 0 ? (dualCarbG / totalCarbG) : 0;
+    const effAbsCap = Math.round(60 + 30 * dualCarbRatio);
+    STATE.durabilitySim.exoDualSource = dualCarbRatio >= 0.5;
+    STATE.durabilitySim.exoDualRatio = +dualCarbRatio.toFixed(2);
     saveState();
     renderMetabolicLab(true);
-    toast(`已单向同步补给计算器外源补碳约 ${STATE.durabilitySim.exoCarbPerHr} g/h`, 'ok');
+    toast(`已同步补给外源补碳约 ${STATE.durabilitySim.exoCarbPerHr} g/h（双源占比 ${Math.round(dualCarbRatio * 100)}%，等效吸收上限约 ${effAbsCap} g/h）`, 'ok');
   } catch (err) {
     toast(`同步补给参数失败：${err.message}`, 'warn');
   }

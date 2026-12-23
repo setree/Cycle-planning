@@ -220,6 +220,8 @@ if (typeof tailwind !== 'undefined') {
   #pc-sidebar { width: 220px; background: var(--gc-bg); border-right: 1px solid var(--gc-border); }
   #btn-sync-top, #btn-sync-mobile, #btn-test-icu, #btn-push-day { background: var(--gc-blue); color: #fff; border-radius: 4px; }
   #btn-push-week { background: #16a34a; color: #fff; border-radius: 4px; }
+  /* UX-01: Single .hidden after base display utilities (.block/.inline-flex/.flex/.grid) and BEFORE responsive @media queries (no !important) */
+  .hidden { display: none; }
   @media (min-width: 640px) {
     .sm\:inline { display: inline; }
     .sm\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -273,16 +275,6 @@ if (typeof tailwind !== 'undefined') {
     .card { min-width: 0; max-width: 100%; overflow-x: hidden; }
     #plan-active-wrapper, #tab-workouts, #tab-planner, #tab-fueling, #tab-history, #tab-analytics, #tab-settings, #tab-coach { max-width: 100%; min-width: 0; }
   }
-  /* UX-01: Keep .hidden last in cascade so it overrides .flex/.inline-flex/.grid and responsive display classes without !important */
-  .hidden,
-  .hidden.block,
-  .hidden.inline-flex,
-  .hidden.flex,
-  .hidden.grid,
-  .hidden.sm\:inline,
-  .hidden.sm\:inline-flex,
-  .hidden.md\:flex,
-  .hidden.lg\:flex { display: none; }
 </style>
 </head>
 <body class="min-h-screen pb-20 lg:pb-6 overflow-x-hidden bg-[#0B0E11] text-[#F3F4F6]">
@@ -294,7 +286,7 @@ if (typeof tailwind !== 'undefined') {
     <div class="min-w-0">
       <div class="flex items-center gap-1.5">
         <h1 class="text-sm font-bold text-[#F3F4F6] tracking-tight truncate">CP (Cycle planning)</h1>
-        <span id="hdr-version-badge" class="pill bg-[#151A21] text-[#8B949E] border border-[#262E3A] font-mono">v0.1.9.3</span>
+        <span id="hdr-version-badge" class="pill bg-[#151A21] text-[#8B949E] border border-[#262E3A] font-mono">v0.1.9.4</span>
       </div>
       <div class="text-[11px] text-[#8B949E] font-mono truncate mt-0.5" id="hdr-subline">FTP — · 课程池加载中</div>
     </div>
@@ -348,7 +340,7 @@ if (typeof tailwind !== 'undefined') {
   <div class="flex items-center gap-2 min-w-0">
     <div class="w-7 h-7 rounded bg-[#007CC3] flex items-center justify-center text-white font-bold text-[11px] shrink-0">CP</div>
     <span class="text-sm font-bold text-[#F3F4F6] truncate">CP (Cycle planning)</span>
-    <span class="pill bg-[#151A21] text-[#8B949E] border border-[#262E3A] font-mono shrink-0">v0.1.9.3</span>
+    <span class="pill bg-[#151A21] text-[#8B949E] border border-[#262E3A] font-mono shrink-0">v0.1.9.4</span>
   </div>
   <div class="flex items-center gap-1.5 shrink-0">
     <button type="button" id="btn-coach-mobile" data-tab="coach" class="hidden min-h-[36px] px-2.5 py-1 rounded bg-[#151A21] border border-[#007CC3] text-[#00A8E8] text-xs font-semibold shrink-0">AI教练</button>
@@ -1403,7 +1395,7 @@ if (typeof tailwind !== 'undefined') {
           <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
             <div class="text-[11px] text-slate-400">撞墙时间区间窗</div>
             <div id="dur-kpi-window" class="text-base font-mono font-bold text-amber-400 mt-0.5">--</div>
-            <div id="dur-kpi-mid" class="text-[10px] font-mono text-slate-500 mt-0.5">中性估算 --</div>
+            <div id="dur-kpi-mid" class="text-[10px] font-mono text-slate-500 mt-0.5">目标强度参考值（受限阶段详见下方提示）</div>
           </div>
           <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">
             <div class="text-[11px] text-slate-400">主限制因子</div>
@@ -2050,12 +2042,21 @@ const WORKOUT_CATALOG = [{"id":"ANA_1MIN","f":"base","n":"ANAEROBIC 8X1 MINUTE",
 const CATALOG_BY_ID = Object.fromEntries(WORKOUT_CATALOG.map(w => [w.id, w]));
 
 // ==================== 2. PERSISTENT STATE (AUTO-SAVE) ====================
-const APP_VERSION = 'v0.1.9.3';
+const APP_VERSION = 'v0.1.9.4';
 const isRideType = t => /Ride$/i.test(String(t || ''));
 const zoneSec = z => { const v = (typeof z === 'number') ? z : (z && z.secs != null ? z.secs : 0); return (Number.isFinite(Number(v)) && Number(v) > 0) ? Number(v) : 0; };
 const hasOwnKey = (obj, k) => !!(obj && typeof k === 'string' && Object.prototype.hasOwnProperty.call(obj, k));
 const VALID_BODY_CODES = new Set(['ok', 'doms', 'joint', 'neck_up', 'neck_down']);
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+function isValidIsoDate(s) {
+  if (typeof s !== 'string') return false;
+  const d = s.slice(0, 10);
+  if (!ISO_DATE_RE.test(d)) return false;
+  const y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7)), day = Number(d.slice(8, 10));
+  if (m < 1 || m > 12 || day < 1 || day > 31) return false;
+  const dt = new Date(Date.UTC(y, m - 1, day));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === day;
+}
 const STORAGE_KEY = 'CP_PLANNING_V21_STATE';
 const LEGACY_STORAGE_KEY = 'CAD_PLANNING_V21_STATE';
 const SESSION_SECRET_KEY = 'CP_PLANNING_SESSION_SECRETS';
@@ -2119,7 +2120,7 @@ function sanitizeInjuryLog(arr) {
   for (const x of arr) {
     if (!x || typeof x !== 'object') continue;
     const date = typeof x.date === 'string' ? x.date.slice(0, 10) : '';
-    if (!ISO_DATE_RE.test(date)) continue;
+    if (!isValidIsoDate(date)) continue;
     const code = VALID_BODY_CODES.has(x.code) ? x.code : null;
     if (code !== 'joint' && code !== 'neck_down') continue;
     let site = null;
@@ -2141,7 +2142,7 @@ function sanitizeInjuryLog(arr) {
 function sanitizeBodyStatus(bs) {
   if (!bs || typeof bs !== 'object') return { code: 'ok', date: '' };
   const code = VALID_BODY_CODES.has(bs.code) ? bs.code : 'ok';
-  const date = (typeof bs.date === 'string' && ISO_DATE_RE.test(bs.date.slice(0, 10))) ? bs.date.slice(0, 10) : '';
+  const date = (typeof bs.date === 'string' && isValidIsoDate(bs.date.slice(0, 10))) ? bs.date.slice(0, 10) : '';
   if (code === 'joint') {
     const site = (typeof bs.site === 'string' && hasOwnKey(INJURY_SITE_META, bs.site)) ? bs.site : null;
     let vas = null;
@@ -2158,7 +2159,7 @@ function sanitizeBodyStatus(bs) {
 }
 
 function recordInjuryLog(entry) {
-  if (!entry || !entry.date || !ISO_DATE_RE.test(String(entry.date).slice(0, 10))) return;
+  if (!entry || !entry.date || !isValidIsoDate(String(entry.date).slice(0, 10))) return;
   if (entry.code !== 'joint' && entry.code !== 'neck_down') return;
   if (!Array.isArray(STATE.injuryLog)) STATE.injuryLog = [];
   const date = String(entry.date).slice(0, 10);
@@ -2174,10 +2175,15 @@ function recordInjuryLog(entry) {
     const idx = STATE.injuryLog.findIndex(x => x && x.date === date && x.code === 'joint' && (x.site || 'other') === site);
     if (idx >= 0 && !entry._reset) {
       const old = STATE.injuryLog[idx];
-      const oldVas = (old.vas != null && Number.isFinite(Number(old.vas))) ? Number(old.vas) : null;
-      const mergedVas = (oldVas != null && rawVas != null) ? Math.max(oldVas, rawVas) : (rawVas != null ? rawVas : oldVas);
-      const mergedRed = (old.redFlags === true) || newRed;
-      STATE.injuryLog[idx] = { date, code: 'joint', site, vas: mergedVas, redFlags: mergedRed, cleared: false };
+      if (old.cleared === true) {
+        // C1-3: Cleared historical entry must never resurrect via Math.max merge
+        STATE.injuryLog[idx] = { date, code: 'joint', site, vas: rawVas, redFlags: newRed, cleared: false };
+      } else {
+        const oldVas = (old.vas != null && Number.isFinite(Number(old.vas))) ? Number(old.vas) : null;
+        const mergedVas = (oldVas != null && rawVas != null) ? Math.max(oldVas, rawVas) : (rawVas != null ? rawVas : oldVas);
+        const mergedRed = (old.redFlags === true) || newRed;
+        STATE.injuryLog[idx] = { date, code: 'joint', site, vas: mergedVas, redFlags: mergedRed, cleared: false };
+      }
     } else {
       STATE.injuryLog.push({ date, code: 'joint', site, vas: rawVas, redFlags: newRed, cleared: false });
     }
@@ -2187,13 +2193,12 @@ function recordInjuryLog(entry) {
 }
 
 function clearInjuryRedFlags(todayStr) {
-  const tStr = (typeof todayStr === 'string' && ISO_DATE_RE.test(todayStr.slice(0, 10))) ? todayStr.slice(0, 10) : localDateStr(new Date());
-  const winStart = addDays(tStr, -6);
+  const tStr = (typeof todayStr === 'string' && isValidIsoDate(todayStr.slice(0, 10))) ? todayStr.slice(0, 10) : localDateStr(new Date());
   if (Array.isArray(STATE.injuryLog)) {
     for (const x of STATE.injuryLog) {
       if (!x || typeof x.date !== 'string') continue;
       const d = x.date.slice(0, 10);
-      if (d >= winStart && d <= tStr) {
+      if (isValidIsoDate(d) && d <= tStr && x.cleared !== true) {
         x.cleared = true;
       }
     }
@@ -2205,7 +2210,7 @@ function getInjuryChronicStatus(injuryLog, site, todayStr) {
   const list = Array.isArray(injuryLog) ? injuryLog : [];
   const targetSite = (typeof site === 'string' && hasOwnKey(INJURY_SITE_META, site)) ? site : 'other';
   const relevant = list.filter(x =>
-    x && x.date && x.code === 'joint' && (x.site || 'other') === targetSite &&
+    x && x.date && x.cleared !== true && x.code === 'joint' && (x.site || 'other') === targetSite &&
     ((x.vas != null && Number(x.vas) >= 3) || x.redFlags === true)
   );
   const daySet = new Set(relevant.map(x => String(x.date).slice(0, 10)));
@@ -2228,14 +2233,22 @@ function getInjuryChronicStatus(injuryLog, site, todayStr) {
 
 function getUnclearedStickyRed(injuryLog, todayStr) {
   const list = Array.isArray(injuryLog) ? injuryLog : [];
-  if (!todayStr || !ISO_DATE_RE.test(String(todayStr).slice(0, 10))) return null;
+  if (!todayStr || !isValidIsoDate(String(todayStr).slice(0, 10))) return null;
   const tStr = String(todayStr).slice(0, 10);
-  const winStart = addDays(tStr, -6);
+  const chronicCache = new Map();
+  const getChronic = (site, refDate) => {
+    const key = `${(typeof site === 'string' && hasOwnKey(INJURY_SITE_META, site)) ? site : 'other'}|${refDate}`;
+    if (!chronicCache.has(key)) chronicCache.set(key, getInjuryChronicStatus(list, site, refDate));
+    return chronicCache.get(key);
+  };
   const candidates = list.filter(x => {
     if (!x || typeof x.date !== 'string' || x.cleared === true) return false;
     const d = x.date.slice(0, 10);
-    if (d < winStart || d > tStr) return false;
-    return x.code === 'neck_down' || x.redFlags === true || (x.code === 'joint' && x.vas != null && Number(x.vas) >= 6);
+    if (!isValidIsoDate(d) || d > tStr) return false;
+    if (x.code === 'neck_down' || x.redFlags === true) return true;
+    if (x.code === 'joint' && x.vas != null && Number(x.vas) >= 6) return true;
+    if (x.code === 'joint' && (getChronic(x.site || 'other', tStr).isChronic || getChronic(x.site || 'other', d).isChronic)) return true;
+    return false;
   }).sort((a, b) => String(b.date).localeCompare(String(a.date)));
   return candidates.length ? candidates[0] : null;
 }
@@ -2247,16 +2260,8 @@ function evaluateInjuryStatus(bodyStatus, injuryLog, todayStr) {
   if (code === 'neck_down') {
     return { code, level: 'red', site: null, vas: null, redFlags: true, isChronic: false, consecutiveDays: 0, recurrences14d: 0, stickyRed: true, restriction: 'rest', advice: '出现发烧、胸闷或颈部以下症状时严禁训练，请充分休息并必要时就医。恢复后请点击「已评估/恢复确认」。', label: '医学红线（颈下/发烧）' };
   }
-  if (code === 'joint') {
-    if (bs.site == null && bs.vas == null && bs.redFlags !== true) {
-      return {
-        code, level: 'yellow', site: null, vas: null, redFlags: false, pendingDetail: true, stickyRed: false,
-        isChronic: false, consecutiveDays: 0, recurrences14d: 0,
-        restriction: 'no_hi_long',
-        advice: '请选择具体不适部位、严重度或红旗症状以完成评估并写入伤病日志（暂按保守黄灯保护提示）。',
-        label: '伤痛待确认（请选择部位/严重度）'
-      };
-    }
+  const hasJointDetail = (code === 'joint') && !(bs.site == null && bs.vas == null && bs.redFlags !== true);
+  if (hasJointDetail) {
     const hasVas = bs.vas != null && Number.isFinite(Number(bs.vas));
     const vas = hasVas ? Number(bs.vas) : null;
     const redFlags = bs.redFlags === true;
@@ -2277,28 +2282,20 @@ function evaluateInjuryStatus(bodyStatus, injuryLog, todayStr) {
         label: `伤痛红灯（${meta.label}）`
       };
     }
+    if (stickyRec) {
+      return {
+        code, level: 'red', site, vas, redFlags, ...chronic, stickyRed: true, stickyDate: stickyRec.date,
+        restriction: 'rest',
+        advice: `存在未清除的历史红灯记录（${stickyRec.date}），当前保持粘性红灯保护。待评估确认恢复后可点击「已评估/恢复确认」。${siteHint}`,
+        label: `伤痛红灯持续（待复核 · ${meta.label}）`
+      };
+    }
     if (vas == null || vas >= 3) {
-      if (stickyRec) {
-        return {
-          code, level: 'red', site, vas, redFlags, ...chronic, stickyRed: true,
-          restriction: 'rest',
-          advice: `过去 7 天内存在未清除红灯记录（${stickyRec.date}），当前保持红灯保护。待评估确认恢复后可点击「已评估/恢复确认」。${siteHint}`,
-          label: `伤痛红灯持续（待复核 · ${meta.label}）`
-        };
-      }
       return {
         code, level: 'yellow', site, vas, redFlags, ...chronic, stickyRed: false,
         restriction: 'no_hi_long',
         advice: `黄灯降级：建议拦截今日高强/长骑。${siteHint}${vas == null ? '（未记录严重度，按保守黄灯处理）' : ''}`,
         label: `伤痛黄灯（${meta.label}）`
-      };
-    }
-    if (stickyRec) {
-      return {
-        code, level: 'red', site, vas, redFlags, ...chronic, stickyRed: true,
-        restriction: 'rest',
-        advice: `过去 7 天内存在未清除红灯记录（${stickyRec.date}），当前保持红灯保护。待评估确认恢复后可点击「已评估/恢复确认」。${siteHint}`,
-        label: `伤痛红灯持续（待复核 · ${meta.label}）`
       };
     }
     return {
@@ -2308,14 +2305,25 @@ function evaluateInjuryStatus(bodyStatus, injuryLog, todayStr) {
       label: `轻度不适（${meta.label}）`
     };
   }
+  // C0-2 + CO-R1: Sticky RED ALWAYS precedes pendingDetail / YELLOW / GREEN / NONE
   if (stickyRec) {
     const sLabel = stickyRec.code === 'neck_down' ? '医学红线（颈下/发烧）' : (INJURY_SITE_META[stickyRec.site] ? INJURY_SITE_META[stickyRec.site].label : '伤痛');
+    const sChronic = stickyRec.code === 'joint' ? getInjuryChronicStatus(injuryLog, stickyRec.site || 'other', stickyRec.date) : { isChronic: false, consecutiveDays: 0, recurrences14d: 0 };
     return {
       code: stickyRec.code, level: 'red', site: stickyRec.site || null, vas: stickyRec.vas ?? null,
-      redFlags: stickyRec.redFlags === true, isChronic: false, consecutiveDays: 0, recurrences14d: 0,
+      redFlags: stickyRec.redFlags === true, isChronic: sChronic.isChronic, consecutiveDays: sChronic.consecutiveDays, recurrences14d: sChronic.recurrences14d,
       stickyRed: true, stickyDate: stickyRec.date, restriction: 'rest',
-      advice: `过去 7 天（${stickyRec.date}）存在未清除的红灯记录（${sLabel}），系统保持粘性红灯保护。若已完全恢复，请点击「已评估/恢复确认」。`,
+      advice: `历史记录（${stickyRec.date}）存在未清除的红灯信号（${sLabel}${sChronic.isChronic ? ' · 慢性劳损' : ''}），系统保持粘性红灯保护。若已完全恢复，请点击「已评估/恢复确认」。`,
       label: `红灯持续（待复核 · ${sLabel}）`
+    };
+  }
+  if (code === 'joint') {
+    return {
+      code, level: 'yellow', site: null, vas: null, redFlags: false, pendingDetail: true, stickyRed: false,
+      isChronic: false, consecutiveDays: 0, recurrences14d: 0,
+      restriction: 'no_hi_long',
+      advice: '请选择具体不适部位、严重度或红旗症状以完成评估并写入伤病日志（暂按保守黄灯保护提示）。',
+      label: '伤痛待确认（请选择部位/严重度）'
     };
   }
   if (code === 'neck_up') {
@@ -2648,7 +2656,10 @@ function loadState() {
         return;
       }
       if (migratedLegacy) {
-        try { localStorage.setItem(STORAGE_KEY, raw); } catch (_) {}
+        try {
+          localStorage.setItem(STORAGE_KEY, raw);
+          localStorage.removeItem(LEGACY_STORAGE_KEY);
+        } catch (_) {}
       }
       STATE = {
         ...defaultState(),
@@ -2707,7 +2718,10 @@ function loadState() {
         STATE.settings.llmKey = sec.llmKey || '';
         STATE.settings.garminKey = sec.garminKey || '';
         if (migratedLegacySecret) {
-          try { sessionStorage.setItem(SESSION_SECRET_KEY, sRaw); } catch (_) {}
+          try {
+            sessionStorage.setItem(SESSION_SECRET_KEY, sRaw);
+            sessionStorage.removeItem(LEGACY_SESSION_SECRET_KEY);
+          } catch (_) {}
         }
       }
     }
@@ -3560,7 +3574,14 @@ function buildWeekPlan(wNum, pool, prod, recentIds, contextOpts = {}) {
   const shStart = STATE.settings.ftpShockStartWeek || (STATE.settings.ftpShockWeeksLeft > 0 ? 1 : 0);
   const shEnd = STATE.settings.ftpShockEndWeek || (STATE.settings.ftpShockWeeksLeft || 0);
   const isShock = (!isDeload && !isTaper && shStart > 0 && wNum >= shStart && wNum <= shEnd);
-  const applyLiveState = (contextOpts.applyLiveState !== undefined) ? contextOpts.applyLiveState : (wNum === 1);
+  const todayStrLive = localDateStr(new Date());
+  const isTodayInWeek = (todayStrLive >= wkStart && todayStrLive <= wkEndDate);
+  const isPlanStarted = (todayStrLive >= cfg.startDate);
+  const activeWkRef = (STATE.plan && STATE.plan.weeks) ? getActiveWeek() : null;
+  const isActiveUnlocked = !!(activeWkRef && activeWkRef.weekNum === wNum && !activeWkRef.locked);
+  const applyLiveState = (contextOpts.applyLiveState !== undefined)
+    ? contextOpts.applyLiveState
+    : (isTodayInWeek || (isPlanStarted && isActiveUnlocked) || (!isPlanStarted && wNum === 1));
 
   let phase = '基础期', targetTier = 1;
   if (isTaper) { phase = isRaceWeek ? 'A级赛前减量与开赛周' : '赛前减量过渡周'; targetTier = 2; }
@@ -3577,7 +3598,7 @@ function buildWeekPlan(wNum, pool, prod, recentIds, contextOpts = {}) {
   const satMax = lim.satDurEn ? lim.satDurMax : 240;
 
   // P2-2: G4 ACWR > 1.50 linkage -> reduce 1 HI slot & scale weekly TSS x0.85 on active live week
-  const g4Window = (contextOpts.applyLiveState !== undefined) ? contextOpts.applyLiveState : (wNum <= 2);
+  const g4Window = (contextOpts.applyLiveState !== undefined) ? contextOpts.applyLiveState : (isTodayInWeek || (isPlanStarted && isActiveUnlocked) || (!isPlanStarted && wNum <= 2));
   const g4Active = !!(g4Window && !isDeload && !isTaper && prod.acwr != null && prod.acwr > 1.50);
   const liveCriticalRest = !!(applyLiveState && (prod.rCode === 'critical_rest' || (prod.tsb != null && prod.tsb <= -28) || (prod.acwr != null && prod.acwr > 1.50)));
   const g2Active = !!(applyLiveState && (prod.guardrails || []).some(g => g.code === 'G2'));
@@ -3607,19 +3628,20 @@ function buildWeekPlan(wNum, pool, prod, recentIds, contextOpts = {}) {
 
   // §6 #3: Exact CTL weekly response inversion: TSS_wk = 7 * (CTL + 6.52 * weeklyRamp)
   const CTL_INV_K = 1 / (1 - Math.exp(-7 / 42));
-  const refCtl = isCrossTransfer ? (prod.cyclingCtl || 10) : ((prod.cyclingCtl != null && prod.cyclingCtl > 0) ? prod.cyclingCtl : prod.ctl);
+  // CO-R4: On stale wellness (>3d), do NOT open high volume using stale high CTL; fall back to conservative no-data baseline.
+  const refCtl = prod.isStaleWellness ? null : (isCrossTransfer ? (prod.cyclingCtl || 10) : ((prod.cyclingCtl != null && prod.cyclingCtl > 0) ? prod.cyclingCtl : prod.ctl));
 
   // Batch H-1: Dual-track cycling anchor >= max(cyclingCtl*7, 28d recent cycling weekly * 0.95)
   let rawMaint;
-  if (isCrossTransfer) {
+  if (isCrossTransfer && !prod.isStaleWellness) {
     const cycBase = Math.max(80, Math.round((prod.cyclingCtl || 10) * 7));
     const aeroBonus = Math.min(95, Math.round((prod.ctl - (prod.cyclingCtl || 0)) * 2.2));
     rawMaint = cycBase + aeroBonus;
-  } else if (prod.hasRealData && prod.cyclingCtl != null && prod.cyclingCtl > 0) {
+  } else if (prod.hasRealData && !prod.isStaleWellness && prod.cyclingCtl != null && prod.cyclingCtl > 0) {
     const ctlBase = Math.round(prod.cyclingCtl * 7);
     const rec28Base = prod.cycling28dWeekly > 0 ? Math.round(prod.cycling28dWeekly * 0.95) : 0;
     rawMaint = Math.max(60, Math.min(720, Math.max(ctlBase, rec28Base)));
-  } else if (prod.hasRealData && prod.ctl != null) {
+  } else if (prod.hasRealData && !prod.isStaleWellness && prod.ctl != null) {
     rawMaint = Math.max(60, Math.min(720, Math.round(prod.ctl * 7)));
   } else {
     rawMaint = lim.wkTssEn ? Math.round((lim.wkTssMin + lim.wkTssMax) * 0.46) : Math.round((capMin + capMax) * 0.55);
@@ -3654,11 +3676,13 @@ function buildWeekPlan(wNum, pool, prod, recentIds, contextOpts = {}) {
   else if (!isDeload && !isTaper) wkMult *= liveScale;
   if (isShock) wkMult *= 0.94;
   if (g4Active) wkMult *= 0.85;
+  else if (liveCriticalRest && !isDeload && !isTaper) wkMult = Math.min(wkMult, 0.84);
 
   const refBuild = Math.min(lim.wkTssEn ? lim.wkTssMax : capMax, Math.min(capMax, Math.round(blockBase * multArr[1])));
   let targetWkTss = Math.round(blockBase * wkMult);
+  let postDeloadCap = null;
   // C1: Unified rampGoal aligned with 12w MODE_TARGET (maintain 0, build +4, breakthrough +7)
-  if (prod.hasRealData && refCtl != null && !isDeload && !isTaper && !isTcReset && !g4Active) {
+  if (prod.hasRealData && refCtl != null && !isDeload && !isTaper && !isTcReset && !g4Active && !liveCriticalRest) {
     const rampGoal = goalMode === 'maintain' ? 0.0 : (goalMode === 'breakthrough' ? 0.85 : 0.45);
     const invWkTss = Math.round(7 * (refCtl + CTL_INV_K * rampGoal * (0.75 + blockPos * 0.25)));
     if (goalMode === 'maintain') {
@@ -3673,14 +3697,14 @@ function buildWeekPlan(wNum, pool, prod, recentIds, contextOpts = {}) {
   } else if (isTcReset) {
     targetWkTss = Math.round(Math.min(targetWkTss, refBuild) * 0.85);
   } else if (!isDeload) {
-    // v17.3 (Q6) + v17.4 (N3): Exempt needConsolidate from wkTssMin & apply -10% AFTER capMax ceiling
-    if (lim.wkTssEn && !g4Active && !needConsolidate) targetWkTss = Math.max(Math.min(lim.wkTssMin, capMax), Math.min(lim.wkTssMax, targetWkTss));
+    // v17.3 (Q6) + v17.4 (N3) + CO-R3: Exempt needConsolidate / g4Active / liveCriticalRest from wkTssMin
+    if (lim.wkTssEn && !g4Active && !liveCriticalRest && !needConsolidate) targetWkTss = Math.max(Math.min(lim.wkTssMin, capMax), Math.min(lim.wkTssMax, targetWkTss));
     else if (lim.wkTssEn) targetWkTss = Math.min(lim.wkTssMax, targetWkTss);
     targetWkTss = Math.min(targetWkTss, capMax);
     if (needConsolidate) targetWkTss = Math.min(targetWkTss, Math.round(Math.min(lim.wkTssEn ? lim.wkTssMax : capMax, capMax) * 0.90));
     // CO-07: Cap first week after deload to min(prevBuildTss, round(deloadTss * 1.35))
     if (contextOpts.prevDeloadTss != null && contextOpts.prevDeloadTss > 0) {
-      const postDeloadCap = Math.min(
+      postDeloadCap = Math.min(
         contextOpts.prevBuildTss > 0 ? contextOpts.prevBuildTss : Infinity,
         Math.round(contextOpts.prevDeloadTss * 1.35)
       );
@@ -3705,19 +3729,19 @@ function buildWeekPlan(wNum, pool, prod, recentIds, contextOpts = {}) {
 
   const minWorkHiSec = (isDeload || isTaper) ? 0 : Math.min(900, Math.round(wdMax * 60 * 0.24));
   // Taper keeps short sharp intensity (does NOT forbid VO2!), while deload & maintain forbid VO2
-  // CO-06: When G2 / G4 / !liveAllowVo2 triggers, forbid ALL Z4+ high-intensity purposes (not just VO2MAX/APP_VO2)
-  const ALL_HI_PURPOSES = ['VO2MAX', 'APP_VO2', 'ANAEROBIC', 'HIIT', 'THRD', 'OVER_UNDER', 'SST', 'HILL_REPEATS', 'APP_HILL', 'SPRINT', 'APP_SPRINT', 'SPT', 'APP_CRIT', 'APP_ROAD', 'APP_FTP', 'APP_TT', 'APP_CLIMB', 'APP_GRAVEL', 'APP_GROUP', 'FTP_TEST', 'LOW_CADENCE_TORQUE'];
-  const forbidAllHi = !!(g2Active || g4Active || (applyLiveState && !liveAllowVo2));
+  // CO-06 + CO-R3: When G2 / G4 / critical_rest / !liveAllowVo2 triggers, forbid ALL Z3+/Z4+ high-intensity purposes including APP_BASE/APP_FONDO
+  const ALL_HI_PURPOSES = ['VO2MAX', 'APP_VO2', 'ANAEROBIC', 'HIIT', 'THRD', 'OVER_UNDER', 'SST', 'HILL_REPEATS', 'APP_HILL', 'SPRINT', 'APP_SPRINT', 'SPT', 'RPT', 'APP_CRIT', 'APP_ROAD', 'APP_FTP', 'APP_TT', 'APP_CLIMB', 'APP_GRAVEL', 'APP_GROUP', 'APP_FONDO', 'APP_BASE', 'APP_AEROBIC', 'APP_FINISH', 'APP_HEALTH', 'APP_OPENER', 'BAL', 'CLIMB_TEMPO', 'TEMPO', 'FTP_TEST', 'LOW_CADENCE_TORQUE'];
+  const forbidAllHi = !!(g2Active || g4Active || liveCriticalRest || (applyLiveState && !liveAllowVo2));
   const forbidVo2 = forbidAllHi ? ALL_HI_PURPOSES : ((goalMode === 'maintain' || isDeload || !liveAllowVo2) ? ['VO2MAX', 'APP_VO2'] : []);
   const forbidIds = (isCrossTransfer && wNum <= 6) ? ['THRD_1X40', 'THRD_2X25'] : [];
 
   let hi1Purposes = forbidAllHi
-    ? ['BASE', 'APP_BASE', 'ENDURANCE', 'APP_AEROBIC', 'APP_RETURN', 'RECOVERY']
+    ? ['BASE', 'ENDURANCE', 'APP_RETURN', 'RECOVERY', 'SKILL']
     : (isDeload
       ? (cfg.gentleDeload ? ['APP_BASE', 'BASE', 'TEMPO'] : ['APP_FTP', 'APP_BASE', 'TEMPO', 'SST'])
       : (phase === '阈值与有氧上限期' || phase === '峰值整合期' ? ['THRD', 'APP_FTP', 'SST', 'APP_TT'] : ['SST', 'APP_FTP', 'THRD', 'TEMPO']));
   let hi2Purposes = forbidAllHi
-    ? ['BASE', 'APP_BASE', 'ENDURANCE', 'APP_AEROBIC', 'RECOVERY']
+    ? ['BASE', 'ENDURANCE', 'APP_RETURN', 'RECOVERY', 'SKILL']
     : (isDeload
       ? (cfg.gentleDeload ? ['APP_BASE', 'BASE'] : ['APP_FTP', 'APP_BASE', 'TEMPO'])
       : (!liveAllowVo2 ? ['BASE', 'APP_BASE', 'ENDURANCE', 'APP_AEROBIC']
@@ -3876,7 +3900,10 @@ function buildWeekPlan(wNum, pool, prod, recentIds, contextOpts = {}) {
   }
 
   if (!isDeload && !isTaper) {
-    const minAim = Math.min(capMax, lim.wkTssEn ? Math.max(lim.wkTssMin, targetWkTss - 6) : (targetWkTss - 6));
+    // CO-R3 + CO-R5: Suppress wkTssMin floor on critical_rest / G4 / consolidate / post-deload week
+    const suppressWkTssMin = !!(liveCriticalRest || g4Active || needConsolidate || postDeloadCap != null);
+    let minAim = Math.min(capMax, (lim.wkTssEn && !suppressWkTssMin) ? Math.max(lim.wkTssMin, targetWkTss - 6) : (targetWkTss - 6));
+    if (postDeloadCap != null) minAim = Math.min(minAim, postDeloadCap);
     if (calcWkTss() < minAim) {
       for (const d of days) {
         if (d.role === 'LOW' && d.workoutId && calcWkTss() < minAim) {
@@ -4179,7 +4206,7 @@ function generateFullPlan(persist = true) {
 
   // 1-1: Deterministic post-generation Net CTL calibration (pads LOW/REC z2DeltaMin & LONG only, strictly within caps)
   let floorNote = '';
-  const startCtlRef = prod.hasRealData ? ((prod.cyclingCtl != null && prod.cyclingCtl > 0) ? prod.cyclingCtl : prod.ctl) : null;
+  const startCtlRef = (prod.hasRealData && !prod.isStaleWellness) ? ((prod.cyclingCtl != null && prod.cyclingCtl > 0) ? prod.cyclingCtl : prod.ctl) : null;
   if (startCtlRef != null && cfg.weeks >= 8) {
     const MODE_TARGET = { maintain: 0.0, build: 4.0, breakthrough: 7.0, specialty: 3.5 };
     const targetNet = (MODE_TARGET[cfg.goalMode || 'build'] ?? 4.0) * (cfg.weeks / 12);
@@ -4640,7 +4667,7 @@ function renderWorkoutsTab() {
         const box = document.createElement('div');
         box.className = 'bg-amber-500/10 border border-amber-500/35 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5';
         const actBtnHtml = p.locked
-          ? `<span class="px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-600/60 text-slate-300 text-[11px]">${p.kind === 'injury_7d_advisory' ? '7日提醒' : '锁定周·请云端操作'}</span>`
+          ? `<span class="px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-600/60 text-slate-300 text-[11px]">${p.kind === 'injury_7d_advisory' ? '7日提醒' : '云端锁定周，请前往 Intervals.icu 手动调整'}</span>`
           : `<button data-act="accept" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition">采纳调整</button>`;
         box.innerHTML = `<div class="text-xs"><div class="font-bold text-amber-300">${esc(p.title)}</div><div class="text-slate-300 mt-0.5">${esc(p.desc)}</div></div><div class="flex items-center gap-2 shrink-0">${actBtnHtml}<button data-act="dismiss" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs transition">忽略</button></div>`;
         const accBtn = box.querySelector('[data-act="accept"]');
@@ -5922,7 +5949,7 @@ function auditPlanInvariants(plan = STATE.plan, cfg = STATE.planConfig) {
     if (hardDays.length > 3 || (!wk.isTaper && !wk.partial && sesCnt >= 4 && wkTss > 0 && (hardTss / wkTss) > 0.60)) {
       violations.hard_share_cap.push(`W${wk.weekNum}:${hardDays.length}堂/${Math.round(hardTss*100/Math.max(1,wkTss))}%`);
     }
-    if (!wk.isTaper && !wk.isDeload && !wk.partial && !wk.locked && sesCnt >= 6 && wkMin > 0 && (wkTss / (wkMin / 60)) > 65) {
+    if (!wk.isTaper && !wk.isDeload && !wk.partial && !wk.locked && sesCnt >= 4 && wkMin > 0 && (wkTss / (wkMin / 60)) > 65) {
       violations.hard_share_cap.push(`W${wk.weekNum}:密度${Math.round(wkTss / (wkMin / 60))}TSS/h>65`);
     }
     for (let i = 0; i < hardDays.length; i++) {
@@ -6051,8 +6078,8 @@ function buildPlanProposals() {
         proposals.push({ id: pid, kind: 'body_redflag', locked: isLocked, weekNum: curWk.weekNum, dayIdx: todayDay.dayIdx, bfAction: meta.action, title: meta.title, desc: meta.desc });
       }
     }
-    // CO-03: For active joint restriction, also check upcoming 7 days (excl. today) for HI/LONG sessions
-    if (bf === 'joint' && (inj.level === 'red' || inj.level === 'yellow')) {
+    // CO-03 + CO-R2: For active joint or neck_down restriction, also check upcoming 7 days (excl. today) for HI/LONG sessions
+    if ((bf === 'joint' || bf === 'neck_down') && (inj.level === 'red' || inj.level === 'yellow')) {
       const next7End = addDays(todayStr, 6);
       const upcomingRestricted = [];
       for (const wk of STATE.plan.weeks) {
@@ -6068,7 +6095,7 @@ function buildPlanProposals() {
           proposals.push({
             id: upPid, kind: 'injury_7d_advisory', locked: true, weekNum: curWk.weekNum, dayIdx: 0,
             title: `${inj.label} · 未来 7 天受限课提醒`,
-            desc: `未来 7 天内安排了 ${upcomingRestricted.length} 堂重点课：${upcomingRestricted.join('、')}。如疼痛未缓解，建议提前降载为轻松 Z1/Z2 或休整。`
+            desc: `未来 7 天内安排了 ${upcomingRestricted.length} 堂重点课：${upcomingRestricted.join('、')}。如症状未缓解，建议提前降载为轻松 Z1/Z2 或休整（提醒，未自动修改远期计划）。`
           });
         }
       }
@@ -6087,10 +6114,11 @@ function buildPlanProposals() {
         if (!dismissed.has(pid)) {
           const wName = (CATALOG_BY_ID[missedHi.workoutId] || {}).n || missedHi.workoutId;
           const dstName = targetDay.workoutId && CATALOG_BY_ID[targetDay.workoutId] ? `（将替换当日轻松课「${CATALOG_BY_ID[targetDay.workoutId].n}」）` : '';
+          const isLocked = !!curWk.locked;
           proposals.push({
-            id: pid, kind: 'missed_hi', weekNum: curWk.weekNum, fromIdx: missedHi.dayIdx, toIdx: targetDay.dayIdx,
-            title: '缺席核心课周内顺延建议',
-            desc: `检测到 ${DAY_NAMES[missedHi.dayIdx]} (${missedHi.date.slice(5)}) 的高强课「${wName}」未打卡，建议顺延至 ${DAY_NAMES[targetDay.dayIdx]} (${targetDay.date.slice(5)})${dstName}，保持高强间距 ≥48h。`
+            id: pid, kind: 'missed_hi', locked: isLocked, weekNum: curWk.weekNum, fromIdx: missedHi.dayIdx, toIdx: targetDay.dayIdx,
+            title: `缺席核心课周内顺延${isLocked ? '提醒（锁定周）' : '建议'}`,
+            desc: `检测到 ${DAY_NAMES[missedHi.dayIdx]} (${missedHi.date.slice(5)}) 的高强课「${wName}」未打卡，建议顺延至 ${DAY_NAMES[targetDay.dayIdx]} (${targetDay.date.slice(5)})${dstName}，保持高强间距 ≥48h。${isLocked ? ' 云端锁定周，请前往 Intervals.icu 手动调整。' : ''}`
           });
         }
       }
@@ -6129,10 +6157,11 @@ function buildPlanProposals() {
       const pid = `guard_down_${curWk.weekNum}_${todayHi.dayIdx}_${todayStr}`;
       if (!dismissed.has(pid)) {
         const reasons = (prod.guardrails || []).map(g => g.label).join(' / ') || prod.rLabel;
+        const isLocked = !!curWk.locked;
         proposals.push({
-          id: pid, kind: 'guardrail_downshift', weekNum: curWk.weekNum, dayIdx: todayHi.dayIdx,
-          title: '安全护栏触发 · 今日高强降阶建议',
-          desc: `触发信号：${reasons}。建议将今日高强课降阶为轻松有氧/恢复骑行，避免过度负荷。`
+          id: pid, kind: 'guardrail_downshift', locked: isLocked, weekNum: curWk.weekNum, dayIdx: todayHi.dayIdx,
+          title: `安全护栏触发 · 今日高强降阶${isLocked ? '提醒（锁定周）' : '建议'}`,
+          desc: `触发信号：${reasons}。建议将今日高强课降阶为轻松有氧/恢复骑行，避免过度负荷。${isLocked ? ' 云端锁定周，请前往 Intervals.icu 手动调整。' : ''}`
         });
       }
     }
@@ -7201,7 +7230,7 @@ function aggregateHrDurationCurve(cacheActs, activities, opts = {}) {
     if (!act) continue;
     // H1/AN-01: Strict per-entry fingerprint validation (schemaVersion, maxHr, movingTime, date, type)
     if (entry.schemaVersion !== 2) continue;
-    if ((Number(entry.maxHr) || 0) !== maxHrSetting) continue;
+    if ((Math.round(Number(entry.maxHr) || 0)) !== maxHrSetting) continue;
     const actMt = Math.round(Number(act.moving_time) || 0);
     if (Math.abs((Number(entry.movingTime) || 0) - actMt) > 5) continue;
     const actDate = String(act.start_date_local || '').slice(0, 10);
@@ -7317,11 +7346,11 @@ async function fetchAndComputeHrCurve(forceRefresh = false) {
     STATE.hrCurveCache.activities = {};
   }
   STATE.hrCurveCache.schemaVersion = 2;
-  const curMaxHr = Number(STATE.settings.maxHr) || 0;
+  const curMaxHr = Number(STATE.settings.maxHr) > 0 ? Math.round(Number(STATE.settings.maxHr)) : 0;
   const todo = candidates.filter(a => {
     const ent = STATE.hrCurveCache.activities[String(a.id)];
     if (!ent || !ent.best) return true;
-    return ent.schemaVersion !== 2 || (Number(ent.movingTime) || 0) !== (Number(a.moving_time) || 0) || (Number(ent.maxHr) || 0) !== curMaxHr;
+    return ent.schemaVersion !== 2 || (Number(ent.movingTime) || 0) !== (Number(a.moving_time) || 0) || Math.round(Number(ent.maxHr) || 0) !== curMaxHr;
   });
   if (!todo.length) {
     STATE.hrCurveCache.computedAt = new Date().toISOString();
@@ -7628,8 +7657,10 @@ function computeLactateFitModel(rawPoints) {
     return coeffs[0] + coeffs[1] * u + coeffs[2] * u * u + coeffs[3] * u * u * u;
   };
 
-  // V7 & M1/AN-02: Check dense grid for pathological overshoot (< 0 or > 25 mmol/L) or significant interior decline (oscillation)
+  // V7 & M1/AN-02 & C1-5: Check dense grid for pathological overshoot (< 0 or > 25 mmol/L) or interior decline (step drop or cumulative peak-to-trough drop)
   let prevGridY = null;
+  let peakY = -Infinity;
+  let hasInternalDrop = false;
   for (let p = minP; p <= maxP; p++) {
     const v = evalP(p);
     if (!Number.isFinite(v) || v < 0 || v > 25) {
@@ -7640,11 +7671,18 @@ function computeLactateFitModel(rawPoints) {
         points: pts, coeffs: null, r2: null, curve: [], lt1LogLog: null, lt1Base05: null, lt2ModDmax: null, obla2: null, obla4: null
       };
     }
-    if (prevGridY != null && (v - prevGridY) < -0.1) {
+    if (v > peakY) peakY = v;
+    const stepDrop = prevGridY != null ? (v - prevGridY) : 0;
+    const cumDrop = peakY - v;
+    if (cumDrop > 0.05 || (prevGridY != null && stepDrop < -0.005)) {
+      hasInternalDrop = true;
+      const detail = cumDrop > 0.05
+        ? `累计峰谷回落 -${cumDrop.toFixed(2)} mmol/L`
+        : `单瓦下降 Δ = ${stepDrop.toFixed(3)} mmol/L`;
       return {
         version: 'lactate_fit_v2',
         status: 'unreliable',
-        reason: `拟合曲线在 ${p}W 处出现显著内部下降（Δ = ${(v - prevGridY).toFixed(2)} mmol/L），存在振荡过拟合风险，不输出阈值结果`,
+        reason: `拟合曲线在 ${p}W 处出现内部下降（${detail}），存在振荡过拟合风险，不输出阈值结果`,
         points: pts, coeffs: null, r2: null, curve: [], lt1LogLog: null, lt1Base05: null, lt2ModDmax: null, obla2: null, obla4: null
       };
     }
@@ -7841,10 +7879,11 @@ function computeMaderMetabolicModel(opts = {}) {
     const ss = vLaSsAt(p, vlamax);
     const ox = vLaOxAt(p);
     const net = ss - ox;
-    if (mlssWatts == null) {
-      if (Math.abs(net) <= 0.05) {
+    if (mlssWatts == null && prevNet != null) {
+      // C1-4: Only accept a true negative->positive zero crossing or saturation from negative to zero
+      if (prevNet < 0 && Math.abs(net) <= 1e-6) {
         mlssWatts = Math.round(p);
-      } else if (prevNet != null && prevNet <= 0 && net >= 0 && (net - prevNet) > 1e-9) {
+      } else if (prevNet <= 0 && net >= 0 && prevNet !== net && (net - prevNet) > 1e-9) {
         mlssWatts = Math.round(prevP + (p - prevP) * (-prevNet / (net - prevNet)));
       }
     }
@@ -8171,7 +8210,7 @@ function renderMetabolicLab(allowChart = false) {
     ? '>360m'
     : `${fmtBonk(durRes.bonkMinLow)}–${fmtBonk(durRes.bonkMinHigh)}`;
   setTxt('dur-kpi-window', winTxt);
-  setTxt('dur-kpi-mid', `中性估算 ${fmtBonk(durRes.bonkMinMid)}`);
+  setTxt('dur-kpi-mid', `目标强度参考值 · 中性估算 ${fmtBonk(durRes.bonkMinMid)}（受限阶段详见下方提示）`);
   setTxt('dur-kpi-limiter', durRes.limiter);
   const gainTxt = (durRes.bonkMinMid == null && durRes.noCarbBonkMid != null)
     ? `>+${360 - durRes.noCarbBonkMid} min`
@@ -8585,6 +8624,20 @@ async function pushEventsToIntervals(daysToPush, deleteFromDate = null) {
   const wk = getActiveWeek();
   if (!wk) { toast('尚未选中有效训练周', 'warn'); return; }
   if (wk.locked) { toast('当前周为云端已锁定锚定周，无需重复推送；请切至续写的未来周推送', 'info'); return; }
+  // CO-R2: Block/confirm before pushing workouts while in RED injury/medical state
+  const pushInj = evaluateInjuryStatus(STATE.bodyStatus, STATE.injuryLog, localDateStr(new Date()));
+  if (pushInj.level === 'red') {
+    const warnMsg = `当前处于伤病/医学红灯状态（${pushInj.label}）。\n\n${pushInj.advice}\n\n确认仍要向 Intervals.icu 推送课表吗？`;
+    if (typeof confirm === 'function') {
+      if (!confirm(warnMsg)) {
+        toast(`已拦截推送：当前处于红灯状态（${pushInj.label}）`, 'warn');
+        return;
+      }
+    } else {
+      toast(`已拦截推送：当前处于红灯状态（${pushInj.label}），请恢复确认后再推送`, 'warn');
+      return;
+    }
+  }
   const flt = STATE.planConfig.filters;
   // §6 #1 Calendar Push Contract: skip dates with completed cycling rides (>=20m) or remote HOLIDAY/SICK/INJURED events
   const completedDates = new Set(
@@ -9530,7 +9583,8 @@ function dryRunPlanEditIntent(intent, plan = STATE.plan, cfg = STATE.planConfig)
   }
   const isRed = decision.verdict.code === 'RED' || inj.level === 'red';
   const isYellow = !isRed && (decision.verdict.code === 'YELLOW' || inj.level === 'yellow');
-  const isRestrictedDate = dt => dt === todayStr;
+  const restrictEnd = addDays(todayStr, 6);
+  const isRestrictedDate = dt => dt >= todayStr && dt <= restrictEnd;
   const isHardRoleOrW = (role, w) => role === 'HI' || role === 'LONG' || (w && (w.int === 'HIGH' || (w.realDm || w.dm) >= 105));
   const beforeAudit = auditPlanInvariants(plan, cfg);
   const clone = JSON.parse(JSON.stringify(plan));
@@ -9567,10 +9621,12 @@ function dryRunPlanEditIntent(intent, plan = STATE.plan, cfg = STATE.planConfig)
       const srcW = src.d.workoutId ? CATALOG_BY_ID[src.d.workoutId] : null;
       const dstW = dst.d.workoutId ? CATALOG_BY_ID[dst.d.workoutId] : null;
       if (isRed && ((isRestrictedDate(dst.d.date) && srcHasWork) || (isRestrictedDate(src.d.date) && dstHasWork))) {
-        rejected.push(`健康红灯（${decision.verdict.label}）：禁止将训练移入受限日 ${todayStr}，仅允许跳过/休息`); continue;
+        const hitDt = isRestrictedDate(dst.d.date) ? dst.d.date : src.d.date;
+        rejected.push(`健康红灯（${decision.verdict.label}）：禁止将训练移入 7 日恢复窗受限日 ${hitDt}（${todayStr}~${restrictEnd}），仅允许跳过/休息`); continue;
       }
       if (isYellow && ((isRestrictedDate(dst.d.date) && srcHasWork && isHardRoleOrW(src.d.role, srcW)) || (isRestrictedDate(src.d.date) && dstHasWork && isHardRoleOrW(dst.d.role, dstW)))) {
-        rejected.push(`健康黄灯（${decision.verdict.label}）：禁止将 HI/LONG 高强或长骑移入受限日 ${todayStr}`); continue;
+        const hitDt = isRestrictedDate(dst.d.date) ? dst.d.date : src.d.date;
+        rejected.push(`健康黄灯（${decision.verdict.label}）：禁止将 HI/LONG 高强或长骑移入 7 日恢复窗受限日 ${hitDt}（${todayStr}~${restrictEnd}）`); continue;
       }
       const beforeS = dayBrief(src.d), beforeD = dayBrief(dst.d);
       const tmp = { workoutId: dst.d.workoutId, role: dst.d.role, mod: { ...(dst.d.mod || {}) }, skipped: !!dst.d.skipped };
@@ -9593,7 +9649,10 @@ function dryRunPlanEditIntent(intent, plan = STATE.plan, cfg = STATE.planConfig)
       if (!hit || !hit.d.workoutId || hit.d.skipped) { rejected.push(`无可调整的课表：${act.date}`); continue; }
       if (hit.wk.locked || hit.d.past) { rejected.push(`锁定或过去日期不可调整（${hit.d.date}）`); continue; }
       if (isRed && isRestrictedDate(hit.d.date) && ((act.z2DeltaMin != null && Number(act.z2DeltaMin) > 0) || (act.repDelta != null && Number(act.repDelta) > 0))) {
-        rejected.push(`健康红灯（${decision.verdict.label}）：禁止在受限日 ${todayStr} 加量或加组`); continue;
+        rejected.push(`健康红灯（${decision.verdict.label}）：禁止在 7 日恢复窗受限日 ${hit.d.date}（${todayStr}~${restrictEnd}）加量或加组`); continue;
+      }
+      if (isYellow && isRestrictedDate(hit.d.date) && isHardRoleOrW(hit.d.role, CATALOG_BY_ID[hit.d.workoutId]) && ((act.z2DeltaMin != null && Number(act.z2DeltaMin) > 0) || (act.repDelta != null && Number(act.repDelta) > 0))) {
+        rejected.push(`健康黄灯（${decision.verdict.label}）：禁止在 7 日恢复窗受限日 ${hit.d.date}（${todayStr}~${restrictEnd}）对 HI/LONG 加量或加组`); continue;
       }
       const before = dayBrief(hit.d);
       hit.d.mod = hit.d.mod || { stretchBand: 5, repDelta: 0, z2DeltaMin: 0 };
@@ -9615,10 +9674,10 @@ function dryRunPlanEditIntent(intent, plan = STATE.plan, cfg = STATE.planConfig)
       if (hit.wk.locked || hit.d.past) { rejected.push(`锁定或过去日期不可换课（${hit.d.date}）`); continue; }
       if (!w) { rejected.push(`课程库中不存在 ID「${cleanUntrustedText(wid, 30)}」，已拦截`); continue; }
       if (isRed && isRestrictedDate(hit.d.date)) {
-        rejected.push(`健康红灯（${decision.verdict.label}）：禁止在受限日 ${todayStr} 换入/新增训练，仅允许跳过/休息`); continue;
+        rejected.push(`健康红灯（${decision.verdict.label}）：禁止在 7 日恢复窗受限日 ${hit.d.date}（${todayStr}~${restrictEnd}）换入/新增训练，仅允许跳过/休息`); continue;
       }
       if (isYellow && isRestrictedDate(hit.d.date) && isHardRoleOrW(null, w)) {
-        rejected.push(`健康黄灯（${decision.verdict.label}）：禁止在受限日 ${todayStr} 换入/新增 HI/LONG 课程「${w.id}」`); continue;
+        rejected.push(`健康黄灯（${decision.verdict.label}）：禁止在 7 日恢复窗受限日 ${hit.d.date}（${todayStr}~${restrictEnd}）换入/新增 HI/LONG 课程「${w.id}」`); continue;
       }
       if (!compliantPoolIds.has(w.id)) { rejected.push(`课程「${w.id}」不在当前合规课程池内（测试课或被过滤开关排除），已拦截`); continue; }
       const wm = calcMetricsFromSegments(getEffectiveSegments(w, flt, {}));
@@ -9950,13 +10009,19 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
   let mixedBottles = 0;
   let waterBottles = bottlesTotal;
   let effectiveDrinkCarb = 0;
+  let effectiveDrinkNa = drinkNa;
+  let drinkNaScaled = false;
   let drinkCarbCapped = false;
   let drinkConcClamped = false;
   let highOsmUnresolved = false;
   if (drinkCarb > 0) {
-    // NU-01: Hard-cap single bottle carb to osmolality ceiling (<= 8% normal, <= 6% hot)
+    // NU-01 + NU-R1: Hard-cap single bottle carb to osmolality ceiling (<= 8% normal, <= 6% hot) and scale sodium proportionally
     const safePerBottleCarb = Math.min(drinkCarb, maxCarbPerBottle);
-    if (safePerBottleCarb < drinkCarb) drinkConcClamped = true;
+    if (safePerBottleCarb < drinkCarb) {
+      drinkConcClamped = true;
+      effectiveDrinkNa = Math.round(drinkNa * (safePerBottleCarb / drinkCarb));
+      drinkNaScaled = true;
+    }
 
     if (rideCarbNeeded < 15 || safePerBottleCarb <= 0) {
       carbBottles = 0;
@@ -10014,7 +10079,7 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
   if (gelCaffActive) {
     caffGelCount = (durationMin >= 210 && gelCaffMg * 2 <= maxSafeCaffMg && remCarbAfterDrink >= gelCaffCarb * 2.5) ? 2 : 1;
   }
-  const caffTotalMg = caffGelCount * gelCaffMg;
+  let caffTotalMg = caffGelCount * gelCaffMg;
 
   // Solid share cap by intensity (Z5+: 0%, Z4: <=20%, Z3: <=35%, Z2: <=45%)
   const solidCarb = Math.max(5, +cfg.solid.carb || 30);
@@ -10053,9 +10118,131 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
   }
   const spareGelCount = (!isIndoor && cfg.carrySpareGel && durationMin >= 75) ? 1 : 0;
 
-  // 7. Sodium & Salt Capsule Auto-Calculation (NU-02: only mixed bottles contribute sodium; plain water = 0mg)
-  const drinkSodiumTotal = Math.round(mixedBottles * drinkNa);
-  const sodiumFromFuel = Math.round(drinkSodiumTotal + mainGelCount * gelMainNa + caffGelCount * gelCaffNa + solidCount * solidNa + midBfSodiumMg);
+  // 6b. NU-R2 + NU-R3: Pre-schedule solid / main gel / caffeine gel with mid-breakfast pause + 15-min stagger,
+  // and reconcile dropped events BEFORE computing final ledger totals, salt caps, warnings, and packing.
+  const gelLabel = (FUEL_PRESETS.gelMain[cfg.gelMain.preset] || { label: '主力能量胶' }).label;
+  const caffLabel = (FUEL_PRESETS.gelCaff[cfg.gelCaff.preset] || { label: '咖啡因胶' }).label;
+  const solidLabel = (FUEL_PRESETS.solid[cfg.solid.preset] || { label: '固态补给' }).label;
+  const drinkLabel = (FUEL_PRESETS.drink[cfg.drink.preset] || { label: '水壶电解质' }).label;
+
+  const fmtT = m => {
+    if (m < 0) return `T${m}m`;
+    const hh = Math.floor(m / 60), mm = m % 60;
+    return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  };
+
+  let lastPostBfMin = -9999;
+  const adjustForBf = (m, maxAllowedMin = durationMin - 15) => {
+    if (!midBfActive) return m;
+    const afterPause = midBfMin + midBfPauseMin;
+    if (m >= midBfMin - 10 && m < afterPause) {
+      const nextSlot = Math.max(afterPause, lastPostBfMin + 15);
+      if (nextSlot <= maxAllowedMin) {
+        lastPostBfMin = nextSlot;
+        return nextSlot;
+      }
+      return null;
+    }
+    if (m >= afterPause && m < lastPostBfMin + 15) {
+      const nextSlot = lastPostBfMin + 15;
+      if (nextSlot <= maxAllowedMin) {
+        lastPostBfMin = nextSlot;
+        return nextSlot;
+      }
+      return null;
+    }
+    return m;
+  };
+
+  const candEvents = [];
+  const mainGelEvents = mainGelCount > 0 ? Math.ceil(mainGelCount) : 0;
+  const totalSolidAndMain = solidCount + mainGelEvents;
+  if (totalSolidAndMain > 0) {
+    const startT = firstIntakeMin;
+    const endT = Math.max(startT + 15, durationMin - 20);
+    const step = totalSolidAndMain > 1 ? (endT - startT) / (totalSolidAndMain - 1) : 0;
+    for (let i = 0; i < totalSolidAndMain; i++) {
+      const rawT = clampN(Math.round(startT + i * step), 15, durationMin - 15);
+      if (i < solidCount) {
+        candEvents.push({
+          kind: 'solid', order: 0, countDelta: 1, min: rawT, maxAllowedMin: durationMin - 15,
+          tag: '固态', title: `${solidLabel} ×1`, detail: `含 ${solidCarb}g 碳水 · ${solidNa}mg 钠（低强度段分小口咀嚼并配水）`,
+          carb: solidCarb, sodium: solidNa
+        });
+      } else if (mainGelCount === 0.5) {
+        const halfC = Math.round(gelMainCarb * 0.5), halfNa = Math.round(gelMainNa * 0.5);
+        candEvents.push({
+          kind: 'mainGel', order: 1, countDelta: 0.5, min: rawT, maxAllowedMin: durationMin - 15,
+          tag: '能量胶', title: `${gelLabel} ×0.5（半支或改用普通 22g 胶）`, detail: `约 ${halfC}g 碳水 · ${halfNa}mg 钠（配 100ml 清水/淡电解质水）`,
+          carb: halfC, sodium: halfNa
+        });
+      } else {
+        candEvents.push({
+          kind: 'mainGel', order: 1, countDelta: 1, min: rawT, maxAllowedMin: durationMin - 15,
+          tag: '能量胶', title: `${gelLabel} ×1`, detail: `含 ${gelMainCarb}g 碳水 · ${gelMainNa}mg 钠${cfg.gelMain.dual ? ' · 1:0.8双源' : ''}（配 100–150ml 清水/淡电解质水）`,
+          carb: gelMainCarb, sodium: gelMainNa
+        });
+      }
+    }
+  }
+  if (caffGelCount > 0) {
+    const maxCaffMin = Math.max(20, durationMin - 25);
+    const tLast = clampN(durationMin - 50, Math.round(durationMin * 0.45), maxCaffMin);
+    const caffTimes = caffGelCount === 2
+      ? [clampN(Math.round(durationMin * 0.45), 30, Math.max(30, tLast - 45)), tLast]
+      : [tLast];
+    caffTimes.forEach(ct => {
+      candEvents.push({
+        kind: 'caffGel', order: 2, countDelta: 1, min: ct, maxAllowedMin: maxCaffMin,
+        tag: '咖啡因', title: `${caffLabel} ×1（${gelCaffMg}mg 咖啡因）`, detail: '',
+        carb: gelCaffCarb, sodium: gelCaffNa, isCaff: true
+      });
+    });
+  }
+
+  candEvents.sort((a, b) => (a.min - b.min) || (a.order - b.order));
+  const fuelEvents = [];
+  let droppedForMidBfCount = 0;
+  let droppedSolidCount = 0;
+  let droppedMainGelUnits = 0;
+  let droppedCaffCount = 0;
+
+  for (const ev of candEvents) {
+    let safeT = adjustForBf(ev.min, ev.maxAllowedMin);
+    if (safeT === null) {
+      droppedForMidBfCount++;
+      if (ev.kind === 'solid') droppedSolidCount += ev.countDelta;
+      else if (ev.kind === 'mainGel') droppedMainGelUnits += ev.countDelta;
+      else if (ev.kind === 'caffGel') droppedCaffCount += ev.countDelta;
+      continue;
+    }
+    if (midBfActive && safeT >= midBfMin + midBfPauseMin) {
+      lastPostBfMin = Math.max(lastPostBfMin, safeT);
+    }
+    const scheduled = { min: safeT, tag: ev.tag, title: ev.title, detail: ev.detail, carb: ev.carb, sodium: ev.sodium };
+    if (ev.isCaff) {
+      const minsToEnd = Math.max(0, durationMin - safeT);
+      const caffTimingNote = minsToEnd >= 45
+        ? `距结束约 ${minsToEnd} 分钟（提前 45–60 分钟生效，避开最后 25 分钟）`
+        : `距结束约 ${minsToEnd} 分钟（本场偏短，咖啡因可能仅在尾段/骑后达峰）`;
+      scheduled.detail = `含 ${gelCaffCarb}g 碳水 · ${gelCaffNa}mg 钠（${caffTimingNote}）`;
+      scheduled.isCaff = true;
+    }
+    fuelEvents.push(scheduled);
+  }
+
+  // Reconcile final counts after mid-breakfast cancellations (NU-R2)
+  solidCount = Math.max(0, solidCount - droppedSolidCount);
+  mainGelCount = Math.max(0, +(mainGelCount - droppedMainGelUnits).toFixed(1));
+  caffGelCount = Math.max(0, caffGelCount - droppedCaffCount);
+  caffTotalMg = caffGelCount * gelCaffMg;
+
+  const mainGelCarbTotal = mainGelCount === 0.5 ? Math.round(gelMainCarb * 0.5) : Math.round(mainGelCount) * gelMainCarb;
+  const mainGelNaTotal = mainGelCount === 0.5 ? Math.round(gelMainNa * 0.5) : Math.round(mainGelCount) * gelMainNa;
+
+  // 7. Sodium & Salt Capsule Auto-Calculation (NU-02 + NU-R1 + NU-R2: only mixed bottles contribute scaled sodium)
+  const drinkSodiumTotal = Math.round(mixedBottles * effectiveDrinkNa);
+  const sodiumFromFuel = Math.round(drinkSodiumTotal + mainGelNaTotal + caffGelCount * gelCaffNa + solidCount * solidNa + midBfSodiumMg);
   const sodiumGap = Math.max(0, totalSodiumTarget - sodiumFromFuel);
   const saltNa = Math.max(50, +cfg.saltCap.sodium || 250);
   const rawSaltCaps = (cfg.saltCap.enabled && sodiumGap >= saltNa * 0.65)
@@ -10064,15 +10251,15 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
   const maxSaltCaps = Math.min(8, Math.max(2, Math.ceil(hours * 1.5)));
   const saltCapCount = Math.min(rawSaltCaps, maxSaltCaps);
   const totalSodiumPlanned = sodiumFromFuel + saltCapCount * saltNa;
-  const totalCarbPlanned = Math.round(drinkCarbTotal + mainGelCount * gelMainCarb + caffGelCount * gelCaffCarb + solidCount * solidCarb + midBfCarbG);
+  const totalCarbPlanned = Math.round(drinkCarbTotal + mainGelCarbTotal + caffGelCount * gelCaffCarb + solidCount * solidCarb + midBfCarbG);
 
   const sglt1PerHr = Math.round((
-    mainGelCount * gelMainCarb * (cfg.gelMain.dual ? 0.56 : 1) +
+    mainGelCarbTotal * (cfg.gelMain.dual ? 0.56 : 1) +
     caffGelCount * gelCaffCarb * (cfg.gelCaff.dual ? 0.56 : 1) +
     drinkCarbTotal * (cfg.drink.dual ? 0.56 : 1) +
     solidCount * solidCarb * (['banana', 'chews'].includes(cfg.solid.preset) ? 0.60 : 0.80)
   ) / Math.max(0.5, hours));
-  const plannedRideCarbPerHr = Math.round((drinkCarbTotal + mainGelCount * gelMainCarb + caffGelCount * gelCaffCarb + solidCount * solidCarb) / Math.max(0.5, hours));
+  const plannedRideCarbPerHr = Math.round((drinkCarbTotal + mainGelCarbTotal + caffGelCount * gelCaffCarb + solidCount * solidCarb) / Math.max(0.5, hours));
 
   // 8. Race Pre-Race Breakfast Evaluation
   const preHours = [1, 2, 3].includes(+cfg.racePreHours) ? +cfg.racePreHours : 2;
@@ -10115,17 +10302,19 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
       text: `骑行中碳水摄入约 ${plannedRideCarbPerHr} g/h（>80 g/h 高碳水策略），需在日常训练中提前完成 2–4 周肠道适应性训练（Gut Training），切勿比赛日首次尝试。`
     });
   }
+  const naScaleNote = drinkNaScaled ? `（已按同粉比例缩放钠含量至 ${effectiveDrinkNa}mg/壶）` : '';
   if (highOsmUnresolved) {
+    const resolvedByGels = (totalCarbTarget > 0 && totalCarbPlanned >= totalCarbTarget * 0.90);
     warnings.push({
-      level: 'err',
+      level: resolvedByGels ? 'warn' : 'err',
       code: 'HIGH_OSM_UNRESOLVED',
-      text: `原冲剂浓度偏高（${drinkCarb}g/${bottleMl}ml），已强制封顶至每壶 ${effectiveDrinkCarb}g（${bottleConcPct}%，上限 ${(concLimit * 100).toFixed(0)}%），但当前仅 ${bottlesTotal} 壶仍不足以满足全程碳水需求（剩余 ${remCarbAfterDrink}g 需改由能量胶/固态补充或增加补水壶数）。`
+      text: `原冲剂浓度偏高（${drinkCarb}g/${bottleMl}ml），已强制封顶至每壶 ${effectiveDrinkCarb}g（${bottleConcPct}%，上限 ${(concLimit * 100).toFixed(0)}%）${naScaleNote}，${resolvedByGels ? '已通过能量胶/固态补齐至 ≥90% 目标。' : `当前仅 ${bottlesTotal} 壶仍不足以满足全程碳水需求（剩余 ${remCarbAfterDrink}g 需改由能量胶/固态补充或增加补水壶数）。`}`
     });
   } else if (drinkConcClamped) {
     warnings.push({
       level: 'warn',
       code: 'HIGH_OSMOLALITY',
-      text: `原冲剂 ${drinkCarb}g/${bottleMl}ml 超过${isHotEnv ? '高温 6%' : ' 8%'}渗透压上限，已自动封顶至 ${carbBottles > 0 ? `每壶 ${effectiveDrinkCarb}g（${bottleConcPct}%）× ${carbBottles} 壶` : '0 壶含碳'}${waterBottles > 0 ? ` + 清水 ${waterBottles} 壶` : ''}，余量碳水已转由能量胶/固态补齐。`
+      text: `原冲剂 ${drinkCarb}g/${bottleMl}ml 超过${isHotEnv ? '高温 6%' : ' 8%'}渗透压上限，已自动封顶至 ${carbBottles > 0 ? `每壶 ${effectiveDrinkCarb}g（${bottleConcPct}%）× ${carbBottles} 壶` : '0 壶含碳'}${waterBottles > 0 ? ` + 清水 ${waterBottles} 壶` : ''}${naScaleNote}，余量碳水已转由能量胶/固态补齐。`
     });
   }
   if (bottleConcPct > 8.0) {
@@ -10153,9 +10342,10 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
     ? 'err'
     : ((totalCarbTarget > 0 && totalCarbPlanned > totalCarbTarget * 1.15 && carbExcess >= 12) ? 'warn' : 'ok');
   const carbDeficit = totalCarbTarget - totalCarbPlanned;
-  const carbUnderLevel = (totalCarbTarget >= 60 && (totalCarbPlanned < totalCarbTarget * 0.85 || carbDeficit >= 15))
-    ? (totalCarbPlanned < totalCarbTarget * 0.70 || carbDeficit >= 30 ? 'err' : 'warn')
-    : 'ok';
+  // NU-R5: err requires BOTH relative < 0.85 AND absolute deficit >= 15g
+  const carbUnderLevel = (totalCarbTarget >= 60 && totalCarbPlanned < totalCarbTarget * 0.85 && carbDeficit >= 15)
+    ? 'err'
+    : ((totalCarbTarget >= 60 && totalCarbPlanned < totalCarbTarget * 0.90 && carbDeficit >= 10) ? 'warn' : 'ok');
   const carbStatusLevel = carbOverLevel !== 'ok' ? carbOverLevel : carbUnderLevel;
   if (carbOverLevel === 'err') {
     warnings.push({
@@ -10185,8 +10375,8 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
   }
   const naRatio = totalSodiumTarget > 0 ? totalSodiumPlanned / totalSodiumTarget : 0;
   const naExcess = totalSodiumPlanned - totalSodiumTarget;
-  const nonDrinkNa = Math.round(mainGelCount * gelMainNa + caffGelCount * gelCaffNa + solidCount * solidNa + midBfSodiumMg);
-  const recElecBottles = drinkNa > 0 ? Math.max(1, Math.min(bottlesTotal, Math.round(Math.max(0, totalSodiumTarget - nonDrinkNa) / drinkNa))) : 0;
+  const nonDrinkNa = Math.round(mainGelNaTotal + caffGelCount * gelCaffNa + solidCount * solidNa + midBfSodiumMg);
+  const recElecBottles = effectiveDrinkNa > 0 ? Math.max(1, Math.min(bottlesTotal, Math.round(Math.max(0, totalSodiumTarget - nonDrinkNa) / effectiveDrinkNa))) : 0;
   const naOverLevel = (totalSodiumTarget > 0 && naRatio > 1.50 && naExcess >= 500)
     ? 'err'
     : ((totalSodiumTarget > 0 && naRatio > 1.20 && naExcess >= 300) ? 'warn' : 'ok');
@@ -10233,11 +10423,6 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
 
   // 10. Step-by-Step Feeding Timeline
   const timeline = [];
-  const fmtT = m => {
-    if (m < 0) return `T${m}m`;
-    const hh = Math.floor(m / 60), mm = m % 60;
-    return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-  };
   const kmAt = m => (isIndoor || distKm <= 0 || m <= 0) ? '' : `${Math.round((m / durationMin) * distKm)} km`;
 
   if (isRace) {
@@ -10251,72 +10436,11 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
     timeline.push({ min: midBfMin, timeStr: fmtT(midBfMin), km: kmAt(midBfMin), tag: '早餐站', title: `途中早餐休整（约 ${midBfCarbG}g 碳水 · ${midBfSodiumMg}mg 钠）`, detail: `餐后 ${midBfPauseMin} 分钟内不吃胶；重新出发前 15 分钟保持 Z1–Z2 缓骑`, carb: midBfCarbG, sodium: midBfSodiumMg });
   }
 
-  // NU-04: Never clamp late events back inside [midBfMin, midBfMin + midBfPauseMin); cancel instead
-  const adjustForBf = (m, maxAllowedMin = durationMin - 15) => {
-    if (!midBfActive) return m;
-    if (m >= midBfMin - 10 && m < midBfMin + midBfPauseMin) {
-      const afterPause = midBfMin + midBfPauseMin;
-      return afterPause <= maxAllowedMin ? afterPause : null;
-    }
-    return m;
-  };
-  let droppedForMidBfCount = 0;
-
-  const gelLabel = (FUEL_PRESETS.gelMain[cfg.gelMain.preset] || { label: '主力能量胶' }).label;
-  const caffLabel = (FUEL_PRESETS.gelCaff[cfg.gelCaff.preset] || { label: '咖啡因胶' }).label;
-  const solidLabel = (FUEL_PRESETS.solid[cfg.solid.preset] || { label: '固态补给' }).label;
-  const drinkLabel = (FUEL_PRESETS.drink[cfg.drink.preset] || { label: '水壶电解质' }).label;
-
-  const fuelEvents = [];
-  const mainGelEvents = mainGelCount > 0 ? Math.ceil(mainGelCount) : 0;
-  const totalSolidAndMain = solidCount + mainGelEvents;
-  if (totalSolidAndMain > 0) {
-    const startT = firstIntakeMin;
-    const endT = Math.max(startT + 15, durationMin - 20);
-    const step = totalSolidAndMain > 1 ? (endT - startT) / (totalSolidAndMain - 1) : 0;
-    for (let i = 0; i < totalSolidAndMain; i++) {
-      let t = Math.round(startT + i * step);
-      t = adjustForBf(clampN(t, 15, durationMin - 15), durationMin - 15);
-      if (t === null) {
-        droppedForMidBfCount++;
-        continue;
-      }
-      if (i < solidCount) {
-        fuelEvents.push({ min: t, tag: '固态', title: `${solidLabel} ×1`, detail: `含 ${solidCarb}g 碳水 · ${solidNa}mg 钠（低强度段分小口咀嚼并配水）`, carb: solidCarb, sodium: solidNa });
-      } else if (mainGelCount === 0.5) {
-        const halfC = Math.round(gelMainCarb * 0.5), halfNa = Math.round(gelMainNa * 0.5);
-        fuelEvents.push({ min: t, tag: '能量胶', title: `${gelLabel} ×0.5（半支或改用普通 22g 胶）`, detail: `约 ${halfC}g 碳水 · ${halfNa}mg 钠（配 100ml 清水/淡电解质水）`, carb: halfC, sodium: halfNa });
-      } else {
-        fuelEvents.push({ min: t, tag: '能量胶', title: `${gelLabel} ×1`, detail: `含 ${gelMainCarb}g 碳水 · ${gelMainNa}mg 钠${cfg.gelMain.dual ? ' · 1:0.8双源' : ''}（配 100–150ml 清水/淡电解质水）`, carb: gelMainCarb, sodium: gelMainNa });
-      }
-    }
-  }
-
-  if (caffGelCount > 0) {
-    const maxCaffMin = Math.max(20, durationMin - 25);
-    const tLast = clampN(durationMin - 50, Math.round(durationMin * 0.45), maxCaffMin);
-    const caffTimes = caffGelCount === 2
-      ? [clampN(Math.round(durationMin * 0.45), 30, Math.max(30, tLast - 45)), tLast]
-      : [tLast];
-    caffTimes.forEach(ct => {
-      const safeT = adjustForBf(ct, maxCaffMin);
-      if (safeT === null) {
-        droppedForMidBfCount++;
-        return;
-      }
-      const minsToEnd = Math.max(0, durationMin - safeT);
-      const caffTimingNote = minsToEnd >= 45
-        ? `距结束约 ${minsToEnd} 分钟（提前 45–60 分钟生效，避开最后 25 分钟）`
-        : `距结束约 ${minsToEnd} 分钟（本场偏短，咖啡因可能仅在尾段/骑后达峰）`;
-      fuelEvents.push({ min: safeT, tag: '咖啡因', title: `${caffLabel} ×1（${gelCaffMg}mg 咖啡因）`, detail: `含 ${gelCaffCarb}g 碳水 · ${gelCaffNa}mg 钠（${caffTimingNote}）`, carb: gelCaffCarb, sodium: gelCaffNa, isCaff: true });
-    });
-  }
-
   if (droppedForMidBfCount > 0) {
     warnings.push({
       level: 'warn',
       code: 'MID_BF_LATE_CANCEL',
-      text: `途中早餐时间偏晚（餐后停胶窗至 ${fmtT(midBfMin + midBfPauseMin)}），已取消 ${droppedForMidBfCount} 项餐后停胶窗内的晚段能量胶/咖啡因补给。`
+      text: `途中早餐时间偏晚（餐后停胶窗至 ${fmtT(midBfMin + midBfPauseMin)}），已取消 ${droppedForMidBfCount} 项餐后停胶窗内的晚段能量胶/固态/咖啡因补给，并已从总碳水、总钠与打包清单全额回扣。`
     });
   }
 
@@ -10337,7 +10461,7 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
       const bt = clampN(Math.round(i * stepB), 15, durationMin - 5);
       const isLast = i === mixedBottles;
       const bCarb = isLast ? remDrinkCarb : Math.round(effectiveDrinkCarb);
-      const bNa = isLast ? remDrinkNa : Math.round(drinkNa);
+      const bNa = isLast ? remDrinkNa : Math.round(effectiveDrinkNa);
       remDrinkCarb -= bCarb;
       remDrinkNa -= bNa;
       fuelEvents.push({
@@ -10452,7 +10576,7 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
     packing: {
       mainGel: { count: mainGelCount, spare: spareGelCount, label: gelLabel, carb: gelMainCarb, sodium: gelMainNa },
       caffGel: { count: caffGelCount, label: caffLabel, carb: gelCaffCarb, sodium: gelCaffNa, caff: gelCaffMg },
-      drink: { bottlesTotal, bottlesPerLeg, carryLimitPerLeg, carryExceeded, minRefillStops, carbBottles, mixedBottles, waterBottles, bottleMl, label: drinkLabel, carb: effectiveDrinkCarb, rawCarb: drinkCarb, sodium: drinkNa, concPct: bottleConcPct },
+      drink: { bottlesTotal, bottlesPerLeg, carryLimitPerLeg, carryExceeded, minRefillStops, carbBottles, mixedBottles, waterBottles, bottleMl, label: drinkLabel, carb: effectiveDrinkCarb, rawCarb: drinkCarb, sodium: effectiveDrinkNa, rawSodium: drinkNa, naScaled: drinkNaScaled, concPct: bottleConcPct },
       saltCap: { count: saltCapCount, maxSaltCaps, sodium: saltNa },
       solid: { count: solidCount, label: solidLabel, carb: solidCarb, sodium: solidNa }
     },
@@ -10866,10 +10990,10 @@ function switchTab(tabName) {
 
 document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 function findLatestTodayJoint(today) {
-  const cur = (STATE.bodyStatus && STATE.bodyStatus.date === today && STATE.bodyStatus.code === 'joint') ? STATE.bodyStatus : null;
+  const cur = (STATE.bodyStatus && STATE.bodyStatus.date === today && STATE.bodyStatus.code === 'joint' && STATE.bodyStatus.cleared !== true) ? STATE.bodyStatus : null;
   if (cur && (cur.site != null || cur.vas != null || cur.redFlags === true)) return cur;
   const list = Array.isArray(STATE.injuryLog) ? STATE.injuryLog : [];
-  const sameDay = list.filter(x => x && x.date === today && x.code === 'joint');
+  const sameDay = list.filter(x => x && x.date === today && x.code === 'joint' && x.cleared !== true);
   return sameDay.length ? sameDay[sameDay.length - 1] : null;
 }
 
@@ -10927,7 +11051,7 @@ if (btnInjClear) {
   btnInjClear.addEventListener('click', () => {
     clearInjuryRedFlags(localDateStr(new Date()));
     saveState(); renderAll();
-    toast('已清除当前及近 7 天粘性红灯标记，恢复正常评估', 'ok');
+    toast('已清除所有未清除的粘性红灯标记，恢复正常评估', 'ok');
   });
 }
 
@@ -12694,17 +12818,26 @@ if (btnDurSync) btnDurSync.addEventListener('click', () => {
     if (!STATE.durabilitySim) STATE.durabilitySim = defaultState().durabilitySim;
     const hrs = Math.max(0.5, (plan.durationMin || 60) / 60);
     STATE.durabilitySim.exoCarbPerHr = Math.min(90, Math.round((plan.totalCarbPlanned || 0) / hrs / 5) * 5);
-    // NU-05: Respect user's actual dual-source checkbox state (fallback to FUEL_PRESETS only when field is missing)
+    // NU-05 + NU-R4: Compute actual dual-source carbohydrate ratio (avoid boolean OR over-counting mixed single/dual plans)
     const fc = STATE.fuelingConfig || {};
-    const isIndoorFuel = fc.mode === 'indoor';
-    const gelMainDual = !!(fc.gelMain?.dual ?? FUEL_PRESETS?.gelMain?.[fc.gelMain?.preset]?.dual);
-    const caffEnabled = isIndoorFuel ? !!fc.indoorCaffEnabled : !!fc.gelCaff?.enabled;
-    const gelCaffDual = !!(caffEnabled && (fc.gelCaff?.dual ?? FUEL_PRESETS?.gelCaff?.[fc.gelCaff?.preset]?.dual));
+    const pk = plan.packing || {};
+    const mainDual = !!(fc.gelMain?.dual ?? FUEL_PRESETS?.gelMain?.[fc.gelMain?.preset]?.dual);
+    const caffDual = !!(fc.gelCaff?.dual ?? FUEL_PRESETS?.gelCaff?.[fc.gelCaff?.preset]?.dual);
     const drinkDual = !!(fc.drink?.dual ?? FUEL_PRESETS?.drink?.[fc.drink?.preset]?.dual);
-    STATE.durabilitySim.exoDualSource = gelMainDual || gelCaffDual || drinkDual;
+    const solidDual = ['banana', 'chews'].includes(fc.solid?.preset);
+    const mainCarbG = (pk.mainGel?.count || 0) === 0.5 ? Math.round((pk.mainGel?.carb || 0) * 0.5) : Math.round((pk.mainGel?.count || 0) * (pk.mainGel?.carb || 0));
+    const caffCarbG = Math.round((pk.caffGel?.count || 0) * (pk.caffGel?.carb || 0));
+    const drinkCarbG = Math.round((pk.drink?.carbBottles || 0) * (pk.drink?.carb || 0));
+    const solidCarbG = Math.round((pk.solid?.count || 0) * (pk.solid?.carb || 0));
+    const totalCarbG = mainCarbG + caffCarbG + drinkCarbG + solidCarbG;
+    const dualCarbG = (mainDual ? mainCarbG : 0) + (caffDual ? caffCarbG : 0) + (drinkDual ? drinkCarbG : 0) + (solidDual ? solidCarbG : 0);
+    const dualCarbRatio = totalCarbG > 0 ? (dualCarbG / totalCarbG) : 0;
+    const effAbsCap = Math.round(60 + 30 * dualCarbRatio);
+    STATE.durabilitySim.exoDualSource = dualCarbRatio >= 0.5;
+    STATE.durabilitySim.exoDualRatio = +dualCarbRatio.toFixed(2);
     saveState();
     renderMetabolicLab(true);
-    toast(`已单向同步补给计算器外源补碳约 ${STATE.durabilitySim.exoCarbPerHr} g/h`, 'ok');
+    toast(`已同步补给外源补碳约 ${STATE.durabilitySim.exoCarbPerHr} g/h（双源占比 ${Math.round(dualCarbRatio * 100)}%，等效吸收上限约 ${effAbsCap} g/h）`, 'ok');
   } catch (err) {
     toast(`同步补给参数失败：${err.message}`, 'warn');
   }

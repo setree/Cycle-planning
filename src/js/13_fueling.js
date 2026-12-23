@@ -98,13 +98,19 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
   let mixedBottles = 0;
   let waterBottles = bottlesTotal;
   let effectiveDrinkCarb = 0;
+  let effectiveDrinkNa = drinkNa;
+  let drinkNaScaled = false;
   let drinkCarbCapped = false;
   let drinkConcClamped = false;
   let highOsmUnresolved = false;
   if (drinkCarb > 0) {
-    // NU-01: Hard-cap single bottle carb to osmolality ceiling (<= 8% normal, <= 6% hot)
+    // NU-01 + NU-R1: Hard-cap single bottle carb to osmolality ceiling (<= 8% normal, <= 6% hot) and scale sodium proportionally
     const safePerBottleCarb = Math.min(drinkCarb, maxCarbPerBottle);
-    if (safePerBottleCarb < drinkCarb) drinkConcClamped = true;
+    if (safePerBottleCarb < drinkCarb) {
+      drinkConcClamped = true;
+      effectiveDrinkNa = Math.round(drinkNa * (safePerBottleCarb / drinkCarb));
+      drinkNaScaled = true;
+    }
 
     if (rideCarbNeeded < 15 || safePerBottleCarb <= 0) {
       carbBottles = 0;
@@ -162,7 +168,7 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
   if (gelCaffActive) {
     caffGelCount = (durationMin >= 210 && gelCaffMg * 2 <= maxSafeCaffMg && remCarbAfterDrink >= gelCaffCarb * 2.5) ? 2 : 1;
   }
-  const caffTotalMg = caffGelCount * gelCaffMg;
+  let caffTotalMg = caffGelCount * gelCaffMg;
 
   // Solid share cap by intensity (Z5+: 0%, Z4: <=20%, Z3: <=35%, Z2: <=45%)
   const solidCarb = Math.max(5, +cfg.solid.carb || 30);
@@ -201,9 +207,131 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
   }
   const spareGelCount = (!isIndoor && cfg.carrySpareGel && durationMin >= 75) ? 1 : 0;
 
-  // 7. Sodium & Salt Capsule Auto-Calculation (NU-02: only mixed bottles contribute sodium; plain water = 0mg)
-  const drinkSodiumTotal = Math.round(mixedBottles * drinkNa);
-  const sodiumFromFuel = Math.round(drinkSodiumTotal + mainGelCount * gelMainNa + caffGelCount * gelCaffNa + solidCount * solidNa + midBfSodiumMg);
+  // 6b. NU-R2 + NU-R3: Pre-schedule solid / main gel / caffeine gel with mid-breakfast pause + 15-min stagger,
+  // and reconcile dropped events BEFORE computing final ledger totals, salt caps, warnings, and packing.
+  const gelLabel = (FUEL_PRESETS.gelMain[cfg.gelMain.preset] || { label: '主力能量胶' }).label;
+  const caffLabel = (FUEL_PRESETS.gelCaff[cfg.gelCaff.preset] || { label: '咖啡因胶' }).label;
+  const solidLabel = (FUEL_PRESETS.solid[cfg.solid.preset] || { label: '固态补给' }).label;
+  const drinkLabel = (FUEL_PRESETS.drink[cfg.drink.preset] || { label: '水壶电解质' }).label;
+
+  const fmtT = m => {
+    if (m < 0) return `T${m}m`;
+    const hh = Math.floor(m / 60), mm = m % 60;
+    return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  };
+
+  let lastPostBfMin = -9999;
+  const adjustForBf = (m, maxAllowedMin = durationMin - 15) => {
+    if (!midBfActive) return m;
+    const afterPause = midBfMin + midBfPauseMin;
+    if (m >= midBfMin - 10 && m < afterPause) {
+      const nextSlot = Math.max(afterPause, lastPostBfMin + 15);
+      if (nextSlot <= maxAllowedMin) {
+        lastPostBfMin = nextSlot;
+        return nextSlot;
+      }
+      return null;
+    }
+    if (m >= afterPause && m < lastPostBfMin + 15) {
+      const nextSlot = lastPostBfMin + 15;
+      if (nextSlot <= maxAllowedMin) {
+        lastPostBfMin = nextSlot;
+        return nextSlot;
+      }
+      return null;
+    }
+    return m;
+  };
+
+  const candEvents = [];
+  const mainGelEvents = mainGelCount > 0 ? Math.ceil(mainGelCount) : 0;
+  const totalSolidAndMain = solidCount + mainGelEvents;
+  if (totalSolidAndMain > 0) {
+    const startT = firstIntakeMin;
+    const endT = Math.max(startT + 15, durationMin - 20);
+    const step = totalSolidAndMain > 1 ? (endT - startT) / (totalSolidAndMain - 1) : 0;
+    for (let i = 0; i < totalSolidAndMain; i++) {
+      const rawT = clampN(Math.round(startT + i * step), 15, durationMin - 15);
+      if (i < solidCount) {
+        candEvents.push({
+          kind: 'solid', order: 0, countDelta: 1, min: rawT, maxAllowedMin: durationMin - 15,
+          tag: '固态', title: `${solidLabel} ×1`, detail: `含 ${solidCarb}g 碳水 · ${solidNa}mg 钠（低强度段分小口咀嚼并配水）`,
+          carb: solidCarb, sodium: solidNa
+        });
+      } else if (mainGelCount === 0.5) {
+        const halfC = Math.round(gelMainCarb * 0.5), halfNa = Math.round(gelMainNa * 0.5);
+        candEvents.push({
+          kind: 'mainGel', order: 1, countDelta: 0.5, min: rawT, maxAllowedMin: durationMin - 15,
+          tag: '能量胶', title: `${gelLabel} ×0.5（半支或改用普通 22g 胶）`, detail: `约 ${halfC}g 碳水 · ${halfNa}mg 钠（配 100ml 清水/淡电解质水）`,
+          carb: halfC, sodium: halfNa
+        });
+      } else {
+        candEvents.push({
+          kind: 'mainGel', order: 1, countDelta: 1, min: rawT, maxAllowedMin: durationMin - 15,
+          tag: '能量胶', title: `${gelLabel} ×1`, detail: `含 ${gelMainCarb}g 碳水 · ${gelMainNa}mg 钠${cfg.gelMain.dual ? ' · 1:0.8双源' : ''}（配 100–150ml 清水/淡电解质水）`,
+          carb: gelMainCarb, sodium: gelMainNa
+        });
+      }
+    }
+  }
+  if (caffGelCount > 0) {
+    const maxCaffMin = Math.max(20, durationMin - 25);
+    const tLast = clampN(durationMin - 50, Math.round(durationMin * 0.45), maxCaffMin);
+    const caffTimes = caffGelCount === 2
+      ? [clampN(Math.round(durationMin * 0.45), 30, Math.max(30, tLast - 45)), tLast]
+      : [tLast];
+    caffTimes.forEach(ct => {
+      candEvents.push({
+        kind: 'caffGel', order: 2, countDelta: 1, min: ct, maxAllowedMin: maxCaffMin,
+        tag: '咖啡因', title: `${caffLabel} ×1（${gelCaffMg}mg 咖啡因）`, detail: '',
+        carb: gelCaffCarb, sodium: gelCaffNa, isCaff: true
+      });
+    });
+  }
+
+  candEvents.sort((a, b) => (a.min - b.min) || (a.order - b.order));
+  const fuelEvents = [];
+  let droppedForMidBfCount = 0;
+  let droppedSolidCount = 0;
+  let droppedMainGelUnits = 0;
+  let droppedCaffCount = 0;
+
+  for (const ev of candEvents) {
+    let safeT = adjustForBf(ev.min, ev.maxAllowedMin);
+    if (safeT === null) {
+      droppedForMidBfCount++;
+      if (ev.kind === 'solid') droppedSolidCount += ev.countDelta;
+      else if (ev.kind === 'mainGel') droppedMainGelUnits += ev.countDelta;
+      else if (ev.kind === 'caffGel') droppedCaffCount += ev.countDelta;
+      continue;
+    }
+    if (midBfActive && safeT >= midBfMin + midBfPauseMin) {
+      lastPostBfMin = Math.max(lastPostBfMin, safeT);
+    }
+    const scheduled = { min: safeT, tag: ev.tag, title: ev.title, detail: ev.detail, carb: ev.carb, sodium: ev.sodium };
+    if (ev.isCaff) {
+      const minsToEnd = Math.max(0, durationMin - safeT);
+      const caffTimingNote = minsToEnd >= 45
+        ? `距结束约 ${minsToEnd} 分钟（提前 45–60 分钟生效，避开最后 25 分钟）`
+        : `距结束约 ${minsToEnd} 分钟（本场偏短，咖啡因可能仅在尾段/骑后达峰）`;
+      scheduled.detail = `含 ${gelCaffCarb}g 碳水 · ${gelCaffNa}mg 钠（${caffTimingNote}）`;
+      scheduled.isCaff = true;
+    }
+    fuelEvents.push(scheduled);
+  }
+
+  // Reconcile final counts after mid-breakfast cancellations (NU-R2)
+  solidCount = Math.max(0, solidCount - droppedSolidCount);
+  mainGelCount = Math.max(0, +(mainGelCount - droppedMainGelUnits).toFixed(1));
+  caffGelCount = Math.max(0, caffGelCount - droppedCaffCount);
+  caffTotalMg = caffGelCount * gelCaffMg;
+
+  const mainGelCarbTotal = mainGelCount === 0.5 ? Math.round(gelMainCarb * 0.5) : Math.round(mainGelCount) * gelMainCarb;
+  const mainGelNaTotal = mainGelCount === 0.5 ? Math.round(gelMainNa * 0.5) : Math.round(mainGelCount) * gelMainNa;
+
+  // 7. Sodium & Salt Capsule Auto-Calculation (NU-02 + NU-R1 + NU-R2: only mixed bottles contribute scaled sodium)
+  const drinkSodiumTotal = Math.round(mixedBottles * effectiveDrinkNa);
+  const sodiumFromFuel = Math.round(drinkSodiumTotal + mainGelNaTotal + caffGelCount * gelCaffNa + solidCount * solidNa + midBfSodiumMg);
   const sodiumGap = Math.max(0, totalSodiumTarget - sodiumFromFuel);
   const saltNa = Math.max(50, +cfg.saltCap.sodium || 250);
   const rawSaltCaps = (cfg.saltCap.enabled && sodiumGap >= saltNa * 0.65)
@@ -212,15 +340,15 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
   const maxSaltCaps = Math.min(8, Math.max(2, Math.ceil(hours * 1.5)));
   const saltCapCount = Math.min(rawSaltCaps, maxSaltCaps);
   const totalSodiumPlanned = sodiumFromFuel + saltCapCount * saltNa;
-  const totalCarbPlanned = Math.round(drinkCarbTotal + mainGelCount * gelMainCarb + caffGelCount * gelCaffCarb + solidCount * solidCarb + midBfCarbG);
+  const totalCarbPlanned = Math.round(drinkCarbTotal + mainGelCarbTotal + caffGelCount * gelCaffCarb + solidCount * solidCarb + midBfCarbG);
 
   const sglt1PerHr = Math.round((
-    mainGelCount * gelMainCarb * (cfg.gelMain.dual ? 0.56 : 1) +
+    mainGelCarbTotal * (cfg.gelMain.dual ? 0.56 : 1) +
     caffGelCount * gelCaffCarb * (cfg.gelCaff.dual ? 0.56 : 1) +
     drinkCarbTotal * (cfg.drink.dual ? 0.56 : 1) +
     solidCount * solidCarb * (['banana', 'chews'].includes(cfg.solid.preset) ? 0.60 : 0.80)
   ) / Math.max(0.5, hours));
-  const plannedRideCarbPerHr = Math.round((drinkCarbTotal + mainGelCount * gelMainCarb + caffGelCount * gelCaffCarb + solidCount * solidCarb) / Math.max(0.5, hours));
+  const plannedRideCarbPerHr = Math.round((drinkCarbTotal + mainGelCarbTotal + caffGelCount * gelCaffCarb + solidCount * solidCarb) / Math.max(0.5, hours));
 
   // 8. Race Pre-Race Breakfast Evaluation
   const preHours = [1, 2, 3].includes(+cfg.racePreHours) ? +cfg.racePreHours : 2;
@@ -263,17 +391,19 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
       text: `骑行中碳水摄入约 ${plannedRideCarbPerHr} g/h（>80 g/h 高碳水策略），需在日常训练中提前完成 2–4 周肠道适应性训练（Gut Training），切勿比赛日首次尝试。`
     });
   }
+  const naScaleNote = drinkNaScaled ? `（已按同粉比例缩放钠含量至 ${effectiveDrinkNa}mg/壶）` : '';
   if (highOsmUnresolved) {
+    const resolvedByGels = (totalCarbTarget > 0 && totalCarbPlanned >= totalCarbTarget * 0.90);
     warnings.push({
-      level: 'err',
+      level: resolvedByGels ? 'warn' : 'err',
       code: 'HIGH_OSM_UNRESOLVED',
-      text: `原冲剂浓度偏高（${drinkCarb}g/${bottleMl}ml），已强制封顶至每壶 ${effectiveDrinkCarb}g（${bottleConcPct}%，上限 ${(concLimit * 100).toFixed(0)}%），但当前仅 ${bottlesTotal} 壶仍不足以满足全程碳水需求（剩余 ${remCarbAfterDrink}g 需改由能量胶/固态补充或增加补水壶数）。`
+      text: `原冲剂浓度偏高（${drinkCarb}g/${bottleMl}ml），已强制封顶至每壶 ${effectiveDrinkCarb}g（${bottleConcPct}%，上限 ${(concLimit * 100).toFixed(0)}%）${naScaleNote}，${resolvedByGels ? '已通过能量胶/固态补齐至 ≥90% 目标。' : `当前仅 ${bottlesTotal} 壶仍不足以满足全程碳水需求（剩余 ${remCarbAfterDrink}g 需改由能量胶/固态补充或增加补水壶数）。`}`
     });
   } else if (drinkConcClamped) {
     warnings.push({
       level: 'warn',
       code: 'HIGH_OSMOLALITY',
-      text: `原冲剂 ${drinkCarb}g/${bottleMl}ml 超过${isHotEnv ? '高温 6%' : ' 8%'}渗透压上限，已自动封顶至 ${carbBottles > 0 ? `每壶 ${effectiveDrinkCarb}g（${bottleConcPct}%）× ${carbBottles} 壶` : '0 壶含碳'}${waterBottles > 0 ? ` + 清水 ${waterBottles} 壶` : ''}，余量碳水已转由能量胶/固态补齐。`
+      text: `原冲剂 ${drinkCarb}g/${bottleMl}ml 超过${isHotEnv ? '高温 6%' : ' 8%'}渗透压上限，已自动封顶至 ${carbBottles > 0 ? `每壶 ${effectiveDrinkCarb}g（${bottleConcPct}%）× ${carbBottles} 壶` : '0 壶含碳'}${waterBottles > 0 ? ` + 清水 ${waterBottles} 壶` : ''}${naScaleNote}，余量碳水已转由能量胶/固态补齐。`
     });
   }
   if (bottleConcPct > 8.0) {
@@ -301,9 +431,10 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
     ? 'err'
     : ((totalCarbTarget > 0 && totalCarbPlanned > totalCarbTarget * 1.15 && carbExcess >= 12) ? 'warn' : 'ok');
   const carbDeficit = totalCarbTarget - totalCarbPlanned;
-  const carbUnderLevel = (totalCarbTarget >= 60 && (totalCarbPlanned < totalCarbTarget * 0.85 || carbDeficit >= 15))
-    ? (totalCarbPlanned < totalCarbTarget * 0.70 || carbDeficit >= 30 ? 'err' : 'warn')
-    : 'ok';
+  // NU-R5: err requires BOTH relative < 0.85 AND absolute deficit >= 15g
+  const carbUnderLevel = (totalCarbTarget >= 60 && totalCarbPlanned < totalCarbTarget * 0.85 && carbDeficit >= 15)
+    ? 'err'
+    : ((totalCarbTarget >= 60 && totalCarbPlanned < totalCarbTarget * 0.90 && carbDeficit >= 10) ? 'warn' : 'ok');
   const carbStatusLevel = carbOverLevel !== 'ok' ? carbOverLevel : carbUnderLevel;
   if (carbOverLevel === 'err') {
     warnings.push({
@@ -333,8 +464,8 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
   }
   const naRatio = totalSodiumTarget > 0 ? totalSodiumPlanned / totalSodiumTarget : 0;
   const naExcess = totalSodiumPlanned - totalSodiumTarget;
-  const nonDrinkNa = Math.round(mainGelCount * gelMainNa + caffGelCount * gelCaffNa + solidCount * solidNa + midBfSodiumMg);
-  const recElecBottles = drinkNa > 0 ? Math.max(1, Math.min(bottlesTotal, Math.round(Math.max(0, totalSodiumTarget - nonDrinkNa) / drinkNa))) : 0;
+  const nonDrinkNa = Math.round(mainGelNaTotal + caffGelCount * gelCaffNa + solidCount * solidNa + midBfSodiumMg);
+  const recElecBottles = effectiveDrinkNa > 0 ? Math.max(1, Math.min(bottlesTotal, Math.round(Math.max(0, totalSodiumTarget - nonDrinkNa) / effectiveDrinkNa))) : 0;
   const naOverLevel = (totalSodiumTarget > 0 && naRatio > 1.50 && naExcess >= 500)
     ? 'err'
     : ((totalSodiumTarget > 0 && naRatio > 1.20 && naExcess >= 300) ? 'warn' : 'ok');
@@ -381,11 +512,6 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
 
   // 10. Step-by-Step Feeding Timeline
   const timeline = [];
-  const fmtT = m => {
-    if (m < 0) return `T${m}m`;
-    const hh = Math.floor(m / 60), mm = m % 60;
-    return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-  };
   const kmAt = m => (isIndoor || distKm <= 0 || m <= 0) ? '' : `${Math.round((m / durationMin) * distKm)} km`;
 
   if (isRace) {
@@ -399,72 +525,11 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
     timeline.push({ min: midBfMin, timeStr: fmtT(midBfMin), km: kmAt(midBfMin), tag: '早餐站', title: `途中早餐休整（约 ${midBfCarbG}g 碳水 · ${midBfSodiumMg}mg 钠）`, detail: `餐后 ${midBfPauseMin} 分钟内不吃胶；重新出发前 15 分钟保持 Z1–Z2 缓骑`, carb: midBfCarbG, sodium: midBfSodiumMg });
   }
 
-  // NU-04: Never clamp late events back inside [midBfMin, midBfMin + midBfPauseMin); cancel instead
-  const adjustForBf = (m, maxAllowedMin = durationMin - 15) => {
-    if (!midBfActive) return m;
-    if (m >= midBfMin - 10 && m < midBfMin + midBfPauseMin) {
-      const afterPause = midBfMin + midBfPauseMin;
-      return afterPause <= maxAllowedMin ? afterPause : null;
-    }
-    return m;
-  };
-  let droppedForMidBfCount = 0;
-
-  const gelLabel = (FUEL_PRESETS.gelMain[cfg.gelMain.preset] || { label: '主力能量胶' }).label;
-  const caffLabel = (FUEL_PRESETS.gelCaff[cfg.gelCaff.preset] || { label: '咖啡因胶' }).label;
-  const solidLabel = (FUEL_PRESETS.solid[cfg.solid.preset] || { label: '固态补给' }).label;
-  const drinkLabel = (FUEL_PRESETS.drink[cfg.drink.preset] || { label: '水壶电解质' }).label;
-
-  const fuelEvents = [];
-  const mainGelEvents = mainGelCount > 0 ? Math.ceil(mainGelCount) : 0;
-  const totalSolidAndMain = solidCount + mainGelEvents;
-  if (totalSolidAndMain > 0) {
-    const startT = firstIntakeMin;
-    const endT = Math.max(startT + 15, durationMin - 20);
-    const step = totalSolidAndMain > 1 ? (endT - startT) / (totalSolidAndMain - 1) : 0;
-    for (let i = 0; i < totalSolidAndMain; i++) {
-      let t = Math.round(startT + i * step);
-      t = adjustForBf(clampN(t, 15, durationMin - 15), durationMin - 15);
-      if (t === null) {
-        droppedForMidBfCount++;
-        continue;
-      }
-      if (i < solidCount) {
-        fuelEvents.push({ min: t, tag: '固态', title: `${solidLabel} ×1`, detail: `含 ${solidCarb}g 碳水 · ${solidNa}mg 钠（低强度段分小口咀嚼并配水）`, carb: solidCarb, sodium: solidNa });
-      } else if (mainGelCount === 0.5) {
-        const halfC = Math.round(gelMainCarb * 0.5), halfNa = Math.round(gelMainNa * 0.5);
-        fuelEvents.push({ min: t, tag: '能量胶', title: `${gelLabel} ×0.5（半支或改用普通 22g 胶）`, detail: `约 ${halfC}g 碳水 · ${halfNa}mg 钠（配 100ml 清水/淡电解质水）`, carb: halfC, sodium: halfNa });
-      } else {
-        fuelEvents.push({ min: t, tag: '能量胶', title: `${gelLabel} ×1`, detail: `含 ${gelMainCarb}g 碳水 · ${gelMainNa}mg 钠${cfg.gelMain.dual ? ' · 1:0.8双源' : ''}（配 100–150ml 清水/淡电解质水）`, carb: gelMainCarb, sodium: gelMainNa });
-      }
-    }
-  }
-
-  if (caffGelCount > 0) {
-    const maxCaffMin = Math.max(20, durationMin - 25);
-    const tLast = clampN(durationMin - 50, Math.round(durationMin * 0.45), maxCaffMin);
-    const caffTimes = caffGelCount === 2
-      ? [clampN(Math.round(durationMin * 0.45), 30, Math.max(30, tLast - 45)), tLast]
-      : [tLast];
-    caffTimes.forEach(ct => {
-      const safeT = adjustForBf(ct, maxCaffMin);
-      if (safeT === null) {
-        droppedForMidBfCount++;
-        return;
-      }
-      const minsToEnd = Math.max(0, durationMin - safeT);
-      const caffTimingNote = minsToEnd >= 45
-        ? `距结束约 ${minsToEnd} 分钟（提前 45–60 分钟生效，避开最后 25 分钟）`
-        : `距结束约 ${minsToEnd} 分钟（本场偏短，咖啡因可能仅在尾段/骑后达峰）`;
-      fuelEvents.push({ min: safeT, tag: '咖啡因', title: `${caffLabel} ×1（${gelCaffMg}mg 咖啡因）`, detail: `含 ${gelCaffCarb}g 碳水 · ${gelCaffNa}mg 钠（${caffTimingNote}）`, carb: gelCaffCarb, sodium: gelCaffNa, isCaff: true });
-    });
-  }
-
   if (droppedForMidBfCount > 0) {
     warnings.push({
       level: 'warn',
       code: 'MID_BF_LATE_CANCEL',
-      text: `途中早餐时间偏晚（餐后停胶窗至 ${fmtT(midBfMin + midBfPauseMin)}），已取消 ${droppedForMidBfCount} 项餐后停胶窗内的晚段能量胶/咖啡因补给。`
+      text: `途中早餐时间偏晚（餐后停胶窗至 ${fmtT(midBfMin + midBfPauseMin)}），已取消 ${droppedForMidBfCount} 项餐后停胶窗内的晚段能量胶/固态/咖啡因补给，并已从总碳水、总钠与打包清单全额回扣。`
     });
   }
 
@@ -485,7 +550,7 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
       const bt = clampN(Math.round(i * stepB), 15, durationMin - 5);
       const isLast = i === mixedBottles;
       const bCarb = isLast ? remDrinkCarb : Math.round(effectiveDrinkCarb);
-      const bNa = isLast ? remDrinkNa : Math.round(drinkNa);
+      const bNa = isLast ? remDrinkNa : Math.round(effectiveDrinkNa);
       remDrinkCarb -= bCarb;
       remDrinkNa -= bNa;
       fuelEvents.push({
@@ -600,7 +665,7 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
     packing: {
       mainGel: { count: mainGelCount, spare: spareGelCount, label: gelLabel, carb: gelMainCarb, sodium: gelMainNa },
       caffGel: { count: caffGelCount, label: caffLabel, carb: gelCaffCarb, sodium: gelCaffNa, caff: gelCaffMg },
-      drink: { bottlesTotal, bottlesPerLeg, carryLimitPerLeg, carryExceeded, minRefillStops, carbBottles, mixedBottles, waterBottles, bottleMl, label: drinkLabel, carb: effectiveDrinkCarb, rawCarb: drinkCarb, sodium: drinkNa, concPct: bottleConcPct },
+      drink: { bottlesTotal, bottlesPerLeg, carryLimitPerLeg, carryExceeded, minRefillStops, carbBottles, mixedBottles, waterBottles, bottleMl, label: drinkLabel, carb: effectiveDrinkCarb, rawCarb: drinkCarb, sodium: effectiveDrinkNa, rawSodium: drinkNa, naScaled: drinkNaScaled, concPct: bottleConcPct },
       saltCap: { count: saltCapCount, maxSaltCaps, sodium: saltNa },
       solid: { count: solidCount, label: solidLabel, carb: solidCarb, sodium: solidNa }
     },
