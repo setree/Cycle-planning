@@ -134,6 +134,13 @@ function buildDecisionPacket(scope = 'health', opts = {}) {
   const inj = evaluateInjuryStatus(STATE.bodyStatus, STATE.injuryLog, todayStr);
   const bf = inj.code;
   const gs = prod.guardrails || [];
+  let todayRampDay = false;
+  if (STATE.plan && Array.isArray(STATE.plan.weeks)) {
+    for (const wk of STATE.plan.weeks) {
+      const td = (wk.days || []).find(x => x && x.date === todayStr);
+      if (td) { todayRampDay = !!(td._returnRamp || td._returnRampPending || td._returnRampHold); break; }
+    }
+  }
   const reasons = [];
   let code = 'GREEN', label = '绿灯 · 按计划执行', allowedActions = ['execute_as_planned'];
   if (inj.level === 'red' || prod.rCode === 'critical_rest') {
@@ -142,6 +149,7 @@ function buildDecisionPacket(scope = 'health', opts = {}) {
     else if (inj.level === 'red') reasons.push(inj.label + (inj.isChronic ? '（慢性劳损升级）' : ''));
     if (prod.rCode === 'critical_rest') reasons.push(`极度疲劳 (准备度 ${prod.readiness ?? '--'})`);
   } else if (
+    todayRampDay ||
     inj.level === 'yellow' ||
     prod.rCode === 'tired' ||
     prod.rCode === 'stale' ||
@@ -152,10 +160,13 @@ function buildDecisionPacket(scope = 'health', opts = {}) {
   ) {
     const isStale = (prod.rCode === 'stale' || (wellnessAgeDays != null && wellnessAgeDays > 3));
     code = 'YELLOW';
-    label = (isStale && inj.level !== 'yellow' && prod.rCode !== 'tired' && prod.gCode !== 'overreaching')
-      ? '数据过期 · 建议先同步'
-      : '黄灯 · 建议降阶保护';
-    allowedActions = isStale ? ['sync_wellness', 'downgrade_to_z2', 'skip_hi'] : ['downgrade_to_z2', 'reduce_reps', 'skip_hi'];
+    label = todayRampDay
+      ? '限制返训过渡期，禁高强/加量'
+      : ((isStale && inj.level !== 'yellow' && prod.rCode !== 'tired' && prod.gCode !== 'overreaching')
+        ? '数据过期 · 建议先同步'
+        : '黄灯 · 建议降阶保护');
+    allowedActions = todayRampDay ? ['downgrade_to_z2', 'skip_hi'] : (isStale ? ['sync_wellness', 'downgrade_to_z2', 'skip_hi'] : ['downgrade_to_z2', 'reduce_reps', 'skip_hi']);
+    if (todayRampDay) reasons.push('今日处于伤后/病后返训过渡期（限制返训过渡期，禁高强/加量）');
     if (isStale) reasons.push(`wellness 数据过期（距今 ${wellnessAgeDays} 天 > 3 天），已禁止基于旧数据给出绿灯评价`);
     if (bf === 'joint') reasons.push(inj.label);
     if (bf === 'neck_up') reasons.push('今日身体红旗：颈上轻症');
@@ -708,6 +719,9 @@ function dryRunPlanEditIntent(intent, plan = STATE.plan, cfg = STATE.planConfig)
       const hit = findByDate(String(act.date || '').slice(0, 10));
       if (!hit || !hit.d.workoutId || hit.d.skipped) { rejected.push(`无可调整的课表：${act.date}`); continue; }
       if (hit.wk.locked || hit.d.past) { rejected.push(`锁定或过去日期不可调整（${hit.d.date}）`); continue; }
+      if ((hit.d._returnRamp || hit.d._returnRampPending || hit.d._returnRampHold) && ((act.z2DeltaMin != null && Number(act.z2DeltaMin) > 0) || (act.repDelta != null && Number(act.repDelta) > 0))) {
+        rejected.push(`返训过渡期保护（${hit.d.date}）：禁止加量或加组`); continue;
+      }
       if (isRed && isRestrictedDate(hit.d.date) && ((act.z2DeltaMin != null && Number(act.z2DeltaMin) > 0) || (act.repDelta != null && Number(act.repDelta) > 0))) {
         rejected.push(`健康红灯（${decision.verdict.label}）：禁止在 7 日恢复窗受限日 ${hit.d.date}（${todayStr}~${restrictEnd}）加量或加组`); continue;
       }
@@ -741,6 +755,9 @@ function dryRunPlanEditIntent(intent, plan = STATE.plan, cfg = STATE.planConfig)
       if (!hit) { rejected.push(`日期不在计划内：${act.date}`); continue; }
       if (hit.wk.locked || hit.d.past) { rejected.push(`锁定或过去日期不可换课（${hit.d.date}）`); continue; }
       if (!w) { rejected.push(`课程库中不存在 ID「${cleanUntrustedText(wid, 30)}」，已拦截`); continue; }
+      if ((hit.d._returnRamp || hit.d._returnRampPending || hit.d._returnRampHold) && isHardRoleOrW(null, w)) {
+        rejected.push(`返训过渡期保护（${hit.d.date}）：禁止换入 HI/LONG 课程「${w.id}」`); continue;
+      }
       if (isRed && isRestrictedDate(hit.d.date)) {
         rejected.push(`健康红灯（${decision.verdict.label}）：禁止在 7 日恢复窗受限日 ${hit.d.date}（${todayStr}~${restrictEnd}）换入/新增训练，仅允许跳过/休息`); continue;
       }

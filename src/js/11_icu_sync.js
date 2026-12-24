@@ -504,9 +504,139 @@ function genArchiveKey() {
   return out;
 }
 
+const VALID_ARCHIVE_ROLES = new Set(['REST', 'REC', 'LOW', 'HI', 'LONG']);
+function sanitizeArchivePhase(s) {
+  const cleaned = String(s ?? '').replace(/[\x00-\x1f\x7f<>"'&]/g, '').trim().slice(0, 40);
+  return cleaned || 'BUILD';
+}
+
+function validateAndNormalizePlanArchive(raw) {
+  if (!raw || typeof raw !== 'object') return { ok: false, error: '档案不是有效对象' };
+  if (!raw.plan || typeof raw.plan !== 'object') return { ok: false, error: '缺少 plan 对象' };
+  if (!Array.isArray(raw.plan.weeks) || raw.plan.weeks.length < 1 || raw.plan.weeks.length > 24) {
+    return { ok: false, error: 'plan.weeks 必须为 1–24 周的非空数组' };
+  }
+  const today = localDateStr(new Date());
+  const normDay = (d, idx) => {
+    if (!d || typeof d !== 'object') return null;
+    if (typeof d.date !== 'string' || !isValidIsoDate(d.date)) return null;
+    const role = typeof d.role === 'string' && VALID_ARCHIVE_ROLES.has(d.role) ? d.role : null;
+    if (!role) return null;
+    let workoutId = null;
+    if (d.workoutId != null && d.workoutId !== '') {
+      if (typeof d.workoutId !== 'string' || !hasOwnKey(CATALOG_BY_ID, d.workoutId)) return null;
+      workoutId = d.workoutId;
+    }
+    const mod = (d.mod && typeof d.mod === 'object' && !Array.isArray(d.mod)) ? { ...d.mod } : {};
+    const out = {
+      date: d.date,
+      dayIdx: idx,
+      past: d.date < today,
+      role,
+      workoutId,
+      skipped: !!d.skipped,
+      mod
+    };
+    if (d.redFlagSkipped) out.redFlagSkipped = true;
+    if (d._returnRamp && typeof d._returnRamp === 'object' && !Array.isArray(d._returnRamp)) {
+      out._returnRamp = { ...d._returnRamp };
+    }
+    if (d._returnRampPending) out._returnRampPending = true;
+    if (d._returnRampHold) out._returnRampHold = true;
+    return out;
+  };
+  const normWeeks = [];
+  for (let wi = 0; wi < raw.plan.weeks.length; wi++) {
+    const w = raw.plan.weeks[wi];
+    if (!w || typeof w !== 'object') return { ok: false, error: `第 ${wi + 1} 周数据为空或格式无效` };
+    const wn = Number(w.weekNum);
+    if (!Number.isFinite(wn) || !Number.isInteger(wn) || wn < 1 || wn > 24) {
+      return { ok: false, error: `第 ${wi + 1} 周 weekNum 无效（需为 1–24 整数）` };
+    }
+    if (typeof w.startDate !== 'string' || !isValidIsoDate(w.startDate)) {
+      return { ok: false, error: `第 ${wn} 周 startDate 无效` };
+    }
+    const tss = Number(w.targetWkTss);
+    if (!Number.isFinite(tss) || tss < 0 || tss > 2000) {
+      return { ok: false, error: `第 ${wn} 周 targetWkTss 无效（需在 0–2000 范围内）` };
+    }
+    if (!Array.isArray(w.days) || w.days.length !== 7) {
+      return { ok: false, error: `第 ${wn} 周 days 必须恰好包含 7 天` };
+    }
+    const normDays = [];
+    for (let di = 0; di < 7; di++) {
+      const nd = normDay(w.days[di], di);
+      if (!nd) return { ok: false, error: `第 ${wn} 周第 ${di + 1} 天数据无效（日期/角色/课程ID校验失败）` };
+      normDays.push(nd);
+    }
+    const normWk = {
+      weekNum: wn,
+      startDate: w.startDate,
+      phase: sanitizeArchivePhase(w.phase),
+      isDeload: !!w.isDeload,
+      isTaper: !!w.isTaper,
+      isShock: !!w.isShock,
+      targetWkTss: Math.round(tss),
+      locked: !!w.locked,
+      days: normDays
+    };
+    if (typeof w.focusText === 'string' && w.focusText.trim()) {
+      normWk.focusText = w.focusText.replace(/[\x00-\x1f\x7f<>"'&]/g, '').trim().slice(0, 120);
+    }
+    if (Array.isArray(w.originalDays) && w.originalDays.length === 7) {
+      const origNorm = w.originalDays.map((od, di) => normDay(od, di));
+      if (origNorm.every(Boolean)) normWk.originalDays = origNorm;
+    }
+    normWeeks.push(normWk);
+  }
+  const safeKey = String(raw.key || genArchiveKey()).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || genArchiveKey();
+  const safeLabel = String(raw.label || '').replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 40) || `${normWeeks[0].startDate} ${normWeeks.length}周计划`;
+  const safeCreatedAt = (typeof raw.createdAt === 'string' && isValidIsoDate(raw.createdAt)) ? raw.createdAt : today;
+  const rawCfg = (raw.cfg && typeof raw.cfg === 'object') ? raw.cfg : {};
+  const normCfg = {
+    startDate: (typeof rawCfg.startDate === 'string' && isValidIsoDate(rawCfg.startDate)) ? rawCfg.startDate : normWeeks[0].startDate,
+    weeks: (Number.isFinite(Number(rawCfg.weeks)) && Number(rawCfg.weeks) >= 4 && Number(rawCfg.weeks) <= 24) ? Math.round(Number(rawCfg.weeks)) : normWeeks.length,
+    goalMode: typeof rawCfg.goalMode === 'string' ? rawCfg.goalMode.replace(/[^a-z_]/gi, '').slice(0, 20) || 'build' : 'build',
+    specialtyType: typeof rawCfg.specialtyType === 'string' ? rawCfg.specialtyType.replace(/[^a-z_]/gi, '').slice(0, 20) || 'climb' : 'climb',
+    seed: Number.isFinite(Number(rawCfg.seed)) ? Number(rawCfg.seed) : 1
+  };
+  const planStart = (typeof raw.plan.startDate === 'string' && isValidIsoDate(raw.plan.startDate)) ? raw.plan.startDate : normCfg.startDate;
+  return {
+    ok: true,
+    archive: {
+      v: 1,
+      key: safeKey,
+      label: safeLabel,
+      createdAt: safeCreatedAt,
+      cloudSynced: !!raw.cloudSynced,
+      cfg: normCfg,
+      plan: {
+        id: String(raw.plan.id || `arch_${safeKey}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48) || `arch_${safeKey}`,
+        startDate: planStart,
+        goalMode: typeof raw.plan.goalMode === 'string' ? raw.plan.goalMode.replace(/[^a-z_]/gi, '').slice(0, 20) || normCfg.goalMode : normCfg.goalMode,
+        weeks: normWeeks
+      }
+    }
+  };
+}
+
 function buildCompactPlanArchive(label, key) {
   if (!STATE.plan || !Array.isArray(STATE.plan.weeks)) return null;
   const k = String(key || genArchiveKey()).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  const packDay = d => {
+    const out = {
+      date: d.date,
+      role: d.role,
+      workoutId: d.workoutId || null,
+      skipped: !!d.skipped
+    };
+    if (d.mod && Object.keys(d.mod).length) out.mod = d.mod;
+    if (d.redFlagSkipped) out.redFlagSkipped = true;
+    if (d._returnRamp && typeof d._returnRamp === 'object') out._returnRamp = d._returnRamp;
+    if (d._returnRampPending) out._returnRampPending = true;
+    if (d._returnRampHold) out._returnRampHold = true;
+    return out;
+  };
   return {
     v: 1,
     key: k,
@@ -523,22 +653,22 @@ function buildCompactPlanArchive(label, key) {
       id: STATE.plan.id,
       startDate: STATE.plan.startDate,
       goalMode: STATE.plan.goalMode || STATE.planConfig.goalMode || 'build',
-      weeks: STATE.plan.weeks.map(w => ({
-        weekNum: w.weekNum,
-        startDate: w.startDate,
-        phase: w.phase,
-        isDeload: !!w.isDeload,
-        isTaper: !!w.isTaper,
-        isShock: !!w.isShock,
-        targetWkTss: w.targetWkTss,
-        days: (w.days || []).map(d => ({
-          date: d.date,
-          role: d.role,
-          workoutId: d.workoutId || null,
-          skipped: !!d.skipped,
-          mod: d.mod && Object.keys(d.mod).length ? d.mod : undefined
-        }))
-      }))
+      weeks: STATE.plan.weeks.map(w => {
+        const wkOut = {
+          weekNum: w.weekNum,
+          startDate: w.startDate,
+          phase: sanitizeArchivePhase(w.phase),
+          isDeload: !!w.isDeload,
+          isTaper: !!w.isTaper,
+          isShock: !!w.isShock,
+          targetWkTss: w.targetWkTss,
+          locked: !!w.locked,
+          days: (w.days || []).map(packDay)
+        };
+        if (w.focusText) wkOut.focusText = String(w.focusText).slice(0, 120);
+        if (Array.isArray(w.originalDays) && w.originalDays.length === 7) wkOut.originalDays = w.originalDays.map(packDay);
+        return wkOut;
+      })
     }
   };
 }
@@ -559,50 +689,80 @@ function decodeOfflinePlanToken(token) {
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   const json = new TextDecoder().decode(bytes);
   const obj = JSON.parse(json);
-  return (obj && obj.plan && Array.isArray(obj.plan.weeks)) ? obj : null;
+  const check = validateAndNormalizePlanArchive(obj);
+  return check.ok ? check.archive : null;
 }
 
-function applyCompactPlanArchive(arch) {
-  if (!arch || !arch.plan || !Array.isArray(arch.plan.weeks)) return false;
-  if (arch.cfg && typeof arch.cfg === 'object') {
-    if (isValidIsoDate(arch.cfg.startDate)) STATE.planConfig.startDate = arch.cfg.startDate;
-    if (Number.isFinite(Number(arch.cfg.weeks))) STATE.planConfig.weeks = Math.max(4, Math.min(24, Number(arch.cfg.weeks)));
-    if (arch.cfg.goalMode) STATE.planConfig.goalMode = arch.cfg.goalMode;
-    if (arch.cfg.specialtyType) STATE.planConfig.specialtyType = arch.cfg.specialtyType;
+function applyCompactPlanArchive(arch, opts = {}) {
+  const check = validateAndNormalizePlanArchive(arch);
+  if (!check.ok) {
+    if (typeof toast === 'function') toast(`档案校验失败：${check.error}`, 'err');
+    return false;
   }
-  const today = localDateStr(new Date());
-  STATE.plan = {
-    id: arch.plan.id || `arch_${arch.key || Date.now()}`,
-    startDate: arch.plan.startDate || STATE.planConfig.startDate,
-    goalMode: arch.plan.goalMode || STATE.planConfig.goalMode,
-    weeks: arch.plan.weeks.map(w => ({
-      weekNum: w.weekNum,
-      startDate: w.startDate,
-      phase: w.phase || 'BUILD',
-      isDeload: !!w.isDeload,
-      isTaper: !!w.isTaper,
-      isShock: !!w.isShock,
-      targetWkTss: Number(w.targetWkTss) || 0,
-      locked: false,
-      days: (w.days || []).map((d, idx) => ({
-        date: d.date,
-        dayIdx: idx,
-        past: isValidIsoDate(d.date) ? d.date < today : false,
-        role: d.role || 'REST',
-        workoutId: (d.workoutId && CATALOG_BY_ID[d.workoutId]) ? d.workoutId : null,
-        skipped: !!d.skipped,
-        mod: d.mod ? { ...d.mod } : {}
-      }))
-    }))
+  const norm = check.archive;
+  // Build candidate config & plan on temporary objects first (atomic recovery)
+  const candConfig = {
+    ...JSON.parse(JSON.stringify(STATE.planConfig || {})),
+    startDate: norm.cfg.startDate,
+    weeks: norm.cfg.weeks,
+    goalMode: norm.cfg.goalMode,
+    specialtyType: norm.cfg.specialtyType,
+    seed: norm.cfg.seed
   };
-  STATE.activeWeek = 1;
-  saveState();
-  renderAll();
+  const candPlan = JSON.parse(JSON.stringify(norm.plan));
+  const audit = (typeof auditPlanInvariants === 'function')
+    ? auditPlanInvariants(candPlan, candConfig)
+    : null;
+
+  const commit = () => {
+    // Clear stale per-week undo snapshots to prevent cross-plan rollback corruption
+    STATE.undoByWeek = {};
+    STATE.planConfig = candConfig;
+    STATE.plan = candPlan;
+    STATE.activeWeek = 1;
+    saveState();
+    renderAll();
+    if (typeof opts.onConfirmed === 'function') opts.onConfirmed(norm);
+    return true;
+  };
+
+  if (opts && opts.skipConfirm === true) {
+    return commit();
+  }
+
+  const auditLine = audit
+    ? (audit.passed === audit.total
+      ? `<div class="text-emerald-300">不变量审计通过：${audit.passed}/${audit.total}</div>`
+      : `<div class="text-amber-300">不变量审计提示：${audit.passed}/${audit.total}（存在 ${audit.total - audit.passed} 项告警，建议载入后检查）</div>`)
+    : '';
+  const hasLocks = candPlan.weeks.some(w => w.locked);
+  const hasRamp = candPlan.weeks.some(w => (w.days || []).some(d => d._returnRamp || d._returnRampPending || d._returnRampHold));
+  openModal(
+    '确认导入计划档案',
+    `<div class="space-y-2 text-xs text-slate-300 leading-relaxed">
+      <div>即将替换当前本地计划为：<strong class="text-white">${esc(norm.label)}</strong>（<span class="font-mono text-sky-300">${esc(norm.key)}</span>）</div>
+      <div class="text-[11px] text-slate-400">周期：${esc(candPlan.startDate)} 起 · ${candPlan.weeks.length} 周${hasLocks ? ' · 含云端锁定周' : ''}${hasRamp ? ' · 含返训保护标记' : ''}</div>
+      ${auditLine}
+      <div class="text-[11px] text-amber-200/90">注意：导入将清空旧计划的周内撤销历史，并保留档案内的锁定与安全标记。</div>
+    </div>`,
+    [
+      { label: '取消', cls: 'px-3.5 py-1.5 rounded-lg bg-slate-700 text-xs text-slate-200' },
+      {
+        label: '确认导入并替换',
+        cls: 'px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white',
+        onClick: () => {
+          commit();
+          if (!opts.onConfirmed) toast(`已载入计划档案「${norm.label}」（${norm.key}）`, 'ok');
+        }
+      }
+    ]
+  );
   return true;
 }
 
 function renderPlanArchiveCard() {
-  const list = Array.isArray(STATE.planArchives) ? STATE.planArchives : [];
+  const rawList = Array.isArray(STATE.planArchives) ? STATE.planArchives : [];
+  const list = rawList.filter(a => a && typeof a === 'object' && typeof a.key === 'string');
   const badge = document.getElementById('archive-count-badge');
   if (badge) badge.textContent = `${list.length} 个档案`;
   const box = document.getElementById('arch-list');
@@ -614,9 +774,9 @@ function renderPlanArchiveCard() {
   box.innerHTML = list.slice(0, 8).map(a => `
     <div class="flex flex-wrap items-center justify-between gap-2 bg-[#151A21] border border-garmin-border rounded px-2.5 py-1.5 text-[11px]">
       <div class="min-w-0">
-        <span class="font-mono font-bold text-sky-300 mr-2">${esc(a.key)}</span>
-        <span class="text-slate-200">${esc(a.label || '未命名计划')}</span>
-        <span class="text-slate-500 ml-1.5">${esc(a.createdAt || '')} · ${a.plan?.weeks?.length || 0}周${a.cloudSynced ? ' · 云端已同步' : ''}</span>
+        <span class="font-mono font-bold text-sky-300 mr-2">${esc(String(a.key || '').replace(/[^A-Z0-9]/gi, '').slice(0, 12))}</span>
+        <span class="text-slate-200">${esc(String(a.label || '未命名计划').slice(0, 40))}</span>
+        <span class="text-slate-500 ml-1.5">${esc(String(a.createdAt || '').slice(0, 10))} · ${Array.isArray(a.plan?.weeks) ? a.plan.weeks.length : 0}周${a.cloudSynced ? ' · 云端已同步' : ''}</span>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
         <button type="button" data-arch-load="${esc(a.key)}" class="px-2 py-0.5 rounded bg-emerald-600/80 hover:bg-emerald-500 text-white">载入</button>
@@ -626,9 +786,7 @@ function renderPlanArchiveCard() {
   box.querySelectorAll('[data-arch-load]').forEach(btn => {
     btn.addEventListener('click', () => {
       const target = (STATE.planArchives || []).find(x => x.key === btn.dataset.archLoad);
-      if (target && applyCompactPlanArchive(target)) {
-        toast(`已载入计划档案「${target.label}」（${target.key}）`, 'ok');
-      }
+      if (target) applyCompactPlanArchive(target);
     });
   });
   box.querySelectorAll('[data-arch-del]').forEach(btn => {
@@ -721,9 +879,10 @@ function initPlanArchiveEvents() {
       if (raw.startsWith('CP1:')) {
         try {
           const arch = decodeOfflinePlanToken(raw);
-          if (!arch) throw new Error('密钥串格式无效');
-          applyCompactPlanArchive(arch);
-          toast(`已从离线密钥串导入计划「${arch.label || arch.key}」`, 'ok');
+          if (!arch) throw new Error('密钥串格式或内容校验无效');
+          applyCompactPlanArchive(arch, {
+            onConfirmed: (norm) => toast(`已从离线密钥串导入计划「${norm.label || norm.key}」`, 'ok')
+          });
         } catch (err) {
           toast(`离线密钥串解析失败：${err.message}`, 'err');
         }
@@ -732,8 +891,9 @@ function initPlanArchiveEvents() {
       const key = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
       const localHit = (STATE.planArchives || []).find(x => String(x.key || '').toUpperCase() === key);
       if (localHit) {
-        applyCompactPlanArchive(localHit);
-        toast(`已从本地档案库导入计划「${localHit.label}」（${key}）`, 'ok');
+        applyCompactPlanArchive(localHit, {
+          onConfirmed: (norm) => toast(`已从本地档案库导入计划「${norm.label}」（${key}）`, 'ok')
+        });
         return;
       }
       const id = (STATE.settings.icuId || '').trim(), apiKey = (STATE.settings.icuKey || '').trim();
@@ -755,9 +915,10 @@ function initPlanArchiveEvents() {
         if (!Array.isArray(STATE.planArchives)) STATE.planArchives = [];
         arch.cloudSynced = true;
         STATE.planArchives = [arch, ...STATE.planArchives.filter(x => x.key !== arch.key)].slice(0, 12);
-        applyCompactPlanArchive(arch);
+        applyCompactPlanArchive(arch, {
+          onConfirmed: (norm) => toast(`已从 Intervals.icu 云端导入计划「${norm.label}」（${key}）`, 'ok')
+        });
         renderPlanArchiveCard();
-        toast(`已从 Intervals.icu 云端导入计划「${arch.label}」（${key}）`, 'ok');
       } catch (err) {
         toast(`云端检索失败：${err.message}`, 'err');
       } finally {

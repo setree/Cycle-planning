@@ -286,7 +286,7 @@ if (typeof tailwind !== 'undefined') {
     <div class="min-w-0">
       <div class="flex items-center gap-1.5">
         <h1 class="text-sm font-bold text-[#F3F4F6] tracking-tight truncate">CP (Cycle planning)</h1>
-        <span id="hdr-version-badge" class="pill bg-[#151A21] text-[#8B949E] border border-[#262E3A] font-mono">v0.1.9.6</span>
+        <span id="hdr-version-badge" class="pill bg-[#151A21] text-[#8B949E] border border-[#262E3A] font-mono">v0.1.9.7</span>
       </div>
       <div class="text-[11px] text-[#8B949E] font-mono truncate mt-0.5" id="hdr-subline">FTP — · 课程池加载中</div>
     </div>
@@ -340,7 +340,7 @@ if (typeof tailwind !== 'undefined') {
   <div class="flex items-center gap-2 min-w-0">
     <div class="w-7 h-7 rounded bg-[#007CC3] flex items-center justify-center text-white font-bold text-[11px] shrink-0">CP</div>
     <span class="text-sm font-bold text-[#F3F4F6] truncate">CP (Cycle planning)</span>
-    <span class="pill bg-[#151A21] text-[#8B949E] border border-[#262E3A] font-mono shrink-0">v0.1.9.6</span>
+    <span class="pill bg-[#151A21] text-[#8B949E] border border-[#262E3A] font-mono shrink-0">v0.1.9.7</span>
   </div>
   <div class="flex items-center gap-1.5 shrink-0">
     <button type="button" id="btn-coach-mobile" data-tab="coach" class="hidden min-h-[36px] px-2.5 py-1 rounded bg-[#151A21] border border-[#007CC3] text-[#00A8E8] text-xs font-semibold shrink-0">AI教练</button>
@@ -1131,7 +1131,7 @@ if (typeof tailwind !== 'undefined') {
           </div>
           <div class="bg-[#151A21] border border-garmin-border rounded p-2.5">
             <div class="font-semibold text-white mb-1">2. 心率曲线 & LTHR</div>
-            <p class="text-slate-400">记录你近 90 天不同持续时间能维持的最高平均心率（例如 20 分钟/60 分钟）。估算 LTHR 约等于 20m 峰值心率的 95%（须满足最大努力）。<strong>用法：</strong>辅助核对心率区间设置，本工具不会自动覆写你的 LTHR。</p>
+            <p class="text-slate-400">记录你近 90 天不同持续时间能维持的最高平均心率。优先取近 90 天 30 分钟峰值平均心率（不乘 0.95），无 30 分钟数据时回退 20 分钟峰值 × 0.95；非实测最大努力稳态测试，仅供核对区间参考。</p>
           </div>
           <div class="bg-[#151A21] border border-garmin-border rounded p-2.5">
             <div class="font-semibold text-white mb-1">3. 什么时候需要留意？</div>
@@ -1311,7 +1311,7 @@ if (typeof tailwind !== 'undefined') {
           </div>
           <div class="bg-[#151A21] border border-garmin-border rounded p-2.5">
             <div class="font-semibold text-white mb-1">3. 糖原撞墙模拟器</div>
-            <p class="text-slate-400">把「预计骑行时长/强度」和「每小时补碳量」放进模型里，直观演示肌糖原/肝糖原何时见底。<strong>提示：</strong>仅作教学演示（估算），实际补给方案以「补给计算」页为准。</p>
+            <p class="text-slate-400">固定演示 0–360 分钟肌糖原/肝糖原双室消耗（任一低于 15% 触发撞墙警示），配合外源补碳与强度参数观察变化。<strong>提示：</strong>仅作教学演示（估算），实际补给方案以「补给计算」页为准。</p>
           </div>
         </div>
       </details>
@@ -1962,7 +1962,7 @@ if (typeof tailwind !== 'undefined') {
             <div class="grid grid-cols-3 gap-2 text-[11px]">
               <div class="min-w-0"><label class="text-[#8B949E]">碳水 (g/支)</label><input type="number" id="fuel-gel-main-carb" min="5" max="80" class="w-full px-2 py-1 mt-0.5 text-xs font-mono"></div>
               <div class="min-w-0"><label class="text-[#8B949E]">钠 (mg/支)</label><input type="number" id="fuel-gel-main-na" min="0" max="500" class="w-full px-2 py-1 mt-0.5 text-xs font-mono"></div>
-              <div class="min-w-0 flex items-end pb-1"><label class="flex items-center gap-1.5 text-xs text-[#F3F4F6] cursor-pointer"><input type="checkbox" id="fuel-gel-main-dual" class="w-4 h-4 accent-[#00A8E8]"><span>1:0.8 双源</span></label></div>
+              <div class="min-w-0 flex flex-col justify-end pb-0.5 gap-0.5"><label class="flex items-center gap-1.5 text-xs text-[#F3F4F6] cursor-pointer"><input type="checkbox" id="fuel-gel-main-dual" class="w-4 h-4 accent-[#00A8E8]"><span>1:0.8 双源</span></label><span id="fuel-dual-ratio-hint" class="text-[10px] font-mono text-[#00A8E8] leading-tight"></span></div>
             </div>
           </div>
 
@@ -2040,22 +2040,49 @@ if (typeof tailwind !== 'undefined') {
               <div class="min-w-0"><label class="text-[#8B949E]">钠 (mg/份)</label><input type="number" id="fuel-solid-na" min="0" max="500" class="w-full px-2 py-1 mt-0.5 text-xs font-mono"></div>
             </div>
           </div>
+
+          <!-- P1-E: Multi-SKU Pantry Manager -->
+          <div id="fuel-pantry-panel" class="bg-[#0B0E11] border border-[#262E3A] rounded p-2.5 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs font-semibold text-[#F3F4F6]">多 SKU 补给库存清单</div>
+              <span id="fuel-pantry-meta" class="text-[10px] font-mono text-[#8B949E]"></span>
+            </div>
+            <div id="fuel-pantry-list" class="space-y-1.5 max-h-60 overflow-y-auto"></div>
+            <details id="fuel-pantry-add-wrap" class="pt-1 border-t border-[#262E3A]">
+              <summary class="cursor-pointer select-none text-[11px] font-semibold text-[#00A8E8] hover:text-[#38bdf8]">+ 添加补给品</summary>
+              <div id="fuel-pantry-add-form" class="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                <div class="col-span-2 min-w-0"><label class="text-[#8B949E]">名称 (≤32字)</label><input type="text" id="pantry-new-name" maxlength="32" placeholder="如：Maurten Gel 100" class="w-full px-2 py-1 mt-0.5 text-xs"></div>
+                <div class="col-span-2 min-w-0"><label class="text-[#8B949E]">分类</label><select id="pantry-new-cat" class="w-full px-2 py-1 mt-0.5 text-xs"><option value="gel">主力能量胶</option><option value="caff_gel">咖啡因胶</option><option value="drink">水壶冲剂</option><option value="salt">盐丸</option><option value="solid">固态补给</option></select></div>
+                <div class="min-w-0"><label class="text-[#8B949E]">碳水(g)</label><input type="number" id="pantry-new-carb" min="0" max="120" value="25" class="w-full px-2 py-1 mt-0.5 text-xs font-mono"></div>
+                <div class="min-w-0"><label class="text-[#8B949E]">钠(mg)</label><input type="number" id="pantry-new-na" min="0" max="2000" value="50" class="w-full px-2 py-1 mt-0.5 text-xs font-mono"></div>
+                <div class="min-w-0"><label class="text-[#8B949E]">咖啡因(mg)</label><input type="number" id="pantry-new-caff" min="0" max="300" value="0" class="w-full px-2 py-1 mt-0.5 text-xs font-mono"></div>
+                <div class="min-w-0"><label class="text-[#8B949E]">库存</label><input type="number" id="pantry-new-stock" min="0" max="999" value="4" class="w-full px-2 py-1 mt-0.5 text-xs font-mono"></div>
+                <div class="min-w-0"><label class="text-[#8B949E]">单价(元)</label><input type="number" id="pantry-new-price" min="0" max="999" step="0.5" value="15" class="w-full px-2 py-1 mt-0.5 text-xs font-mono"></div>
+                <div class="min-w-0 flex items-end pb-1"><label class="flex items-center gap-1.5 text-xs text-[#F3F4F6] cursor-pointer"><input type="checkbox" id="pantry-new-dual" class="w-4 h-4 accent-[#00A8E8]"><span>1:0.8 双源</span></label></div>
+                <div class="col-span-2 flex items-end justify-end"><button type="button" id="btn-pantry-add" class="gc-tap px-3 py-1.5 rounded bg-[#007CC3] hover:bg-[#0095E8] text-xs font-semibold text-white transition">保存到补给库</button></div>
+              </div>
+            </details>
+          </div>
           </div>
         </details>
       </div>
 
       <!-- Right Column: KPIs, Guardrails, Packing List, Timeline, Post-Ride Recovery (7 cols) -->
       <div class="lg:col-span-7 space-y-3 min-w-0">
-        <!-- v0.1.9.6: Simple AI One-Click Fueling Planner (hidden when LLM disabled) -->
+        <!-- v0.1.9.6 / v0.1.9.7: Simple AI One-Click Fueling Planner (hidden when LLM disabled) -->
         <div id="fuel-ai-bar" class="hidden card bg-[#0B0E11] border border-[#007CC3] p-3 space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="text-xs text-[#F3F4F6]">
               <strong class="text-[#00A8E8]">AI 简单规划模式</strong>
-              <span class="text-[#8B949E] ml-1">读取「我的补给库」与当前场景参数，一键生成个性化补给方案</span>
+              <span class="text-[#8B949E] ml-1">读取「我的补给库」与当前场景参数，一键生成个性化补给方案并经本地确定性校验</span>
             </div>
-            <button type="button" id="btn-fuel-ai-plan" class="gc-tap px-3 py-1.5 rounded bg-[#007CC3] hover:bg-[#0095E8] text-xs font-semibold text-white transition">AI 一键生成补给方案</button>
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="btn-fuel-ai-undo" class="hidden gc-tap px-2.5 py-1.5 rounded bg-[#1E252F] border border-[#262E3A] hover:border-[#F39C12] text-xs font-semibold text-[#F39C12] transition">撤销应用</button>
+              <button type="button" id="btn-fuel-ai-plan" class="gc-tap px-3 py-1.5 rounded bg-[#007CC3] hover:bg-[#0095E8] text-xs font-semibold text-white transition">AI 一键生成补给方案</button>
+            </div>
           </div>
           <div id="fuel-ai-result" class="hidden text-xs text-[#F3F4F6] leading-relaxed pt-2 border-t border-[#262E3A]"></div>
+          <div class="text-[10px] text-[#8B949E]">AI 仅做参考建议，实际配比以本地确定性矩阵计算与校验结果为准。</div>
         </div>
         <!-- KPI Summary Strip -->
         <div id="fuel-kpi-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
@@ -2148,7 +2175,7 @@ const WORKOUT_CATALOG = [{"id":"ANA_1MIN","f":"base","n":"ANAEROBIC 8X1 MINUTE",
 const CATALOG_BY_ID = Object.fromEntries(WORKOUT_CATALOG.map(w => [w.id, w]));
 
 // ==================== 2. PERSISTENT STATE (AUTO-SAVE) ====================
-const APP_VERSION = 'v0.1.9.6';
+const APP_VERSION = 'v0.1.9.7';
 const isRideType = t => /Ride$/i.test(String(t || ''));
 const zoneSec = z => { const v = (typeof z === 'number') ? z : (z && z.secs != null ? z.secs : 0); return (Number.isFinite(Number(v)) && Number(v) > 0) ? Number(v) : 0; };
 const hasOwnKey = (obj, k) => !!(obj && typeof k === 'string' && Object.prototype.hasOwnProperty.call(obj, k));
@@ -2352,8 +2379,9 @@ function clearInjuryRedFlags(todayStr) {
 function getInjuryChronicStatus(injuryLog, site, todayStr) {
   const list = Array.isArray(injuryLog) ? injuryLog : [];
   const targetSite = (typeof site === 'string' && hasOwnKey(INJURY_SITE_META, site)) ? site : 'other';
+  // v0.1.9.7 P0-A: Retain cleared historical records inside 30d/14d window so chronic recurrence risk is never erased
   const relevant = list.filter(x =>
-    x && x.date && x.cleared !== true && x.code === 'joint' && (x.site || 'other') === targetSite &&
+    x && x.date && x.code === 'joint' && (x.site || 'other') === targetSite &&
     ((x.vas != null && Number(x.vas) >= 3) || x.redFlags === true)
   );
   const daySet = new Set(relevant.map(x => String(x.date).slice(0, 10)));
@@ -2511,11 +2539,51 @@ function getReturnPassGate(type, site) {
   return `伤后放行标准（${siteLbl} · 每堂课后 + 次日晨起核验）：热身及骑行全程痛感 VAS ≤ 2，无肿胀/卡锁/放射麻木，次日晨起无明显僵痛加重，方可推进下一阶梯；若加重立即停练并回退记录。`;
 }
 
+function getDefaultReturnDaysOff(injuryLog, todayStr) {
+  const list = Array.isArray(injuryLog) ? injuryLog : [];
+  const tStr = (typeof todayStr === 'string' && isValidIsoDate(todayStr.slice(0, 10))) ? todayStr.slice(0, 10) : localDateStr(new Date());
+  const valid = list.filter(x => x && typeof x.date === 'string' && isValidIsoDate(x.date.slice(0, 10)) && x.date.slice(0, 10) <= tStr);
+  if (!valid.length) return '4_7';
+  const uncleared = valid.filter(x => x.cleared !== true);
+  let refEnd = tStr;
+  let pool = uncleared;
+  if (!pool.length) {
+    const clrDate = (STATE.lastInjuryCleared && isValidIsoDate(String(STATE.lastInjuryCleared.date || '').slice(0, 10)))
+      ? String(STATE.lastInjuryCleared.date).slice(0, 10)
+      : valid.map(x => x.date.slice(0, 10)).sort().slice(-1)[0];
+    refEnd = clrDate;
+    const winStart = addDays(clrDate, -30);
+    pool = valid.filter(x => x.date.slice(0, 10) >= winStart && x.date.slice(0, 10) <= clrDate);
+  }
+  if (!pool.length) return '4_7';
+  const dates = [...new Set(pool.map(x => x.date.slice(0, 10)))].sort();
+  // Walk backwards from most recent entry, grouping dates within 3 days as the same episode
+  let epStart = dates[dates.length - 1];
+  for (let i = dates.length - 2; i >= 0; i--) {
+    if (dateDiffDays(dates[i + 1], dates[i]) <= 3) epStart = dates[i];
+    else break;
+  }
+  const span = Math.max(1, dateDiffDays(refEnd, epStart) + 1);
+  if (span <= 3) return '1_3';
+  if (span <= 7) return '4_7';
+  return '8_plus';
+}
+
+function _calcReturnWorkoutMetrics(w, flt) {
+  if (!w) return { durationMin: 0, tss: 0, ifVal: 0 };
+  if (typeof calcMetricsFromSegments === 'function' && typeof getEffectiveSegments === 'function') {
+    const m = calcMetricsFromSegments(getEffectiveSegments(w, flt || {}, {}));
+    return { durationMin: m.durationMin || w.realDm || w.dm || 0, tss: m.tss || 0, ifVal: m.ifVal || 0 };
+  }
+  return { durationMin: w.realDm || w.dm || 0, tss: w.tss || 0, ifVal: w.ifVal || 0 };
+}
+
 function getReturnToTrainingSteps({ type = 'illness', daysOff = '4_7', site = 'other', filters = null } = {}) {
   const normType = type === 'injury' ? 'injury' : 'illness';
   const normDays = (daysOff === '1_3' || daysOff === '8_plus') ? daysOff : '4_7';
   const spec = RETURN_RAMP_MATRIX[normType][normDays];
-  const rawPool = (typeof getFilteredPool === 'function' ? getFilteredPool(filters || STATE.planConfig.filters) : WORKOUT_CATALOG)
+  const flt = filters || (STATE && STATE.planConfig ? STATE.planConfig.filters : {});
+  const rawPool = (typeof getFilteredPool === 'function' ? getFilteredPool(flt) : WORKOUT_CATALOG)
     .filter(w => w && w.int === 'LOW');
   const sensitiveSites = new Set(['knee_ant', 'knee_lat', 'lower_back', 'achilles_foot']);
   const avoidRe = /climb|爬坡|sprint|冲刺|torque|force|低踏频|扭矩|sfr/i;
@@ -2523,16 +2591,46 @@ function getReturnToTrainingSteps({ type = 'illness', daysOff = '4_7', site = 'o
     ? rawPool.filter(w => !avoidRe.test(`${w.id || ''} ${w.n || ''} ${w.cat || ''}`))
     : rawPool;
   const pool = safePool.length ? safePool : rawPool;
-  const sorted = [...pool].sort((a, b) => (a.realDm || a.dm) - (b.realDm || b.dm));
+  const enriched = pool.map(w => ({ w, m: _calcReturnWorkoutMetrics(w, flt) }));
+  // Sort ascending by duration, then lowest TSS/IF first
+  const byEasyAsc = (a, b) => (a.m.tss - b.m.tss) || (a.m.ifVal - b.m.ifVal) || (a.m.durationMin - b.m.durationMin);
   const used = new Set();
+  let prevDur = 0;
+  let prevTss = 0;
+  let prevEntry = null;
   return spec.map((st, idx) => {
     const mid = (st.min + st.max) / 2;
-    const exact = sorted.find(w => !used.has(w.id) && (w.realDm || w.dm) >= st.min && (w.realDm || w.dm) <= st.max);
-    const closest = exact
-      || [...sorted].sort((a, b) => Math.abs((a.realDm || a.dm) - mid) - Math.abs((b.realDm || b.dm) - mid)).find(w => !used.has(w.id))
-      || (idx === 0 && CATALOG_BY_ID['RECOVERY_45'] ? CATALOG_BY_ID['RECOVERY_45'] : sorted[0]);
-    if (closest) used.add(closest.id);
-    return { step: idx + 1, ...st, workout: closest || null };
+    // 1) Hard bounds [min, max] + monotonically non-decreasing (duration & TSS)
+    const inBoundsAll = enriched.filter(e => e.m.durationMin >= st.min && e.m.durationMin <= st.max);
+    const inBoundsMono = inBoundsAll
+      .filter(e => !used.has(e.w.id) && e.m.durationMin >= prevDur && e.m.tss >= prevTss)
+      .sort(byEasyAsc);
+    let picked = inBoundsMono[0] || null;
+    // 2) Allow reusing an in-bound workout only if strictly needed to preserve monotonicity
+    if (!picked) {
+      const inBoundsMonoReuse = inBoundsAll
+        .filter(e => e.m.durationMin >= prevDur && e.m.tss >= prevTss)
+        .sort(byEasyAsc);
+      picked = inBoundsMonoReuse[0] || null;
+    }
+    // 3) Fallback ONLY if hard bounds yield no monotonic match: pick closest >= prevDur && >= prevTss
+    if (!picked) {
+      const monoAny = enriched
+        .filter(e => e.m.durationMin >= prevDur && e.m.tss >= prevTss)
+        .sort((a, b) => (Math.abs(a.m.durationMin - mid) - Math.abs(b.m.durationMin - mid)) || byEasyAsc(a, b));
+      picked = monoAny.find(e => !used.has(e.w.id)) || monoAny[0] || null;
+    }
+    // 4) Strict monotonicity floor fallback: repeat previous step's workout if pool has nothing >= prev
+    if (!picked) {
+      picked = prevEntry || enriched.slice().sort(byEasyAsc)[0] || null;
+    }
+    if (picked) {
+      used.add(picked.w.id);
+      prevDur = Math.max(prevDur, picked.m.durationMin);
+      prevTss = Math.max(prevTss, picked.m.tss);
+      prevEntry = picked;
+    }
+    return { step: idx + 1, ...st, workout: picked ? picked.w : null };
   });
 }
 
@@ -2544,7 +2642,9 @@ function buildReturnRampPreview({ type = 'illness', daysOff = '4_7', site = 'oth
   const minDt = (startDate && isValidIsoDate(startDate) && startDate >= today) ? startDate : today;
   const steps = getReturnToTrainingSteps({ type: normType, daysOff: normDays, site: normSite, filters: STATE.planConfig.filters });
   const targets = [];
+  const targetDates = new Set();
   const skippedLocked = [];
+  const affectedWeeks = new Set();
   if (STATE.plan && Array.isArray(STATE.plan.weeks)) {
     for (const wk of STATE.plan.weeks) {
       for (const d of (wk.days || [])) {
@@ -2567,12 +2667,39 @@ function buildReturnRampPreview({ type = 'illness', daysOff = '4_7', site = 'oth
           newWorkout: st.workout,
           newRole: st.role,
           tag: st.tag,
-          step: st.step
+          step: st.step,
+          pending: st.step > 1
         });
+        targetDates.add(d.date);
+        affectedWeeks.add(wk.weekNum);
       }
       if (targets.length >= steps.length) break;
     }
   }
+  // v0.1.9.7 P0-A: Hold any trailing unlocked non-past ride days inside affected return week(s)
+  // so the rider cannot hit a 160T LONG/HI workout right after a gentle return step.
+  const heldDays = [];
+  if (STATE.plan && Array.isArray(STATE.plan.weeks) && affectedWeeks.size > 0) {
+    const firstRampDate = targets[0].date;
+    for (const wk of STATE.plan.weeks) {
+      if (!affectedWeeks.has(wk.weekNum) || wk.locked) continue;
+      for (const d of (wk.days || [])) {
+        if (!d || d.past || !d.date || d.date < firstRampDate) continue;
+        if (!d.workoutId || d.skipped || targetDates.has(d.date)) continue;
+        heldDays.push({
+          weekNum: wk.weekNum,
+          dayIdx: d.dayIdx,
+          date: d.date,
+          oldWorkoutId: d.workoutId,
+          oldRole: d.role,
+          oldMod: d.mod ? { ...d.mod } : {},
+          reason: (d.role === 'HI' || d.role === 'LONG') ? '返训周暂缓高强/长骑' : '返训周暂缓常规课'
+        });
+      }
+    }
+  }
+  const auditCount = targets.length + heldDays.length + skippedLocked.length;
+  const changedCount = targets.filter(t => t.oldWorkoutId !== t.newWorkout.id || t.oldRole !== t.newRole || t.step > 1).length + heldDays.length;
   return {
     type: normType,
     daysOff: normDays,
@@ -2581,7 +2708,10 @@ function buildReturnRampPreview({ type = 'illness', daysOff = '4_7', site = 'oth
     passGate: getReturnPassGate(normType, normSite),
     steps,
     targets,
-    skippedLocked
+    heldDays,
+    skippedLocked,
+    auditCount,
+    changedCount
   };
 }
 
@@ -2595,19 +2725,92 @@ function applyReturnRampPlan(preview) {
     const d = (wk.days || []).find(x => x.date === t.date);
     if (!d || d.past) continue;
     if (!snapWks.has(wk.weekNum)) { pushUndoSnapshot(wk); snapWks.add(wk.weekNum); }
+    const changed = (d.workoutId !== t.newWorkout.id) || (d.role !== t.newRole) || (t.step > 1);
     d.workoutId = t.newWorkout.id;
     d.role = t.newRole;
     d.mod = {};
+    d.skipped = false;
     d.redFlagSkipped = false;
-    d._returnRamp = { type: preview.type, daysOff: preview.daysOff, site: preview.site, step: t.step, total: preview.targets.length };
+    d._returnRampHold = false;
+    d._returnRampPending = t.step > 1;
+    d._returnRamp = {
+      type: preview.type,
+      daysOff: preview.daysOff,
+      site: preview.site,
+      step: t.step,
+      total: preview.targets.length,
+      status: t.step === 1 ? 'active' : 'pending'
+    };
+    if (changed) count++;
+  }
+  const heldDays = Array.isArray(preview.heldDays) ? preview.heldDays : [];
+  for (const h of heldDays) {
+    const wk = STATE.plan.weeks.find(w => w.weekNum === h.weekNum);
+    if (!wk || wk.locked) continue;
+    const d = (wk.days || []).find(x => x.date === h.date);
+    if (!d || d.past) continue;
+    if (!snapWks.has(wk.weekNum)) { pushUndoSnapshot(wk); snapWks.add(wk.weekNum); }
+    d.skipped = true;
+    d._returnRampHold = true;
+    d._returnRampPending = false;
+    d._returnRamp = {
+      type: preview.type,
+      daysOff: preview.daysOff,
+      site: preview.site,
+      step: 0,
+      total: preview.targets.length,
+      status: 'hold'
+    };
     count++;
   }
-  if (count) {
+  if (snapWks.size > 0) {
     STATE.dismissedProposals = [...new Set([...(STATE.dismissedProposals || []), ...(STATE.lastInjuryCleared ? [`injury_return_ramp_${STATE.plan.id}_${STATE.lastInjuryCleared.date}`] : [])])];
     saveState();
     renderAll();
   }
   return count;
+}
+
+function completeReturnRampStep(weekNum, date) {
+  if (!STATE.plan || !Array.isArray(STATE.plan.weeks)) return false;
+  const wk = STATE.plan.weeks.find(w => w.weekNum === weekNum);
+  if (!wk || wk.locked) return false;
+  const d = (wk.days || []).find(x => x.date === date);
+  if (!d || !d._returnRamp || d._returnRamp.step < 1) return false;
+  pushUndoSnapshot(wk);
+  const curStep = d._returnRamp.step;
+  d._returnRamp = { ...d._returnRamp, status: 'done' };
+  d._returnRampPending = false;
+  let unlockedNext = false;
+  for (const w of STATE.plan.weeks) {
+    for (const nd of (w.days || [])) {
+      if (nd._returnRamp && nd._returnRamp.step === curStep + 1 && nd._returnRamp.status === 'pending') {
+        nd._returnRamp = { ...nd._returnRamp, status: 'active' };
+        nd._returnRampPending = false;
+        unlockedNext = true;
+        break;
+      }
+    }
+    if (unlockedNext) break;
+  }
+  saveState();
+  renderAll();
+  return true;
+}
+
+function regressReturnRampStep(weekNum, date) {
+  if (!STATE.plan || !Array.isArray(STATE.plan.weeks)) return false;
+  const wk = STATE.plan.weeks.find(w => w.weekNum === weekNum);
+  if (!wk || wk.locked) return false;
+  const d = (wk.days || []).find(x => x.date === date);
+  if (!d || !d._returnRamp || d._returnRamp.step < 1) return false;
+  pushUndoSnapshot(wk);
+  d._returnRamp = { ...d._returnRamp, status: 'regressed' };
+  d._returnRampPending = false;
+  d.skipped = true;
+  saveState();
+  renderAll();
+  return true;
 }
 // ==================== ARCHERY A-TSS 4-COMPONENT LOAD ENGINE (v1.1) ====================
 function calcArcheryLoad(o = {}) {
@@ -2771,6 +2974,7 @@ function defaultState() {
     selectedActivityId: null,
     coachChat: [],
     fuelingConfig: defaultFuelingConfig(),
+    fuelingPantry: defaultFuelingPantry(),
     hrCurveCache: { schemaVersion: 2, windowDays: 90, computedAt: '', activities: {}, lastError: null },
     lactateTests: [],
     durabilitySim: { powerPct: 75, exoCarbPerHr: 45, exoDualSource: true, loading: 'normal', mealGap: '1.5-3h', phenotype: 'balanced', vo2maxOverride: 0, vlamaxOverride: 0 }
@@ -2913,6 +3117,48 @@ function remapCrossByDate(weeks, oldPlan = STATE.plan) {
 
 let STATE = defaultState();
 let _saveWarned = false;
+function defaultFuelingPantry() {
+  return [
+    { id: 'sku_gel_main', name: '普通能量胶 (单糖)', category: 'gel', carb: 22, sodium: 50, caff: 0, dual: false, stock: 6, price: 12 },
+    { id: 'sku_gel_caff', name: '咖啡因胶 (75mg)', category: 'caff_gel', carb: 25, sodium: 50, caff: 75, dual: false, stock: 4, price: 16 },
+    { id: 'sku_drink_elec', name: '电解质粉 (每壶)', category: 'drink', carb: 0, sodium: 500, caff: 0, dual: false, stock: 10, price: 5 },
+    { id: 'sku_salt_std', name: '标准盐丸', category: 'salt', carb: 0, sodium: 250, caff: 0, dual: false, stock: 20, price: 1.5 },
+    { id: 'sku_solid_oat', name: '燕麦能量棒', category: 'solid', carb: 35, sodium: 120, caff: 0, dual: false, stock: 4, price: 10 }
+  ];
+}
+
+function sanitizeFuelingPantry(arr) {
+  if (!Array.isArray(arr) || !arr.length) return defaultFuelingPantry();
+  const validCats = ['gel', 'caff_gel', 'drink', 'salt', 'solid'];
+  const clamp = (v, lo, hi, def = 0) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def;
+  };
+  const out = [];
+  const seen = new Set();
+  for (let i = 0; i < arr.length && out.length < 40; i++) {
+    const raw = arr[i];
+    if (!raw || typeof raw !== 'object') continue;
+    const cat = validCats.includes(raw.category) ? raw.category : 'gel';
+    const rawId = String(raw.id || `sku_${i}_${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 36) || `sku_${i}`;
+    if (seen.has(rawId)) continue;
+    seen.add(rawId);
+    const name = String(raw.name || '未命名补给品').trim().slice(0, 32) || '未命名补给品';
+    out.push({
+      id: rawId,
+      name,
+      category: cat,
+      carb: Math.round(clamp(raw.carb, 0, 120, 0)),
+      sodium: Math.round(clamp(raw.sodium, 0, 2000, 0)),
+      caff: Math.round(clamp(raw.caff, 0, 300, 0)),
+      dual: !!raw.dual,
+      stock: Math.round(clamp(raw.stock, 0, 999, 0)),
+      price: Math.round(clamp(raw.price, 0, 999, 0) * 10) / 10
+    });
+  }
+  return out.length ? out : defaultFuelingPantry();
+}
+
 function loadState() {
   try {
     let raw = localStorage.getItem(STORAGE_KEY);
@@ -2947,6 +3193,7 @@ function loadState() {
           limits: { ...defaultState().planConfig.limits, ...((parsed.planConfig || {}).limits || {}) }
         },
         fuelingConfig: mergeFuelingConfig(parsed.fuelingConfig),
+        fuelingPantry: sanitizeFuelingPantry(parsed.fuelingPantry),
         hrCurveCache: {
           ...defaultState().hrCurveCache,
           ...(parsed.hrCurveCache && typeof parsed.hrCurveCache === 'object' ? parsed.hrCurveCache : {}),
@@ -5018,23 +5265,23 @@ function renderWorkoutsTab() {
           : db.role === 'LONG' ? 'border-purple-500/40 bg-purple-500/10 text-purple-200'
           : db.role === 'LOW' ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
           : 'border-slate-700/60 bg-slate-900/60 text-slate-500';
-        return `<button data-ov-w="${w.weekNum}" data-ov-d="${db.idx}" class="text-left p-2 rounded-lg border ${cls} hover:brightness-125 transition min-w-0">
-          <div class="flex items-center justify-between text-[10px] font-mono opacity-80"><span>${DAY_NAMES[db.idx]}</span><span>${db.date.slice(5)}</span></div>
-          <div class="text-[11px] font-semibold line-clamp-2 min-h-[2.2em] leading-snug mt-1" title="${esc(db.name)}">${esc(db.name)}</div>
+        return `<button data-ov-w="${esc(w.weekNum)}" data-ov-d="${db.idx}" title="${esc(db.name)}" aria-label="${esc(`${DAY_NAMES[db.idx]} ${String(db.date || '').slice(5)} ${db.name} ${db.dm ? `${db.dm}m ${db.tss} TSS` : '休息'}`)}" class="text-left p-1.5 rounded-lg border ${cls} hover:brightness-125 transition min-w-0">
+          <div class="flex items-center justify-between text-[10px] font-mono opacity-80"><span>${DAY_NAMES[db.idx]}</span><span>${esc(String(db.date || '').slice(5))}</span></div>
+          <div class="text-[10.5px] font-semibold line-clamp-2 break-words min-h-[2.2em] leading-tight mt-1">${esc(db.name)}</div>
           <div class="text-[10px] font-mono opacity-80 mt-0.5">${db.dm ? `${db.dm}m · ${db.tss}` : 'REST'}</div>
         </button>`;
       }).join('');
       row.innerHTML = `
         <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div class="flex flex-wrap items-center gap-2">
-            <button data-ov-w="${w.weekNum}" data-ov-d="0" class="font-mono text-sm font-bold text-white hover:text-sky-400 transition">W${w.weekNum} · ${w.startDate.slice(5)} ~ ${wkEnd.slice(5)}</button>
-            <span class="pill ${w.isDeload ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-sky-500/15 text-sky-300 border border-sky-500/30'}">${w.phase}</span>
+            <button data-ov-w="${esc(w.weekNum)}" data-ov-d="0" class="font-mono text-sm font-bold text-white hover:text-sky-400 transition">W${esc(w.weekNum)} · ${esc(String(w.startDate || '').slice(5))} ~ ${esc(String(wkEnd || '').slice(5))}</button>
+            <span class="pill ${w.isDeload ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-sky-500/15 text-sky-300 border border-sky-500/30'}">${esc(w.phase)}</span>
             ${w.isShock ? '<span class="pill bg-purple-500/20 text-purple-300">FTP防震</span>' : ''}
           </div>
           <div class="flex items-center gap-3 text-xs font-mono">
             <span class="text-slate-300">${(sm.sumMin/60).toFixed(1)}h</span>
             <span class="text-sky-400 font-bold">${sm.sumTss} TSS</span>
-            <button data-ov-w="${w.weekNum}" data-ov-d="0" class="px-2.5 py-1 rounded bg-garmin-card2 hover:bg-garmin-blue text-slate-200 hover:text-white text-[11px] font-sans font-semibold transition">进入本周</button>
+            <button data-ov-w="${esc(w.weekNum)}" data-ov-d="0" class="px-2.5 py-1 rounded bg-garmin-card2 hover:bg-garmin-blue text-slate-200 hover:text-white text-[11px] font-sans font-semibold transition">进入本周</button>
           </div>
         </div>
         <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">${pillsHtml}</div>`;
@@ -5093,15 +5340,24 @@ function renderWorkoutsTab() {
     const roleColor = d.role === 'HI' ? 'text-amber-400' : d.role === 'LONG' ? 'text-purple-400' : d.role === 'LOW' ? 'text-emerald-400' : 'text-slate-500';
     const tssDiffStr = isMod && origM.tss !== m.tss ? `<span class="text-slate-500 line-through mr-1">${origM.tss}</span><span class="text-amber-300 font-bold">${m.tss} TSS</span>` : `<span class="text-slate-300">${w && !d.skipped ? `${m.tss} TSS` : '-'}</span>`;
     const hasDoneRide = d.past && (STATE.activities || []).some(a => (a.start_date_local || '').slice(0, 10) === d.date && isRideType(a.type) && (a.moving_time || 0) >= 1200);
+    const rampBadge = d._returnRampHold
+      ? '<span class="inline-block text-[10px] px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 font-medium">返训暂缓</span>'
+      : (d._returnRampPending
+        ? `<span class="inline-block text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-medium">返训S${esc(d._returnRamp?.step || '?')}·待通关</span>`
+        : (d._returnRamp && d._returnRamp.status === 'active'
+          ? `<span class="inline-block text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/35 font-medium">返训S${esc(d._returnRamp.step)}·24h确认</span>`
+          : (d._returnRamp && d._returnRamp.status === 'done'
+            ? `<span class="inline-block text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-medium">返训S${esc(d._returnRamp.step)}·已通关</span>`
+            : '')));
     card.innerHTML = `
       <div>
         <div class="flex items-center justify-between text-xs">
           <span class="font-bold text-slate-200">${DAY_NAMES[idx]}</span>
-          <span class="font-mono text-[11px] text-slate-400">${d.date.slice(5)}</span>
+          <span class="font-mono text-[11px] text-slate-400">${esc(String(d.date || '').slice(5))}</span>
         </div>
-        ${isMod ? `<div class="mt-1"><span class="inline-block text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">${diffTags.join(' · ')}</span></div>` : ''}
+        ${(isMod || rampBadge) ? `<div class="mt-1 flex flex-wrap gap-1">${isMod ? `<span class="inline-block text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">${diffTags.join(' · ')}</span>` : ''}${rampBadge}</div>` : ''}
         <div class="text-xs font-semibold mt-1.5 line-clamp-2 ${w && !d.skipped ? 'text-white' : 'text-slate-500'}">
-          ${d.past ? (hasDoneRide ? (w ? `${esc(w.n)} · 已完成` : '已完成骑行') : '已过去（建表前）') : (d.skipped ? '已跳过（漏练不补）' : (w ? esc(w.n) : '完全休息日'))}
+          ${d.past ? (hasDoneRide ? (w ? `${esc(w.n)} · 已完成` : '已完成骑行') : '已过去（建表前）') : (d.skipped ? (d._returnRampHold ? '返训暂缓（REST）' : '已跳过（漏练不补）') : (w ? esc(w.n) : '完全休息日'))}
         </div>
       </div>
       <div class="mt-2.5 pt-2 border-t border-garmin-border/70 flex items-center justify-between text-[11px] font-mono">
@@ -5511,20 +5767,32 @@ function renderPlannerTab() {
     const canStretch = w && w.rs;
     const curM = w && !d.skipped ? calcMetricsFromSegments(getEffectiveSegments(w, STATE.planConfig.filters, d.mod)) : { durationMin: 0, tss: 0 };
     const origM = orig && orig.workoutId && CATALOG_BY_ID[orig.workoutId] ? calcMetricsFromSegments(getEffectiveSegments(CATALOG_BY_ID[orig.workoutId], STATE.planConfig.filters, orig.mod || {})) : { durationMin: 0, tss: 0 };
+    const isRampDay = !!(d._returnRamp || d._returnRampPending || d._returnRampHold);
+    const rampRowBadge = d._returnRampHold
+      ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30">返训暂缓 · REST</span>'
+      : (d._returnRampPending
+        ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">返训第${esc(d._returnRamp?.step || '?')}步 · 待24h通关解锁</span>`
+        : (d._returnRamp && d._returnRamp.status === 'active'
+          ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/35">返训第${esc(d._returnRamp.step)}步 · 24h通关确认</span>`
+          : (d._returnRamp && d._returnRamp.status === 'done'
+            ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">返训第${esc(d._returnRamp.step)}步 · 已通关</span>`
+            : '')));
     row.innerHTML = `
       <div>
         <div class="text-xs font-bold text-white flex flex-wrap items-center gap-1.5">
-          <span>${DAY_NAMES[idx]} (${d.date.slice(5)}) · ${d.skipped ? '<span class="text-rose-400">已跳过</span>' : (w ? esc(w.n) : '<span class="text-slate-500">休息日</span>')}</span>
+          <span>${DAY_NAMES[idx]} (${esc(String(d.date || '').slice(5))}) · ${d.skipped ? (d._returnRampHold ? '<span class="text-rose-300">返训暂缓</span>' : '<span class="text-rose-400">已跳过</span>') : (w ? esc(w.n) : '<span class="text-slate-500">休息日</span>')}</span>
+          ${rampRowBadge}
           ${isMod ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono">${origM.tss}→${curM.tss} TSS</span>` : ''}
         </div>
         ${w && !d.skipped ? `<div class="text-[11px] text-slate-400 font-mono mt-0.5">${curM.durationMin}m · 恢复 Band ${d.mod.stretchBand||5} · 组数 ${d.mod.repDelta||0} · 尾段Z2 ${d.mod.z2DeltaMin||0}m</div>` : ''}
       </div>
       <div class="flex flex-wrap gap-1.5">
+        ${d._returnRamp && d._returnRamp.step >= 1 && d._returnRamp.status === 'active' ? `<button data-act="ret-pass" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-emerald-600/80 hover:bg-emerald-500 text-[11px] text-white font-semibold${disCls}">完成本步</button><button data-act="ret-regress" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-rose-700/80 hover:bg-rose-600 text-[11px] text-white${disCls}">加重回退</button>` : ''}
         ${w ? `<button data-act="skip" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200${disCls}">${d.skipped ? '恢复' : '跳过'}</button>` : ''}
-        ${w && !d.skipped && idx < 6 ? `<button data-act="shift" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-amber-300${disCls}">顺延1天</button>` : ''}
-        ${canRep && !d.skipped ? `<button data-act="rep-1" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-sky-300${disCls}">-1组</button><button data-act="rep+1" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-sky-300${disCls}">+1组</button>` : ''}
+        ${w && !d.skipped && !isRampDay && idx < 6 ? `<button data-act="shift" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-amber-300${disCls}">顺延1天</button>` : ''}
+        ${canRep && !d.skipped ? `<button data-act="rep-1" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-sky-300${disCls}">-1组</button>${!isRampDay ? `<button data-act="rep+1" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-sky-300${disCls}">+1组</button>` : ''}` : ''}
         ${canStretch && !d.skipped ? `<button data-act="stretch" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-purple-300${disCls}">拉长恢复</button>` : ''}
-        ${w && !d.skipped ? `<button data-act="z2+10" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-emerald-300${disCls}">+10m Z2</button><button data-act="z2-10" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-emerald-300${disCls}">-10m Z2</button>` : ''}
+        ${w && !d.skipped ? `${!isRampDay ? `<button data-act="z2+10" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-emerald-300${disCls}">+10m Z2</button>` : ''}<button data-act="z2-10" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-emerald-300${disCls}">-10m Z2</button>` : ''}
         ${isMod ? `<button data-act="reset-day" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-rose-950/70 hover:bg-rose-900 border border-rose-500/30 text-[11px] text-rose-200${disCls}">复位</button>` : ''}
       </div>`;
     list.appendChild(row);
@@ -5535,6 +5803,22 @@ function renderPlannerTab() {
       if (wk.locked) return;
       const idx = +btn.dataset.idx, act = btn.dataset.act;
       const d = wk.days[idx];
+      if (act === 'ret-pass') {
+        if (typeof completeReturnRampStep === 'function' && completeReturnRampStep(wk.weekNum, d.date)) {
+          toast('已确认 24h 通关，下一返训阶梯已解锁', 'ok');
+        }
+        return;
+      }
+      if (act === 'ret-regress') {
+        if (typeof regressReturnRampStep === 'function' && regressReturnRampStep(wk.weekNum, d.date)) {
+          toast('已标记加重回退并暂停当日课表，请休息并重新评估身体信号', 'warn');
+        }
+        return;
+      }
+      const isRampDay = !!(d._returnRamp || d._returnRampPending || d._returnRampHold);
+      if (isRampDay && (act === 'z2+10' || act === 'rep+1' || act === 'shift')) {
+        toast('返训过渡期禁止加量、加组或顺延', 'warn'); return;
+      }
       if (act === 'shift' && wk.days[idx + 1].role === 'LONG' && wk.days[idx + 1].workoutId) {
         toast('警告：顺延将与次日长距离冲突，已拦截！请手动换课或跳过。', 'warn'); return;
       }
@@ -6642,13 +6926,14 @@ function applyPlanProposal(prop) {
     const clr = STATE.lastInjuryCleared || {};
     const defType = clr.code === 'joint' ? 'injury' : 'illness';
     const defSite = clr.site || 'other';
+    const defDays = typeof getDefaultReturnDaysOff === 'function' ? getDefaultReturnDaysOff(STATE.injuryLog, localDateStr(new Date())) : '4_7';
     if (typeof openReturnToTrainingModal === 'function') {
-      openReturnToTrainingModal({ type: defType, daysOff: '4_7', site: defSite });
+      openReturnToTrainingModal({ type: defType, daysOff: defDays, site: defSite });
       return;
     }
-    const prev = buildReturnRampPreview({ type: defType, daysOff: '4_7', site: defSite });
+    const prev = buildReturnRampPreview({ type: defType, daysOff: defDays, site: defSite });
     const applied = applyReturnRampPlan(prev);
-    toast(applied ? `已安排 ${applied} 堂渐进返训过渡课表` : '未找到可调整的未来未锁定课表', applied ? 'ok' : 'warn');
+    toast(applied ? `已审核 ${prev.auditCount ?? prev.targets.length} 堂 / 实际变更 ${applied} 堂渐进返训过渡课表` : '未找到可调整的未来未锁定课表', applied ? 'ok' : 'warn');
     return;
   } else if (prop.kind === 'ctl_drift') {
     const lockedWks = (STATE.plan && STATE.plan.weeks) ? STATE.plan.weeks.filter(w => w.locked) : [];
@@ -6796,8 +7081,23 @@ function renderHistoryTab() {
       let badge = '<span class="text-slate-500">—</span>';
       if (hasPlanDay && dayActs.length) {
         const pct = pTss > 0 ? Math.round((aTss / pTss) * 100) : 100;
-        if (pct >= 80) { doneCnt++; badge = `<span class="pill bg-emerald-500/20 text-emerald-300">已完成 ${pct}%</span>`; }
-        else { badge = `<span class="pill bg-amber-500/20 text-amber-300">部分完成 ${pct}%</span>`; }
+        const normName = s => String(s || '').replace(/^\[CAD[^\]]*\]\s*/i, '').toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]/g, '');
+        const pNorm = normName(pName);
+        const isMatched = !!(
+          (remEv && remEv.paired_activity_id && dayActs.some(a => String(a.id) === String(remEv.paired_activity_id))) ||
+          (pNorm.length >= 3 && dayActs.some(a => {
+            const aNorm = normName(a.name);
+            return aNorm.length >= 3 && (aNorm === pNorm || aNorm.includes(pNorm) || pNorm.includes(aNorm));
+          }))
+        );
+        if (pct >= 80 && isMatched) {
+          doneCnt++;
+          badge = `<span class="pill bg-emerald-500/20 text-emerald-300">已完成（匹配） ${pct}%</span>`;
+        } else if (pct >= 80) {
+          badge = `<span class="pill bg-amber-500/20 text-amber-300">负荷达标（课程不同） ${pct}%</span>`;
+        } else {
+          badge = `<span class="pill bg-amber-500/20 text-amber-300">部分完成 ${pct}%</span>`;
+        }
       } else if (!hasPlanDay && dayActs.length) {
         badge = '<span class="pill bg-sky-500/20 text-sky-300">计划外</span>';
       } else if (hasPlanDay && dt < todayStr) {
@@ -9402,9 +9702,139 @@ function genArchiveKey() {
   return out;
 }
 
+const VALID_ARCHIVE_ROLES = new Set(['REST', 'REC', 'LOW', 'HI', 'LONG']);
+function sanitizeArchivePhase(s) {
+  const cleaned = String(s ?? '').replace(/[\x00-\x1f\x7f<>"'&]/g, '').trim().slice(0, 40);
+  return cleaned || 'BUILD';
+}
+
+function validateAndNormalizePlanArchive(raw) {
+  if (!raw || typeof raw !== 'object') return { ok: false, error: '档案不是有效对象' };
+  if (!raw.plan || typeof raw.plan !== 'object') return { ok: false, error: '缺少 plan 对象' };
+  if (!Array.isArray(raw.plan.weeks) || raw.plan.weeks.length < 1 || raw.plan.weeks.length > 24) {
+    return { ok: false, error: 'plan.weeks 必须为 1–24 周的非空数组' };
+  }
+  const today = localDateStr(new Date());
+  const normDay = (d, idx) => {
+    if (!d || typeof d !== 'object') return null;
+    if (typeof d.date !== 'string' || !isValidIsoDate(d.date)) return null;
+    const role = typeof d.role === 'string' && VALID_ARCHIVE_ROLES.has(d.role) ? d.role : null;
+    if (!role) return null;
+    let workoutId = null;
+    if (d.workoutId != null && d.workoutId !== '') {
+      if (typeof d.workoutId !== 'string' || !hasOwnKey(CATALOG_BY_ID, d.workoutId)) return null;
+      workoutId = d.workoutId;
+    }
+    const mod = (d.mod && typeof d.mod === 'object' && !Array.isArray(d.mod)) ? { ...d.mod } : {};
+    const out = {
+      date: d.date,
+      dayIdx: idx,
+      past: d.date < today,
+      role,
+      workoutId,
+      skipped: !!d.skipped,
+      mod
+    };
+    if (d.redFlagSkipped) out.redFlagSkipped = true;
+    if (d._returnRamp && typeof d._returnRamp === 'object' && !Array.isArray(d._returnRamp)) {
+      out._returnRamp = { ...d._returnRamp };
+    }
+    if (d._returnRampPending) out._returnRampPending = true;
+    if (d._returnRampHold) out._returnRampHold = true;
+    return out;
+  };
+  const normWeeks = [];
+  for (let wi = 0; wi < raw.plan.weeks.length; wi++) {
+    const w = raw.plan.weeks[wi];
+    if (!w || typeof w !== 'object') return { ok: false, error: `第 ${wi + 1} 周数据为空或格式无效` };
+    const wn = Number(w.weekNum);
+    if (!Number.isFinite(wn) || !Number.isInteger(wn) || wn < 1 || wn > 24) {
+      return { ok: false, error: `第 ${wi + 1} 周 weekNum 无效（需为 1–24 整数）` };
+    }
+    if (typeof w.startDate !== 'string' || !isValidIsoDate(w.startDate)) {
+      return { ok: false, error: `第 ${wn} 周 startDate 无效` };
+    }
+    const tss = Number(w.targetWkTss);
+    if (!Number.isFinite(tss) || tss < 0 || tss > 2000) {
+      return { ok: false, error: `第 ${wn} 周 targetWkTss 无效（需在 0–2000 范围内）` };
+    }
+    if (!Array.isArray(w.days) || w.days.length !== 7) {
+      return { ok: false, error: `第 ${wn} 周 days 必须恰好包含 7 天` };
+    }
+    const normDays = [];
+    for (let di = 0; di < 7; di++) {
+      const nd = normDay(w.days[di], di);
+      if (!nd) return { ok: false, error: `第 ${wn} 周第 ${di + 1} 天数据无效（日期/角色/课程ID校验失败）` };
+      normDays.push(nd);
+    }
+    const normWk = {
+      weekNum: wn,
+      startDate: w.startDate,
+      phase: sanitizeArchivePhase(w.phase),
+      isDeload: !!w.isDeload,
+      isTaper: !!w.isTaper,
+      isShock: !!w.isShock,
+      targetWkTss: Math.round(tss),
+      locked: !!w.locked,
+      days: normDays
+    };
+    if (typeof w.focusText === 'string' && w.focusText.trim()) {
+      normWk.focusText = w.focusText.replace(/[\x00-\x1f\x7f<>"'&]/g, '').trim().slice(0, 120);
+    }
+    if (Array.isArray(w.originalDays) && w.originalDays.length === 7) {
+      const origNorm = w.originalDays.map((od, di) => normDay(od, di));
+      if (origNorm.every(Boolean)) normWk.originalDays = origNorm;
+    }
+    normWeeks.push(normWk);
+  }
+  const safeKey = String(raw.key || genArchiveKey()).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || genArchiveKey();
+  const safeLabel = String(raw.label || '').replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 40) || `${normWeeks[0].startDate} ${normWeeks.length}周计划`;
+  const safeCreatedAt = (typeof raw.createdAt === 'string' && isValidIsoDate(raw.createdAt)) ? raw.createdAt : today;
+  const rawCfg = (raw.cfg && typeof raw.cfg === 'object') ? raw.cfg : {};
+  const normCfg = {
+    startDate: (typeof rawCfg.startDate === 'string' && isValidIsoDate(rawCfg.startDate)) ? rawCfg.startDate : normWeeks[0].startDate,
+    weeks: (Number.isFinite(Number(rawCfg.weeks)) && Number(rawCfg.weeks) >= 4 && Number(rawCfg.weeks) <= 24) ? Math.round(Number(rawCfg.weeks)) : normWeeks.length,
+    goalMode: typeof rawCfg.goalMode === 'string' ? rawCfg.goalMode.replace(/[^a-z_]/gi, '').slice(0, 20) || 'build' : 'build',
+    specialtyType: typeof rawCfg.specialtyType === 'string' ? rawCfg.specialtyType.replace(/[^a-z_]/gi, '').slice(0, 20) || 'climb' : 'climb',
+    seed: Number.isFinite(Number(rawCfg.seed)) ? Number(rawCfg.seed) : 1
+  };
+  const planStart = (typeof raw.plan.startDate === 'string' && isValidIsoDate(raw.plan.startDate)) ? raw.plan.startDate : normCfg.startDate;
+  return {
+    ok: true,
+    archive: {
+      v: 1,
+      key: safeKey,
+      label: safeLabel,
+      createdAt: safeCreatedAt,
+      cloudSynced: !!raw.cloudSynced,
+      cfg: normCfg,
+      plan: {
+        id: String(raw.plan.id || `arch_${safeKey}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48) || `arch_${safeKey}`,
+        startDate: planStart,
+        goalMode: typeof raw.plan.goalMode === 'string' ? raw.plan.goalMode.replace(/[^a-z_]/gi, '').slice(0, 20) || normCfg.goalMode : normCfg.goalMode,
+        weeks: normWeeks
+      }
+    }
+  };
+}
+
 function buildCompactPlanArchive(label, key) {
   if (!STATE.plan || !Array.isArray(STATE.plan.weeks)) return null;
   const k = String(key || genArchiveKey()).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  const packDay = d => {
+    const out = {
+      date: d.date,
+      role: d.role,
+      workoutId: d.workoutId || null,
+      skipped: !!d.skipped
+    };
+    if (d.mod && Object.keys(d.mod).length) out.mod = d.mod;
+    if (d.redFlagSkipped) out.redFlagSkipped = true;
+    if (d._returnRamp && typeof d._returnRamp === 'object') out._returnRamp = d._returnRamp;
+    if (d._returnRampPending) out._returnRampPending = true;
+    if (d._returnRampHold) out._returnRampHold = true;
+    return out;
+  };
   return {
     v: 1,
     key: k,
@@ -9421,22 +9851,22 @@ function buildCompactPlanArchive(label, key) {
       id: STATE.plan.id,
       startDate: STATE.plan.startDate,
       goalMode: STATE.plan.goalMode || STATE.planConfig.goalMode || 'build',
-      weeks: STATE.plan.weeks.map(w => ({
-        weekNum: w.weekNum,
-        startDate: w.startDate,
-        phase: w.phase,
-        isDeload: !!w.isDeload,
-        isTaper: !!w.isTaper,
-        isShock: !!w.isShock,
-        targetWkTss: w.targetWkTss,
-        days: (w.days || []).map(d => ({
-          date: d.date,
-          role: d.role,
-          workoutId: d.workoutId || null,
-          skipped: !!d.skipped,
-          mod: d.mod && Object.keys(d.mod).length ? d.mod : undefined
-        }))
-      }))
+      weeks: STATE.plan.weeks.map(w => {
+        const wkOut = {
+          weekNum: w.weekNum,
+          startDate: w.startDate,
+          phase: sanitizeArchivePhase(w.phase),
+          isDeload: !!w.isDeload,
+          isTaper: !!w.isTaper,
+          isShock: !!w.isShock,
+          targetWkTss: w.targetWkTss,
+          locked: !!w.locked,
+          days: (w.days || []).map(packDay)
+        };
+        if (w.focusText) wkOut.focusText = String(w.focusText).slice(0, 120);
+        if (Array.isArray(w.originalDays) && w.originalDays.length === 7) wkOut.originalDays = w.originalDays.map(packDay);
+        return wkOut;
+      })
     }
   };
 }
@@ -9457,50 +9887,80 @@ function decodeOfflinePlanToken(token) {
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   const json = new TextDecoder().decode(bytes);
   const obj = JSON.parse(json);
-  return (obj && obj.plan && Array.isArray(obj.plan.weeks)) ? obj : null;
+  const check = validateAndNormalizePlanArchive(obj);
+  return check.ok ? check.archive : null;
 }
 
-function applyCompactPlanArchive(arch) {
-  if (!arch || !arch.plan || !Array.isArray(arch.plan.weeks)) return false;
-  if (arch.cfg && typeof arch.cfg === 'object') {
-    if (isValidIsoDate(arch.cfg.startDate)) STATE.planConfig.startDate = arch.cfg.startDate;
-    if (Number.isFinite(Number(arch.cfg.weeks))) STATE.planConfig.weeks = Math.max(4, Math.min(24, Number(arch.cfg.weeks)));
-    if (arch.cfg.goalMode) STATE.planConfig.goalMode = arch.cfg.goalMode;
-    if (arch.cfg.specialtyType) STATE.planConfig.specialtyType = arch.cfg.specialtyType;
+function applyCompactPlanArchive(arch, opts = {}) {
+  const check = validateAndNormalizePlanArchive(arch);
+  if (!check.ok) {
+    if (typeof toast === 'function') toast(`档案校验失败：${check.error}`, 'err');
+    return false;
   }
-  const today = localDateStr(new Date());
-  STATE.plan = {
-    id: arch.plan.id || `arch_${arch.key || Date.now()}`,
-    startDate: arch.plan.startDate || STATE.planConfig.startDate,
-    goalMode: arch.plan.goalMode || STATE.planConfig.goalMode,
-    weeks: arch.plan.weeks.map(w => ({
-      weekNum: w.weekNum,
-      startDate: w.startDate,
-      phase: w.phase || 'BUILD',
-      isDeload: !!w.isDeload,
-      isTaper: !!w.isTaper,
-      isShock: !!w.isShock,
-      targetWkTss: Number(w.targetWkTss) || 0,
-      locked: false,
-      days: (w.days || []).map((d, idx) => ({
-        date: d.date,
-        dayIdx: idx,
-        past: isValidIsoDate(d.date) ? d.date < today : false,
-        role: d.role || 'REST',
-        workoutId: (d.workoutId && CATALOG_BY_ID[d.workoutId]) ? d.workoutId : null,
-        skipped: !!d.skipped,
-        mod: d.mod ? { ...d.mod } : {}
-      }))
-    }))
+  const norm = check.archive;
+  // Build candidate config & plan on temporary objects first (atomic recovery)
+  const candConfig = {
+    ...JSON.parse(JSON.stringify(STATE.planConfig || {})),
+    startDate: norm.cfg.startDate,
+    weeks: norm.cfg.weeks,
+    goalMode: norm.cfg.goalMode,
+    specialtyType: norm.cfg.specialtyType,
+    seed: norm.cfg.seed
   };
-  STATE.activeWeek = 1;
-  saveState();
-  renderAll();
+  const candPlan = JSON.parse(JSON.stringify(norm.plan));
+  const audit = (typeof auditPlanInvariants === 'function')
+    ? auditPlanInvariants(candPlan, candConfig)
+    : null;
+
+  const commit = () => {
+    // Clear stale per-week undo snapshots to prevent cross-plan rollback corruption
+    STATE.undoByWeek = {};
+    STATE.planConfig = candConfig;
+    STATE.plan = candPlan;
+    STATE.activeWeek = 1;
+    saveState();
+    renderAll();
+    if (typeof opts.onConfirmed === 'function') opts.onConfirmed(norm);
+    return true;
+  };
+
+  if (opts && opts.skipConfirm === true) {
+    return commit();
+  }
+
+  const auditLine = audit
+    ? (audit.passed === audit.total
+      ? `<div class="text-emerald-300">不变量审计通过：${audit.passed}/${audit.total}</div>`
+      : `<div class="text-amber-300">不变量审计提示：${audit.passed}/${audit.total}（存在 ${audit.total - audit.passed} 项告警，建议载入后检查）</div>`)
+    : '';
+  const hasLocks = candPlan.weeks.some(w => w.locked);
+  const hasRamp = candPlan.weeks.some(w => (w.days || []).some(d => d._returnRamp || d._returnRampPending || d._returnRampHold));
+  openModal(
+    '确认导入计划档案',
+    `<div class="space-y-2 text-xs text-slate-300 leading-relaxed">
+      <div>即将替换当前本地计划为：<strong class="text-white">${esc(norm.label)}</strong>（<span class="font-mono text-sky-300">${esc(norm.key)}</span>）</div>
+      <div class="text-[11px] text-slate-400">周期：${esc(candPlan.startDate)} 起 · ${candPlan.weeks.length} 周${hasLocks ? ' · 含云端锁定周' : ''}${hasRamp ? ' · 含返训保护标记' : ''}</div>
+      ${auditLine}
+      <div class="text-[11px] text-amber-200/90">注意：导入将清空旧计划的周内撤销历史，并保留档案内的锁定与安全标记。</div>
+    </div>`,
+    [
+      { label: '取消', cls: 'px-3.5 py-1.5 rounded-lg bg-slate-700 text-xs text-slate-200' },
+      {
+        label: '确认导入并替换',
+        cls: 'px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white',
+        onClick: () => {
+          commit();
+          if (!opts.onConfirmed) toast(`已载入计划档案「${norm.label}」（${norm.key}）`, 'ok');
+        }
+      }
+    ]
+  );
   return true;
 }
 
 function renderPlanArchiveCard() {
-  const list = Array.isArray(STATE.planArchives) ? STATE.planArchives : [];
+  const rawList = Array.isArray(STATE.planArchives) ? STATE.planArchives : [];
+  const list = rawList.filter(a => a && typeof a === 'object' && typeof a.key === 'string');
   const badge = document.getElementById('archive-count-badge');
   if (badge) badge.textContent = `${list.length} 个档案`;
   const box = document.getElementById('arch-list');
@@ -9512,9 +9972,9 @@ function renderPlanArchiveCard() {
   box.innerHTML = list.slice(0, 8).map(a => `
     <div class="flex flex-wrap items-center justify-between gap-2 bg-[#151A21] border border-garmin-border rounded px-2.5 py-1.5 text-[11px]">
       <div class="min-w-0">
-        <span class="font-mono font-bold text-sky-300 mr-2">${esc(a.key)}</span>
-        <span class="text-slate-200">${esc(a.label || '未命名计划')}</span>
-        <span class="text-slate-500 ml-1.5">${esc(a.createdAt || '')} · ${a.plan?.weeks?.length || 0}周${a.cloudSynced ? ' · 云端已同步' : ''}</span>
+        <span class="font-mono font-bold text-sky-300 mr-2">${esc(String(a.key || '').replace(/[^A-Z0-9]/gi, '').slice(0, 12))}</span>
+        <span class="text-slate-200">${esc(String(a.label || '未命名计划').slice(0, 40))}</span>
+        <span class="text-slate-500 ml-1.5">${esc(String(a.createdAt || '').slice(0, 10))} · ${Array.isArray(a.plan?.weeks) ? a.plan.weeks.length : 0}周${a.cloudSynced ? ' · 云端已同步' : ''}</span>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
         <button type="button" data-arch-load="${esc(a.key)}" class="px-2 py-0.5 rounded bg-emerald-600/80 hover:bg-emerald-500 text-white">载入</button>
@@ -9524,9 +9984,7 @@ function renderPlanArchiveCard() {
   box.querySelectorAll('[data-arch-load]').forEach(btn => {
     btn.addEventListener('click', () => {
       const target = (STATE.planArchives || []).find(x => x.key === btn.dataset.archLoad);
-      if (target && applyCompactPlanArchive(target)) {
-        toast(`已载入计划档案「${target.label}」（${target.key}）`, 'ok');
-      }
+      if (target) applyCompactPlanArchive(target);
     });
   });
   box.querySelectorAll('[data-arch-del]').forEach(btn => {
@@ -9619,9 +10077,10 @@ function initPlanArchiveEvents() {
       if (raw.startsWith('CP1:')) {
         try {
           const arch = decodeOfflinePlanToken(raw);
-          if (!arch) throw new Error('密钥串格式无效');
-          applyCompactPlanArchive(arch);
-          toast(`已从离线密钥串导入计划「${arch.label || arch.key}」`, 'ok');
+          if (!arch) throw new Error('密钥串格式或内容校验无效');
+          applyCompactPlanArchive(arch, {
+            onConfirmed: (norm) => toast(`已从离线密钥串导入计划「${norm.label || norm.key}」`, 'ok')
+          });
         } catch (err) {
           toast(`离线密钥串解析失败：${err.message}`, 'err');
         }
@@ -9630,8 +10089,9 @@ function initPlanArchiveEvents() {
       const key = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
       const localHit = (STATE.planArchives || []).find(x => String(x.key || '').toUpperCase() === key);
       if (localHit) {
-        applyCompactPlanArchive(localHit);
-        toast(`已从本地档案库导入计划「${localHit.label}」（${key}）`, 'ok');
+        applyCompactPlanArchive(localHit, {
+          onConfirmed: (norm) => toast(`已从本地档案库导入计划「${norm.label}」（${key}）`, 'ok')
+        });
         return;
       }
       const id = (STATE.settings.icuId || '').trim(), apiKey = (STATE.settings.icuKey || '').trim();
@@ -9653,9 +10113,10 @@ function initPlanArchiveEvents() {
         if (!Array.isArray(STATE.planArchives)) STATE.planArchives = [];
         arch.cloudSynced = true;
         STATE.planArchives = [arch, ...STATE.planArchives.filter(x => x.key !== arch.key)].slice(0, 12);
-        applyCompactPlanArchive(arch);
+        applyCompactPlanArchive(arch, {
+          onConfirmed: (norm) => toast(`已从 Intervals.icu 云端导入计划「${norm.label}」（${key}）`, 'ok')
+        });
         renderPlanArchiveCard();
-        toast(`已从 Intervals.icu 云端导入计划「${arch.label}」（${key}）`, 'ok');
       } catch (err) {
         toast(`云端检索失败：${err.message}`, 'err');
       } finally {
@@ -9802,6 +10263,13 @@ function buildDecisionPacket(scope = 'health', opts = {}) {
   const inj = evaluateInjuryStatus(STATE.bodyStatus, STATE.injuryLog, todayStr);
   const bf = inj.code;
   const gs = prod.guardrails || [];
+  let todayRampDay = false;
+  if (STATE.plan && Array.isArray(STATE.plan.weeks)) {
+    for (const wk of STATE.plan.weeks) {
+      const td = (wk.days || []).find(x => x && x.date === todayStr);
+      if (td) { todayRampDay = !!(td._returnRamp || td._returnRampPending || td._returnRampHold); break; }
+    }
+  }
   const reasons = [];
   let code = 'GREEN', label = '绿灯 · 按计划执行', allowedActions = ['execute_as_planned'];
   if (inj.level === 'red' || prod.rCode === 'critical_rest') {
@@ -9810,6 +10278,7 @@ function buildDecisionPacket(scope = 'health', opts = {}) {
     else if (inj.level === 'red') reasons.push(inj.label + (inj.isChronic ? '（慢性劳损升级）' : ''));
     if (prod.rCode === 'critical_rest') reasons.push(`极度疲劳 (准备度 ${prod.readiness ?? '--'})`);
   } else if (
+    todayRampDay ||
     inj.level === 'yellow' ||
     prod.rCode === 'tired' ||
     prod.rCode === 'stale' ||
@@ -9820,10 +10289,13 @@ function buildDecisionPacket(scope = 'health', opts = {}) {
   ) {
     const isStale = (prod.rCode === 'stale' || (wellnessAgeDays != null && wellnessAgeDays > 3));
     code = 'YELLOW';
-    label = (isStale && inj.level !== 'yellow' && prod.rCode !== 'tired' && prod.gCode !== 'overreaching')
-      ? '数据过期 · 建议先同步'
-      : '黄灯 · 建议降阶保护';
-    allowedActions = isStale ? ['sync_wellness', 'downgrade_to_z2', 'skip_hi'] : ['downgrade_to_z2', 'reduce_reps', 'skip_hi'];
+    label = todayRampDay
+      ? '限制返训过渡期，禁高强/加量'
+      : ((isStale && inj.level !== 'yellow' && prod.rCode !== 'tired' && prod.gCode !== 'overreaching')
+        ? '数据过期 · 建议先同步'
+        : '黄灯 · 建议降阶保护');
+    allowedActions = todayRampDay ? ['downgrade_to_z2', 'skip_hi'] : (isStale ? ['sync_wellness', 'downgrade_to_z2', 'skip_hi'] : ['downgrade_to_z2', 'reduce_reps', 'skip_hi']);
+    if (todayRampDay) reasons.push('今日处于伤后/病后返训过渡期（限制返训过渡期，禁高强/加量）');
     if (isStale) reasons.push(`wellness 数据过期（距今 ${wellnessAgeDays} 天 > 3 天），已禁止基于旧数据给出绿灯评价`);
     if (bf === 'joint') reasons.push(inj.label);
     if (bf === 'neck_up') reasons.push('今日身体红旗：颈上轻症');
@@ -10376,6 +10848,9 @@ function dryRunPlanEditIntent(intent, plan = STATE.plan, cfg = STATE.planConfig)
       const hit = findByDate(String(act.date || '').slice(0, 10));
       if (!hit || !hit.d.workoutId || hit.d.skipped) { rejected.push(`无可调整的课表：${act.date}`); continue; }
       if (hit.wk.locked || hit.d.past) { rejected.push(`锁定或过去日期不可调整（${hit.d.date}）`); continue; }
+      if ((hit.d._returnRamp || hit.d._returnRampPending || hit.d._returnRampHold) && ((act.z2DeltaMin != null && Number(act.z2DeltaMin) > 0) || (act.repDelta != null && Number(act.repDelta) > 0))) {
+        rejected.push(`返训过渡期保护（${hit.d.date}）：禁止加量或加组`); continue;
+      }
       if (isRed && isRestrictedDate(hit.d.date) && ((act.z2DeltaMin != null && Number(act.z2DeltaMin) > 0) || (act.repDelta != null && Number(act.repDelta) > 0))) {
         rejected.push(`健康红灯（${decision.verdict.label}）：禁止在 7 日恢复窗受限日 ${hit.d.date}（${todayStr}~${restrictEnd}）加量或加组`); continue;
       }
@@ -10409,6 +10884,9 @@ function dryRunPlanEditIntent(intent, plan = STATE.plan, cfg = STATE.planConfig)
       if (!hit) { rejected.push(`日期不在计划内：${act.date}`); continue; }
       if (hit.wk.locked || hit.d.past) { rejected.push(`锁定或过去日期不可换课（${hit.d.date}）`); continue; }
       if (!w) { rejected.push(`课程库中不存在 ID「${cleanUntrustedText(wid, 30)}」，已拦截`); continue; }
+      if ((hit.d._returnRamp || hit.d._returnRampPending || hit.d._returnRampHold) && isHardRoleOrW(null, w)) {
+        rejected.push(`返训过渡期保护（${hit.d.date}）：禁止换入 HI/LONG 课程「${w.id}」`); continue;
+      }
       if (isRed && isRestrictedDate(hit.d.date)) {
         rejected.push(`健康红灯（${decision.verdict.label}）：禁止在 7 日恢复窗受限日 ${hit.d.date}（${todayStr}~${restrictEnd}）换入/新增训练，仅允许跳过/休息`); continue;
       }
@@ -10941,6 +11419,7 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
 
   candEvents.sort((a, b) => (a.min - b.min) || (a.order - b.order));
   const fuelEvents = [];
+  const scheduledGelMins = [];
   let droppedForMidBfCount = 0;
   let droppedSolidCount = 0;
   let droppedMainGelUnits = 0;
@@ -10954,6 +11433,34 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
       else if (ev.kind === 'mainGel') droppedMainGelUnits += ev.countDelta;
       else if (ev.kind === 'caffGel') droppedCaffCount += ev.countDelta;
       continue;
+    }
+    // Global 15-min stagger between ANY two gel/caff-gel events (even without breakfast)
+    if (ev.kind === 'mainGel' || ev.kind === 'caffGel') {
+      const hasConflict = t => scheduledGelMins.some(gm => Math.abs(gm - t) < 15);
+      if (hasConflict(safeT)) {
+        const minAllowed = 15;
+        const maxAllowed = Math.max(minAllowed, ev.maxAllowedMin);
+        let found = null;
+        // Prefer nudging forward first, then backward
+        for (let step = 15; step <= Math.max(maxAllowed - safeT, safeT - minAllowed); step += 5) {
+          const fwd = safeT + step;
+          if (fwd <= maxAllowed && (!midBfActive || !(fwd >= midBfMin - 10 && fwd < midBfMin + midBfPauseMin)) && !hasConflict(fwd)) {
+            found = fwd; break;
+          }
+          const bwd = safeT - step;
+          if (bwd >= minAllowed && (!midBfActive || !(bwd >= midBfMin - 10 && bwd < midBfMin + midBfPauseMin)) && !hasConflict(bwd)) {
+            found = bwd; break;
+          }
+        }
+        if (found === null) {
+          droppedForMidBfCount++;
+          if (ev.kind === 'mainGel') droppedMainGelUnits += ev.countDelta;
+          else if (ev.kind === 'caffGel') droppedCaffCount += ev.countDelta;
+          continue;
+        }
+        safeT = found;
+      }
+      scheduledGelMins.push(safeT);
     }
     if (midBfActive && safeT >= midBfMin + midBfPauseMin) {
       lastPostBfMin = Math.max(lastPostBfMin, safeT);
@@ -11120,16 +11627,26 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
     ? 'err'
     : ((totalSodiumTarget > 0 && naRatio > 1.20 && naExcess >= 300) ? 'warn' : 'ok');
   if (naOverLevel === 'err') {
+    const naTip = drinkNa > 0 && effectiveDrinkCarb > 0
+      ? `建议先减少零碳水盐丸/纯电解质；如需减含碳水壶（仅用 ${recElecBottles} 壶电解质 + ${Math.max(0, bottlesTotal - recElecBottles)} 壶清水），须同步用能量胶补足等量碳水（约 ${effectiveDrinkCarb}g/壶）。`
+      : (drinkNa > 0
+        ? `建议先减少零碳水盐丸，或仅在其中 ${recElecBottles} 壶冲调电解质，其余 ${Math.max(0, bottlesTotal - recElecBottles)} 壶装清水。`
+        : '建议先减少零碳水盐丸或高钠补给用量。');
     warnings.push({
       level: 'err',
       code: 'SODIUM_EXCESSIVE',
-      text: `已配总钠 ${totalSodiumPlanned}mg 显著高于目标 ${totalSodiumTarget}mg（+${naExcess}mg，${Math.round(naRatio * 100)}%），可能引起口渴与胃部不适。${drinkNa > 0 ? `建议仅在其中 ${recElecBottles} 壶冲调电解质，其余 ${Math.max(0, bottlesTotal - recElecBottles)} 壶装清水。` : '建议降低高钠补给用量。'}`
+      text: `已配总钠 ${totalSodiumPlanned}mg 显著高于目标 ${totalSodiumTarget}mg（+${naExcess}mg，${Math.round(naRatio * 100)}%），可能引起口渴与胃部不适。${naTip}`
     });
   } else if (naOverLevel === 'warn') {
+    const naTip = drinkNa > 0 && effectiveDrinkCarb > 0 && recElecBottles < bottlesTotal
+      ? `建议先减少零碳水盐丸/纯电解质；如需减含碳水壶，须同步用能量胶补足等量碳水（约 ${effectiveDrinkCarb}g/壶）。`
+      : (drinkNa > 0 && recElecBottles < bottlesTotal
+        ? `建议先减少零碳水盐丸，或改配 ${recElecBottles} 壶电解质 + ${bottlesTotal - recElecBottles} 壶清水。`
+        : '');
     warnings.push({
       level: 'warn',
       code: 'SODIUM_OVER_TARGET',
-      text: `已配总钠 ${totalSodiumPlanned}mg 偏高于目标 ${totalSodiumTarget}mg（+${naExcess}mg）。${drinkNa > 0 && recElecBottles < bottlesTotal ? `建议 ${recElecBottles} 壶电解质 + ${bottlesTotal - recElecBottles} 壶清水。` : ''}`
+      text: `已配总钠 ${totalSodiumPlanned}mg 偏高于目标 ${totalSodiumTarget}mg（+${naExcess}mg）。${naTip}`
     });
   }
   if (eahCapTriggered) {
@@ -11305,9 +11822,19 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
     ...timeline.filter(x => !x.isPre || x.min >= -20).map(x => `${x.timeStr}${x.km ? `(${x.km})` : ''} ${x.title}`)
   ];
 
+  const mainCarbGForRatio = mainGelCount === 0.5 ? Math.round(gelMainCarb * 0.5) : Math.round(mainGelCount * gelMainCarb);
+  const caffCarbGForRatio = Math.round(caffGelCount * gelCaffCarb);
+  const drinkCarbGForRatio = Math.round(carbBottles * effectiveDrinkCarb);
+  const solidCarbGForRatio = Math.round(solidCount * solidCarb);
+  const totalExoCarbG = mainCarbGForRatio + caffCarbGForRatio + drinkCarbGForRatio + solidCarbGForRatio;
+  const dualExoCarbG = (cfg.gelMain.dual ? mainCarbGForRatio : 0) + (cfg.gelCaff.dual ? caffCarbGForRatio : 0) + (cfg.drink.dual ? drinkCarbGForRatio : 0) + (['banana', 'chews'].includes(cfg.solid.preset) ? solidCarbGForRatio : 0);
+  const exoDualRatio = totalExoCarbG > 0 ? +(dualExoCarbG / totalExoCarbG).toFixed(2) : (cfg.gelMain.dual ? 1 : 0);
+  const carbCapPerHr = exoDualRatio > 0 ? Math.min(90, Math.round(60 + 30 * exoDualRatio)) : 60;
+
   return {
     mode, zone, durationMin, autoDurMin, distKm, elevM, avgSpeed, estKj,
     carbPerHr, totalCarbTarget, totalCarbPlanned, carbOverLevel, carbUnderLevel, carbStatusLevel, preRideCarbG, sglt1PerHr, plannedRideCarbPerHr,
+    exoDualRatio, carbCapPerHr,
     fluidPerHr, totalFluidMl, carriedFluidMl, bottleMl, bottlesTotal, bottlesPerLeg, carryLimitPerLeg, carryExceeded, minRefillStops, refillStops,
     bottleConcPct, maxCarbPerBottle, carbBottles, mixedBottles, waterBottles, effectiveDrinkCarb, drinkConcClamped, highOsmUnresolved,
     sodiumMgPerL, sodiumPerHr, drinkSodiumTotal, totalSodiumTarget, totalSodiumPlanned, naOverLevel, recElecBottles,
@@ -11329,6 +11856,168 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
 }
 
 let _lastFuelingPlan = null;
+let _prevFuelingConfig = null;
+let _lastValidAiProposal = null;
+
+function getFuelingPantry() {
+  if (!Array.isArray(STATE.fuelingPantry) || !STATE.fuelingPantry.length) {
+    STATE.fuelingPantry = typeof defaultFuelingPantry === 'function' ? defaultFuelingPantry() : [];
+  }
+  return STATE.fuelingPantry;
+}
+
+const PANTRY_CAT_LABELS = {
+  gel: '主力胶',
+  caff_gel: '咖啡因胶',
+  drink: '冲剂',
+  salt: '盐丸',
+  solid: '固态'
+};
+
+function renderFuelingPantry() {
+  const listEl = document.getElementById('fuel-pantry-list');
+  const metaEl = document.getElementById('fuel-pantry-meta');
+  const pantry = getFuelingPantry();
+  const totalStock = pantry.reduce((s, it) => s + (Number(it.stock) || 0), 0);
+  if (metaEl) metaEl.textContent = `${pantry.length} 款 SKU · 总库存 ${totalStock} 份`;
+  if (!listEl) return;
+  if (!pantry.length) {
+    listEl.innerHTML = '<div class="text-[11px] text-[#8B949E] py-2 text-center">暂无补给品，请点击下方「+ 添加补给品」。</div>';
+    return;
+  }
+  listEl.innerHTML = pantry.map(sku => {
+    const catLbl = PANTRY_CAT_LABELS[sku.category] || sku.category;
+    return `<div class="flex flex-wrap items-center justify-between gap-2 bg-[#151A21] border border-[#262E3A] rounded px-2 py-1.5 text-[11px]">
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="px-1.5 py-0.5 rounded bg-[#0B0E11] border border-[#262E3A] text-[10px] text-[#00A8E8] font-semibold">${esc(catLbl)}</span>
+          <span class="text-[#F3F4F6] font-semibold truncate">${esc(sku.name)}</span>
+          ${sku.dual ? '<span class="px-1 py-0.5 rounded bg-[#2ECC71]/15 text-[#2ECC71] text-[9px] font-mono">1:0.8</span>' : ''}
+        </div>
+        <div class="text-[10px] font-mono text-[#8B949E] mt-0.5">${sku.carb}g碳水 · ${sku.sodium}mg钠${sku.caff ? ` · ${sku.caff}mg咖啡因` : ''} · 库存 ${sku.stock} · ¥${sku.price}</div>
+      </div>
+      <div class="flex items-center gap-1 shrink-0">
+        <button type="button" data-pantry-apply="${esc(sku.id)}" class="px-2 py-1 rounded bg-[#007CC3]/20 hover:bg-[#007CC3]/40 text-[#00A8E8] text-[10px] font-semibold transition">设为当前槽位</button>
+        <button type="button" data-pantry-del="${esc(sku.id)}" class="px-2 py-1 rounded bg-[#E74C3C]/15 hover:bg-[#E74C3C]/35 text-[#E74C3C] text-[10px] font-semibold transition">删除</button>
+      </div>
+    </div>`;
+  }).join('');
+
+  listEl.querySelectorAll('[data-pantry-apply]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.pantryApply;
+      const sku = getFuelingPantry().find(x => x.id === id);
+      if (!sku) return;
+      STATE.fuelingConfig = mergeFuelingConfig(STATE.fuelingConfig);
+      if (sku.category === 'gel') {
+        STATE.fuelingConfig.gelMain = { ...STATE.fuelingConfig.gelMain, carb: sku.carb, sodium: sku.sodium, dual: !!sku.dual };
+      } else if (sku.category === 'caff_gel') {
+        STATE.fuelingConfig.gelCaff = { ...STATE.fuelingConfig.gelCaff, enabled: true, carb: sku.carb, sodium: sku.sodium, caff: sku.caff, dual: !!sku.dual };
+      } else if (sku.category === 'drink') {
+        STATE.fuelingConfig.drink = { ...STATE.fuelingConfig.drink, carb: sku.carb, sodium: sku.sodium, dual: !!sku.dual };
+      } else if (sku.category === 'salt') {
+        STATE.fuelingConfig.saltCap = { ...STATE.fuelingConfig.saltCap, enabled: true, sodium: Math.max(50, sku.sodium || 250) };
+      } else if (sku.category === 'solid') {
+        STATE.fuelingConfig.solid = { ...STATE.fuelingConfig.solid, enabled: true, carb: sku.carb, sodium: sku.sodium };
+      }
+      saveState();
+      renderFuelingTab();
+      toast(`已将「${sku.name}」设为当前${PANTRY_CAT_LABELS[sku.category] || ''}槽位`, 'ok');
+    });
+  });
+
+  listEl.querySelectorAll('[data-pantry-del]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.pantryDel;
+      STATE.fuelingPantry = getFuelingPantry().filter(x => x.id !== id);
+      saveState();
+      renderFuelingTab();
+      toast('已从补给库删除该 SKU', 'info');
+    });
+  });
+}
+
+function validateAiFuelingProposal(parsed, plan, pantry) {
+  const violations = [];
+  if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.items)) {
+    return {
+      ok: false,
+      violations: [{ code: 'INVALID_JSON', label: '格式无效', detail: '未返回有效的 items 数组 JSON 结构' }],
+      summary: null
+    };
+  }
+  const skuMap = new Map((Array.isArray(pantry) ? pantry : []).map(s => [String(s.id), s]));
+  const usedBySku = {};
+  const gelTimes = [];
+  let totalCarbG = 0, dualCarbG = 0, totalSodiumMg = 0, totalCaffMg = 0;
+  const cleanItems = [];
+
+  for (const raw of parsed.items) {
+    if (!raw || typeof raw !== 'object') {
+      violations.push({ code: 'BAD_ITEM', label: '条目格式错误', detail: '存在非对象的补给条目' });
+      continue;
+    }
+    const skuId = String(raw.skuId || '');
+    const sku = skuMap.get(skuId);
+    if (!sku) {
+      violations.push({ code: 'UNKNOWN_SKU', label: '未知 SKU', detail: `补给库中不存在 skuId="${skuId.slice(0, 24)}"` });
+      continue;
+    }
+    const qty = Number(raw.qty);
+    const slotMin = Number(raw.slotMin);
+    if (!Number.isFinite(qty) || !Number.isInteger(qty) || qty < 0) {
+      violations.push({ code: 'BAD_QTY', label: '数量非法', detail: `${sku.name} 数量须为非负整数` });
+      continue;
+    }
+    if (!Number.isFinite(slotMin) || slotMin < 0 || slotMin > plan.durationMin) {
+      violations.push({ code: 'BAD_TIME', label: '时间越界', detail: `${sku.name} 时间 ${slotMin}m 超出 [0, ${plan.durationMin}]m` });
+      continue;
+    }
+    usedBySku[skuId] = (usedBySku[skuId] || 0) + qty;
+    if (sku.stock > 0 && usedBySku[skuId] > sku.stock) {
+      violations.push({ code: 'STOCK_EXCEEDED', label: '库存不足', detail: `${sku.name} 需要 ${usedBySku[skuId]} 份，超过库存 ${sku.stock}` });
+    }
+    if (plan.zone === 'Z5+' && sku.category === 'solid' && qty > 0) {
+      violations.push({ code: 'SOLID_IN_Z5', label: 'Z5+ 不建议固态', detail: `${sku.name} 属于固态补给，Z5+ 高强度不建议食用` });
+    }
+    if ((sku.category === 'gel' || sku.category === 'caff_gel') && qty > 0) {
+      gelTimes.push(slotMin);
+    }
+    totalCarbG += sku.carb * qty;
+    if (sku.dual) dualCarbG += sku.carb * qty;
+    totalSodiumMg += sku.sodium * qty;
+    totalCaffMg += sku.caff * qty;
+    cleanItems.push({ skuId, sku, qty, slotMin });
+  }
+
+  gelTimes.sort((a, b) => a - b);
+  for (let i = 1; i < gelTimes.length; i++) {
+    if (gelTimes[i] - gelTimes[i - 1] < 15) {
+      violations.push({ code: 'GEL_GAP_SHORT', label: '胶间隔不足 15m', detail: `${gelTimes[i - 1]}m 与 ${gelTimes[i]}m 两次能量胶间隔仅 ${gelTimes[i] - gelTimes[i - 1]}m` });
+      break;
+    }
+  }
+
+  const hrs = Math.max(0.5, plan.durationMin / 60);
+  const carbPerHr = Math.round(totalCarbG / hrs);
+  const sodiumPerHr = Math.round(totalSodiumMg / hrs);
+  const dualRatio = totalCarbG > 0 ? +(dualCarbG / totalCarbG).toFixed(2) : 0;
+  const carbCapPerHr = dualRatio > 0 ? Math.min(90, Math.round(60 + 30 * dualRatio)) : 60;
+
+  if (carbPerHr > carbCapPerHr) {
+    violations.push({ code: 'CARB_OVER_CAP', label: `超出${dualRatio > 0 ? '双源' : '单源'}参考上限`, detail: `方案约 ${carbPerHr} g/h，高于训练参考上限 ${carbCapPerHr} g/h` });
+  }
+  if (totalCaffMg > plan.maxSafeCaffMg) {
+    violations.push({ code: 'CAFF_OVER_LIMIT', label: '超过咖啡因安全值', detail: `总量 ${totalCaffMg} mg 超过体重上限 ${plan.maxSafeCaffMg} mg` });
+  }
+
+  return {
+    ok: violations.length === 0,
+    violations,
+    summary: { totalCarbG, carbPerHr, dualRatio, carbCapPerHr, totalSodiumMg, sodiumPerHr, totalCaffMg, items: cleanItems }
+  };
+}
+
 function syncFuelingInputsFromState() {
   const cfg = mergeFuelingConfig(STATE.fuelingConfig);
   STATE.fuelingConfig = cfg;
@@ -11350,8 +12039,22 @@ function syncFuelingInputsFromState() {
     const gc = cfg.gelCaff || {};
     const sc = cfg.saltCap || {};
     const s = cfg.solid || {};
-    invSum.textContent = `主力胶 ${g.carb || 0}g/${g.sodium || 0}mg${g.dual ? '(1:0.8)' : ''}${gc.enabled ? ` · 咖啡因胶 ${gc.carb || 0}g/${gc.caff || 0}mg` : ''} · 冲剂 ${d.carb || 0}g/${d.sodium || 0}mg${sc.enabled ? ' · 盐丸开启' : ''}${s.enabled ? ` · 固态 ${s.carb || 0}g` : ''}`;
+    const pantry = getFuelingPantry();
+    const totalStock = pantry.reduce((acc, it) => acc + (Number(it.stock) || 0), 0);
+    invSum.textContent = `主力胶 ${g.carb || 0}g/${g.sodium || 0}mg${g.dual ? '(1:0.8)' : ''}${gc.enabled ? ` · 咖啡因胶 ${gc.carb || 0}g/${gc.caff || 0}mg` : ''} · 冲剂 ${d.carb || 0}g/${d.sodium || 0}mg${sc.enabled ? ' · 盐丸开启' : ''}${s.enabled ? ` · 固态 ${s.carb || 0}g` : ''} · 补给库 ${pantry.length} 款/${totalStock} 份`;
   }
+  const dualHint = document.getElementById('fuel-dual-ratio-hint');
+  if (dualHint) {
+    const drRatio = (STATE.durabilitySim && STATE.durabilitySim.exoDualRatio != null)
+      ? STATE.durabilitySim.exoDualRatio
+      : (_lastFuelingPlan ? _lastFuelingPlan.exoDualRatio : (cfg.gelMain && cfg.gelMain.dual ? 1 : 0));
+    const effCap = drRatio > 0 ? Math.min(90, Math.round(60 + 30 * drRatio)) : 60;
+    dualHint.textContent = drRatio > 0
+      ? `实际双源占比 ${Math.round(drRatio * 100)}% → 外源上限 ${effCap} g/h`
+      : '当前单源 → 外源上限 60 g/h';
+  }
+  const undoBtn = document.getElementById('btn-fuel-ai-undo');
+  if (undoBtn) undoBtn.classList.toggle('hidden', !_prevFuelingConfig);
   const fuelAiBar = document.getElementById('fuel-ai-bar');
   if (fuelAiBar) fuelAiBar.classList.toggle('hidden', typeof isLlmEnabled !== 'function' || !isLlmEnabled());
   const pIn = document.getElementById('fuel-panel-indoor');
@@ -11430,6 +12133,14 @@ function renderFuelingTab() {
 
   const plan = calcFuelingPlan(STATE.fuelingConfig, wKg, ftp);
   _lastFuelingPlan = plan;
+  const dualHintLive = document.getElementById('fuel-dual-ratio-hint');
+  if (dualHintLive) {
+    const effCap = plan.exoDualRatio > 0 ? Math.min(90, Math.round(60 + 30 * plan.exoDualRatio)) : 60;
+    dualHintLive.textContent = plan.exoDualRatio > 0
+      ? `实际双源占比 ${Math.round(plan.exoDualRatio * 100)}% → 外源上限 ${effCap} g/h`
+      : '当前单源 → 外源上限 60 g/h';
+  }
+  renderFuelingPantry();
 
   const rbfProg = document.getElementById('fuel-race-bf-progress');
   const rbfList = document.getElementById('fuel-race-bf-list');
@@ -11722,7 +12433,53 @@ function bindFuelingEvents() {
     });
   }
 
-  // v0.1.9.6: Simple AI One-Click Fueling Planner
+  // P1-E: Add SKU into independent pantry
+  const btnPantryAdd = document.getElementById('btn-pantry-add');
+  if (btnPantryAdd) {
+    btnPantryAdd.addEventListener('click', () => {
+      const nameEl = document.getElementById('pantry-new-name');
+      const catEl = document.getElementById('pantry-new-cat');
+      const carbEl = document.getElementById('pantry-new-carb');
+      const naEl = document.getElementById('pantry-new-na');
+      const caffEl = document.getElementById('pantry-new-caff');
+      const stockEl = document.getElementById('pantry-new-stock');
+      const priceEl = document.getElementById('pantry-new-price');
+      const dualEl = document.getElementById('pantry-new-dual');
+      const name = String(nameEl ? nameEl.value : '').trim().slice(0, 32);
+      if (!name) { toast('请输入补给品名称', 'warn'); return; }
+      const newSku = {
+        id: `sku_${Date.now().toString(36)}_${Math.floor(Math.random() * 1000)}`,
+        name,
+        category: catEl ? catEl.value : 'gel',
+        carb: carbEl ? Math.max(0, Math.min(120, Math.round(+carbEl.value || 0))) : 0,
+        sodium: naEl ? Math.max(0, Math.min(2000, Math.round(+naEl.value || 0))) : 0,
+        caff: caffEl ? Math.max(0, Math.min(300, Math.round(+caffEl.value || 0))) : 0,
+        dual: !!(dualEl && dualEl.checked),
+        stock: stockEl ? Math.max(0, Math.min(999, Math.round(+stockEl.value || 0))) : 0,
+        price: priceEl ? Math.max(0, Math.min(999, Math.round((+priceEl.value || 0) * 10) / 10)) : 0
+      };
+      STATE.fuelingPantry = [...getFuelingPantry(), newSku];
+      if (nameEl) nameEl.value = '';
+      saveState();
+      renderFuelingTab();
+      toast(`已添加「${newSku.name}」到补给库`, 'ok');
+    });
+  }
+
+  // P1-D: Deterministic Undo for AI Fueling Plan
+  const btnFuelUndo = document.getElementById('btn-fuel-ai-undo');
+  if (btnFuelUndo) {
+    btnFuelUndo.addEventListener('click', () => {
+      if (!_prevFuelingConfig) return;
+      STATE.fuelingConfig = mergeFuelingConfig(_prevFuelingConfig);
+      _prevFuelingConfig = null;
+      saveState();
+      renderFuelingTab();
+      toast('已撤销 AI 补给方案，恢复之前配置', 'info');
+    });
+  }
+
+  // v0.1.9.6 / v0.1.9.7: Simple AI One-Click Fueling Planner with Deterministic Validation
   const btnFuelAi = document.getElementById('btn-fuel-ai-plan');
   if (btnFuelAi) {
     btnFuelAi.addEventListener('click', async () => {
@@ -11732,20 +12489,99 @@ function bindFuelingEvents() {
       }
       const cfg = mergeFuelingConfig(STATE.fuelingConfig);
       const plan = calcFuelingPlan(cfg, STATE.settings.weight, STATE.settings.ftp);
+      const pantry = getFuelingPantry();
       btnFuelAi.disabled = true;
       btnFuelAi.textContent = 'AI 生成中...';
-      if (box) { box.classList.remove('hidden'); box.innerHTML = '<span class="text-[#8B949E]">正在结合补给库与本地矩阵计算结果生成简明补给方案...</span>'; }
+      if (box) { box.classList.remove('hidden'); box.innerHTML = '<span class="text-[#8B949E]">正在结合补给库与本地确定性矩阵生成并校验方案...</span>'; }
       try {
-        const inv = {
-          gelMain: cfg.gelMain,
-          gelCaff: (cfg.gelCaff && cfg.gelCaff.enabled) ? cfg.gelCaff : null,
-          drink: cfg.drink,
-          saltCap: (cfg.saltCap && cfg.saltCap.enabled) ? cfg.saltCap : null,
-          solid: (cfg.solid && cfg.solid.enabled) ? cfg.solid : null
+        // Whitelisted fields only (no raw arbitrary strings injected into system context)
+        const safePantry = pantry.map(s => ({
+          skuId: String(s.id).replace(/[^a-zA-Z0-9_-]/g, ''),
+          category: s.category,
+          carb: +s.carb || 0,
+          sodium: +s.sodium || 0,
+          caff: +s.caff || 0,
+          dual: !!s.dual,
+          stock: +s.stock || 0,
+          price: +s.price || 0
+        }));
+        const detCtx = {
+          mode: plan.mode,
+          durationMin: plan.durationMin,
+          zone: plan.zone,
+          carbPerHr: plan.carbPerHr,
+          fluidPerHr: plan.fluidPerHr,
+          sodiumPerHr: plan.sodiumPerHr,
+          maxSafeCaffMg: plan.maxSafeCaffMg,
+          sglt1PerHr: plan.sglt1PerHr,
+          exoDualRatio: plan.exoDualRatio,
+          carbCapPerHr: plan.carbCapPerHr,
+          solidAllowed: plan.zone !== 'Z5+',
+          timelineCount: plan.timeline.length,
+          packing: plan.packing,
+          warnings: plan.warnings.map(w => ({ code: w.code, level: w.level })),
+          pantry: safePantry
         };
-        const prompt = `你是运动营养助理。请根据以下补给计算器参数与用户「我的补给库」已有补给品，用简洁中文一键生成一份可执行补给方案（含：①出发携带清单 ②按时间节点的补给节奏 ③水钠/胃肠舒适提示）。注意：严禁突破双源碳水上限（90g/h，单源60g/h），咖啡因与高强度固态限制以本地矩阵结果为准。\n参数摘要：模式 ${plan.mode}，时长 ${plan.durationMin}m，强度 ${plan.zone}，目标碳水 ${plan.carbPerHr}g/h，饮水 ${plan.fluidPerHr}ml/h，钠 ${plan.sodiumPerHr}mg/h。\n补给库：${JSON.stringify(inv)}`;
-        const reply = await callLlmCoach(prompt, { contextPacket: { mode: plan.mode, durationMin: plan.durationMin, zone: plan.zone, carbPerHr: plan.carbPerHr, fluidPerHr: plan.fluidPerHr, sodiumPerHr: plan.sodiumPerHr, inventory: inv } });
-        if (box) box.innerHTML = `<div>${renderSafeMarkdown(reply)}</div><div class="text-[10px] text-[#8B949E] mt-1.5 pt-1 border-t border-[#262E3A]">免责声明：以上基于你的补给库与本地矩阵摘要生成，个体胃肠耐受请先在训练中测试。</div>`;
+        const prompt = `你是运动营养助理。请严格从以下补给库 skuId 中选择，输出一个简短 JSON 代码块，格式：
+\`\`\`json
+{"items":[{"skuId":"...","qty":1,"slotMin":45}],"note":"简洁执行说明"}
+\`\`\`
+规则：1) 训练参考外源碳水上限：单源 60 g/h，双源按 60+30*exoDualRatio 计算（当前参考上限约 ${plan.carbCapPerHr} g/h，为训练实操参考而非绝对生理墙）；2) 咖啡因总量不超过 ${plan.maxSafeCaffMg} mg；3) Z5+ 不安排固态补给（solidAllowed=${detCtx.solidAllowed}）；4) 任意两次胶/咖啡因胶间隔 >= 15 分钟；5) 数量不超过对应 SKU 库存（stock>0 时）。
+确定性上下文：${JSON.stringify(detCtx)}`;
+        const reply = await callLlmCoach(prompt, { contextPacket: detCtx });
+        const jsonMatch = String(reply || '').match(/```(?:json)?\s*([\s\S]*?)```/i) || String(reply || '').match(/(\{[\s\S]*\})/);
+        let parsed = null;
+        if (jsonMatch) {
+          try { parsed = JSON.parse(jsonMatch[1]); } catch (_) { parsed = null; }
+        }
+        const check = validateAiFuelingProposal(parsed, plan, pantry);
+        if (!check.ok) {
+          _lastValidAiProposal = null;
+          const pills = check.violations.map(v => `<span class="inline-block px-1.5 py-0.5 mr-1 mb-1 rounded bg-[#E74C3C]/20 border border-[#E74C3C]/40 text-[#E74C3C] text-[10px] font-semibold" title="${esc(v.detail)}">${esc(v.label)}</span>`).join('');
+          const details = check.violations.map(v => `<li class="text-[#8B949E]">${esc(v.label)}：${esc(v.detail)}</li>`).join('');
+          if (box) {
+            box.innerHTML = `<div class="space-y-2">
+              <div class="text-xs font-semibold text-[#E74C3C]">AI 方案未通过本地确定性校验，已拒绝设为可执行方案（以下方本地矩阵方案为准）：</div>
+              <div>${pills}</div>
+              <ul class="list-disc pl-4 space-y-0.5 text-[11px]">${details}</ul>
+              <div class="text-[10px] text-[#8B949E] pt-1 border-t border-[#262E3A]">AI 仅做参考建议，实际配比以本地确定性矩阵计算与校验结果为准。</div>
+            </div>`;
+          }
+        } else {
+          _lastValidAiProposal = check;
+          const sm = check.summary;
+          const itemsHtml = sm.items.map(it => `<div class="flex items-center justify-between text-[11px] bg-[#151A21] border border-[#262E3A] rounded px-2 py-1"><span>${esc(it.sku.name)} ×${it.qty}</span><span class="font-mono text-[#00A8E8]">${it.slotMin}m</span></div>`).join('');
+          const noteTxt = parsed && parsed.note ? `<div class="text-[11px] text-[#8B949E]">${esc(String(parsed.note).slice(0, 200))}</div>` : '';
+          if (box) {
+            box.innerHTML = `<div class="space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-semibold text-[#2ECC71]">✓ 通过本地确定性校验（${sm.carbPerHr} g/h 碳水 · 双源 ${Math.round(sm.dualRatio * 100)}% · 上限 ${sm.carbCapPerHr} g/h · ${sm.totalCaffMg}mg 咖啡因）</span>
+                <button type="button" id="btn-fuel-ai-apply" class="gc-tap px-2.5 py-1 rounded bg-[#2ECC71] hover:bg-[#27ae60] text-[#0B0E11] text-[11px] font-bold transition">应用方案</button>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">${itemsHtml}</div>
+              ${noteTxt}
+              <div class="text-[10px] text-[#8B949E] pt-1 border-t border-[#262E3A]">AI 仅做参考建议，实际配比以本地确定性矩阵计算与校验结果为准。</div>
+            </div>`;
+            const applyBtn = document.getElementById('btn-fuel-ai-apply');
+            if (applyBtn) {
+              applyBtn.addEventListener('click', () => {
+                if (!_lastValidAiProposal || !_lastValidAiProposal.summary) return;
+                _prevFuelingConfig = JSON.parse(JSON.stringify(mergeFuelingConfig(STATE.fuelingConfig)));
+                for (const it of _lastValidAiProposal.summary.items) {
+                  const s = it.sku;
+                  if (s.category === 'gel') STATE.fuelingConfig.gelMain = { ...STATE.fuelingConfig.gelMain, carb: s.carb, sodium: s.sodium, dual: !!s.dual };
+                  else if (s.category === 'caff_gel') STATE.fuelingConfig.gelCaff = { ...STATE.fuelingConfig.gelCaff, enabled: true, carb: s.carb, sodium: s.sodium, caff: s.caff, dual: !!s.dual };
+                  else if (s.category === 'drink') STATE.fuelingConfig.drink = { ...STATE.fuelingConfig.drink, carb: s.carb, sodium: s.sodium, dual: !!s.dual };
+                  else if (s.category === 'salt') STATE.fuelingConfig.saltCap = { ...STATE.fuelingConfig.saltCap, enabled: true, sodium: Math.max(50, s.sodium || 250) };
+                  else if (s.category === 'solid') STATE.fuelingConfig.solid = { ...STATE.fuelingConfig.solid, enabled: true, carb: s.carb, sodium: s.sodium };
+                }
+                saveState();
+                renderFuelingTab();
+                toast('已应用校验通过的 AI 补给方案（可点击「撤销应用」恢复）', 'ok');
+              });
+            }
+          }
+        }
       } catch (err) {
         if (box) box.innerHTML = `<span class="text-[#E74C3C]">AI 补给规划失败：${esc(err.message)}</span>`;
       } finally {
@@ -11805,7 +12641,15 @@ document.querySelectorAll('#body-flag-group button[data-bflag]').forEach(btn => 
                 STATE.bodyStatus = { code, date: today };
               }
               saveState(); renderAll();
-              toast('已解除粘性红灯，已生成渐进返训建议供参考', 'ok');
+              toast('已解除粘性红灯，请确认渐进返训阶梯方案', 'ok');
+              const clr = STATE.lastInjuryCleared || {};
+              if (STATE.plan && Array.isArray(STATE.plan.weeks) && STATE.plan.weeks.length && typeof openReturnToTrainingModal === 'function') {
+                openReturnToTrainingModal({
+                  type: clr.code === 'joint' ? 'injury' : 'illness',
+                  daysOff: getDefaultReturnDaysOff(STATE.injuryLog, today),
+                  site: clr.site || 'knee_ant'
+                });
+              }
             }
           }
         ]
@@ -11842,24 +12686,50 @@ if (btnInjSyncIcu) {
     }
     const label = cat === 'INJURED' ? '伤病休整' : '病休恢复';
     const injEval = evaluateInjuryStatus(STATE.bodyStatus, STATE.injuryLog, localDateStr(new Date()));
-    btnInjSyncIcu.disabled = true;
-    try {
-      const payload = {
-        category: cat,
-        start_date_local: `${sDate}T00:00:00`,
-        end_date_local: `${addDays(eDate, 1)}T00:00:00`,
-        name: `[CP] ${label}${injEval.site && INJURY_SITE_META[injEval.site] ? ' · ' + INJURY_SITE_META[injEval.site].label : ''}`,
-        external_id: `cp_inj_${cat.toLowerCase()}_${sDate}_${eDate}`,
-        description: `由 CP (Cycle planning) 同步：${injEval.label || label}。期间推送课表将自动跳过此区间。`
-      };
-      const res = await icuFetch(`/api/v1/athlete/${id}/events`, { method: 'POST', body: JSON.stringify(payload) });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      toast(`已同步 ${label}（${sDate} 至 ${eDate}）到 Intervals.icu`, 'ok');
-    } catch (err) {
-      toast(`同步伤病事件失败：${err.message}`, 'err');
-    } finally {
-      btnInjSyncIcu.disabled = false;
+    const extId = `cp_inj_${cat.toLowerCase()}_${sDate}_${eDate}`;
+    const siteLabel = (injEval.site && INJURY_SITE_META[injEval.site]) ? INJURY_SITE_META[injEval.site].label : '';
+    const payload = {
+      category: cat,
+      start_date_local: `${sDate}T00:00:00`,
+      end_date_local: `${addDays(eDate, 1)}T00:00:00`,
+      name: `[CP] ${label}${siteLabel ? ' · ' + siteLabel : ''}`,
+      external_id: extId,
+      description: `由 CP (Cycle planning) 同步：${injEval.label || label}。期间推送课表将自动跳过此区间。`
+    };
+    const doSync = async () => {
+      btnInjSyncIcu.disabled = true;
+      try {
+        const res = await icuFetch(`/api/v1/athlete/${id}/events`, { method: 'POST', body: JSON.stringify(payload) });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!Array.isArray(STATE.injurySyncHistory)) STATE.injurySyncHistory = [];
+        STATE.injurySyncHistory = [
+          { externalId: extId, category: cat, startDate: sDate, endDate: eDate, syncedAt: new Date().toISOString() },
+          ...STATE.injurySyncHistory.filter(x => x && x.externalId !== extId)
+        ].slice(0, 30);
+        saveState();
+        toast(`已同步 ${label}（${sDate} 至 ${eDate}）到 Intervals.icu${siteLabel ? `（隐私提示：事件名包含部位标签「${siteLabel}」）` : ''}`, 'ok');
+      } catch (err) {
+        toast(`同步伤病事件失败：${err.message}`, 'err');
+      } finally {
+        btnInjSyncIcu.disabled = false;
+      }
+    };
+    const dup = Array.isArray(STATE.injurySyncHistory) && STATE.injurySyncHistory.find(x => x && x.externalId === extId);
+    if (dup) {
+      openModal(
+        '重复同步伤病事件确认',
+        `<div class="space-y-2 text-xs text-slate-300 leading-relaxed">
+          <p>区间 <span class="font-mono text-sky-300">${esc(sDate)} ~ ${esc(eDate)}</span>（${esc(label)}）已在本地记录过同步（<span class="font-mono">${esc(String(dup.syncedAt || '').slice(0, 10))}</span>）。</p>
+          ${siteLabel ? `<p class="text-[11px] text-amber-200/90">隐私提示：同步至 Intervals.icu 的事件标题将包含部位标签「${esc(siteLabel)}」。</p>` : ''}
+        </div>`,
+        [
+          { label: '取消', cls: 'px-3.5 py-1.5 rounded-lg bg-slate-700 text-xs text-slate-200' },
+          { label: '仍要重新同步', cls: 'px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-white', onClick: () => { doSync(); } }
+        ]
+      );
+      return;
     }
+    doSync();
   });
 }
 document.querySelectorAll('#injury-detail-bar [data-inj-site]').forEach(btn => {
@@ -11899,33 +12769,52 @@ function openReturnToTrainingModal(defaults = {}) {
     return;
   }
   const clr = STATE.lastInjuryCleared || {};
+  const todayRef = localDateStr(new Date());
   const initType = defaults.type || (clr.code === 'joint' ? 'injury' : 'illness');
-  const initDays = defaults.daysOff || '4_7';
+  const initDays = defaults.daysOff || (typeof getDefaultReturnDaysOff === 'function' ? getDefaultReturnDaysOff(STATE.injuryLog, todayRef) : '4_7');
   const initSite = defaults.site || clr.site || 'knee_ant';
   const siteOpts = Object.entries(INJURY_SITE_META).map(([k, v]) => `<option value="${k}" ${k === initSite ? 'selected' : ''}>${esc(v.label)}</option>`).join('');
   let curPreview = buildReturnRampPreview({ type: initType, daysOff: initDays, site: initSite });
 
   const renderPreviewInner = (p) => {
     const flt = STATE.planConfig.filters;
-    const rows = p.targets.length
-      ? p.targets.map(t => {
-          const ow = CATALOG_BY_ID[t.oldWorkoutId];
-          const om = ow ? calcMetricsFromSegments(getEffectiveSegments(ow, flt, t.oldMod)) : { durationMin: 0, tss: 0 };
-          const nm = calcMetricsFromSegments(getEffectiveSegments(t.newWorkout, flt, {}));
-          return `<tr class="border-t border-garmin-border/60 text-[11px]">
-            <td class="py-1.5 pr-2 font-mono text-slate-300 whitespace-nowrap">${DAY_NAMES[t.dayIdx] || ''} ${t.date.slice(5)}</td>
-            <td class="py-1.5 pr-2 text-slate-400">${ow ? `${esc(ow.n)} <span class="font-mono">(${om.durationMin}m/${om.tss})</span>` : '原课'}</td>
-            <td class="py-1.5 text-emerald-300 font-medium">${esc(t.newWorkout.n)} <span class="font-mono text-slate-300">(${nm.durationMin}m/${nm.tss})</span> <span class="pill bg-sky-500/15 text-sky-300 ml-1">${esc(t.tag)}</span></td>
-          </tr>`;
-        }).join('')
+    const heldArr = Array.isArray(p.heldDays) ? p.heldDays : [];
+    const rampRows = p.targets.map(t => {
+      const ow = CATALOG_BY_ID[t.oldWorkoutId];
+      const om = ow ? calcMetricsFromSegments(getEffectiveSegments(ow, flt, t.oldMod)) : { durationMin: 0, tss: 0 };
+      const nm = calcMetricsFromSegments(getEffectiveSegments(t.newWorkout, flt, {}));
+      const gatePill = t.step === 1
+        ? '<span class="pill bg-emerald-500/20 text-emerald-300 ml-1">立即解锁</span>'
+        : '<span class="pill bg-amber-500/15 text-amber-300 ml-1">24h 通关确认解锁</span>';
+      return `<tr class="border-t border-garmin-border/60 text-[11px]">
+        <td class="py-1.5 pr-2 font-mono text-slate-300 whitespace-nowrap">${DAY_NAMES[t.dayIdx] || ''} ${esc(String(t.date || '').slice(5))}</td>
+        <td class="py-1.5 pr-2 text-slate-400">${ow ? `${esc(ow.n)} <span class="font-mono">(${om.durationMin}m/${om.tss})</span>` : '原课'}</td>
+        <td class="py-1.5 text-emerald-300 font-medium">${esc(t.newWorkout.n)} <span class="font-mono text-slate-300">(${nm.durationMin}m/${nm.tss})</span> <span class="pill bg-sky-500/15 text-sky-300 ml-1">${esc(t.tag)}</span>${gatePill}</td>
+      </tr>`;
+    });
+    const holdRows = heldArr.map(h => {
+      const ow = CATALOG_BY_ID[h.oldWorkoutId];
+      const om = ow ? calcMetricsFromSegments(getEffectiveSegments(ow, flt, h.oldMod || {})) : { durationMin: 0, tss: 0 };
+      return `<tr class="border-t border-garmin-border/60 text-[11px] bg-rose-500/5">
+        <td class="py-1.5 pr-2 font-mono text-slate-300 whitespace-nowrap">${DAY_NAMES[h.dayIdx] || ''} ${esc(String(h.date || '').slice(5))}</td>
+        <td class="py-1.5 pr-2 text-slate-400">${ow ? `${esc(ow.n)} <span class="font-mono">(${om.durationMin}m/${om.tss})</span>` : '原课'}</td>
+        <td class="py-1.5 text-rose-300 font-medium">REST / 返训暂缓 <span class="pill bg-rose-500/15 text-rose-300 ml-1">${esc(h.reason || '防高强/长骑')}</span></td>
+      </tr>`;
+    });
+    const allRows = [...rampRows, ...holdRows];
+    const rows = allRows.length
+      ? allRows.join('')
       : `<tr><td colspan="3" class="py-3 text-center text-slate-400 text-[11px]">当前计划未来未锁定日期内暂无可替换的骑行课表</td></tr>`;
+    const auditCnt = Number.isFinite(p.auditCount) ? p.auditCount : (p.targets.length + heldArr.length + p.skippedLocked.length);
+    const chgCnt = Number.isFinite(p.changedCount) ? p.changedCount : (p.targets.length + heldArr.length);
+    const countLine = `<div class="text-[11px] text-slate-300 font-mono">已审核 ${auditCnt} 堂 / 实际变更 ${chgCnt} 堂（返训阶梯 ${p.targets.length} 堂 · 返训周暂缓 ${heldArr.length} 堂）</div>`;
     const siteHint = p.siteMeta
       ? `<div class="bg-[#151A21] border border-amber-500/35 rounded p-2 text-[11px] text-amber-200/90 leading-relaxed"><strong>${esc(p.siteMeta.label)} 禁忌与排查：</strong>${esc(p.siteMeta.avoid)}；Fit 排查：${esc(p.siteMeta.fit)}${p.site === 'neck_shoulder' ? '（同步暂停射箭拉弓）' : ''}</div>`
       : '';
     const lockWarn = p.skippedLocked.length
       ? `<div class="text-[11px] text-amber-300">注意：以下云端锁定周日期已自动跳过，如需调整请在 Intervals.icu 手动修改：${esc(p.skippedLocked.map(d => d.slice(5)).join('、'))}</div>`
       : '';
-    return `${siteHint}${lockWarn}
+    return `${countLine}${siteHint}${lockWarn}
       <div class="overflow-x-auto bg-[#0b1018] border border-garmin-border rounded-lg p-2">
         <table class="w-full text-left border-collapse">
           <thead><tr class="text-[10px] text-slate-500 font-mono"><th class="pb-1 pr-2">日期</th><th class="pb-1 pr-2">原计划课表</th><th class="pb-1">恢复过渡课表（严禁高强）</th></tr></thead>
@@ -11968,7 +12857,8 @@ function openReturnToTrainingModal(defaults = {}) {
       cls: 'px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white',
       onClick: () => {
         const applied = applyReturnRampPlan(curPreview);
-        toast(applied ? `已应用 ${applied} 堂渐进恢复课表（可随时撤销）` : '未找到可调整的未来未锁定课表', applied ? 'ok' : 'warn');
+        const auditCnt = Number.isFinite(curPreview.auditCount) ? curPreview.auditCount : (curPreview.targets?.length || 0);
+        toast(applied ? `已审核 ${auditCnt} 堂 / 实际变更 ${applied} 堂（仅第 1 步立即解锁，可随时撤销）` : '未找到需要变更的未来未锁定课表', applied ? 'ok' : 'warn');
       }
     }
   ]);
@@ -11996,19 +12886,20 @@ if (btnInjReturnPlan) {
     const ev = evaluateInjuryStatus(STATE.bodyStatus, STATE.injuryLog, today);
     const type = ev.code === 'joint' ? 'injury' : (ev.code === 'neck_down' ? 'illness' : (STATE.lastInjuryCleared?.code === 'joint' ? 'injury' : 'illness'));
     const site = ev.site || STATE.lastInjuryCleared?.site || 'knee_ant';
-    openReturnToTrainingModal({ type, daysOff: '4_7', site });
+    openReturnToTrainingModal({ type, daysOff: getDefaultReturnDaysOff(STATE.injuryLog, today), site });
   });
 }
 
 const btnInjClear = document.getElementById('btn-injury-clear');
 if (btnInjClear) {
   btnInjClear.addEventListener('click', () => {
-    clearInjuryRedFlags(localDateStr(new Date()));
+    const today = localDateStr(new Date());
+    clearInjuryRedFlags(today);
     saveState(); renderAll();
     toast('已清除所有未清除的粘性红灯标记，恢复正常评估', 'ok');
     const clr = STATE.lastInjuryCleared || {};
     if (STATE.plan && Array.isArray(STATE.plan.weeks) && STATE.plan.weeks.length) {
-      openReturnToTrainingModal({ type: clr.code === 'joint' ? 'injury' : 'illness', daysOff: '4_7', site: clr.site || 'knee_ant' });
+      openReturnToTrainingModal({ type: clr.code === 'joint' ? 'injury' : 'illness', daysOff: getDefaultReturnDaysOff(STATE.injuryLog, today), site: clr.site || 'knee_ant' });
     }
   });
 }
@@ -12732,7 +13623,7 @@ function findSafeArcheryWindows(weekPlan, prod, flt, todayStr) {
   if (injEval.code === 'joint' && injEval.site === 'neck_shoulder') {
     return { blockedReason: '当前存在颈肩/上背不适，射箭拉弓等长负荷会加重症状，本周暂停射箭。', windows: [], summary: '无安全窗口（颈肩不适）' };
   }
-  if (prod && (prod.status === 'critical_rest' || (prod.readiness != null && prod.readiness < 55) || (prod.acwr != null && prod.acwr > 1.35))) {
+  if (prod && (prod.rCode === 'critical_rest' || (prod.readiness != null && prod.readiness < 55) || (prod.acwr != null && prod.acwr > 1.35))) {
     return { blockedReason: `综合准备度偏低（${prod.readiness ?? '--'}/100，ACWR ${prod.acwr ?? '--'}），本周优先恢复，不建议额外叠加射箭负荷。`, windows: [], summary: '无安全窗口（准备度偏低）' };
   }
   const days = weekPlan.days;
@@ -12743,12 +13634,15 @@ function findSafeArcheryWindows(weekPlan, prod, flt, todayStr) {
     const next = i < days.length - 1 ? days[i + 1] : null;
     const w = (d.workoutId && !d.skipped) ? CATALOG_BY_ID[d.workoutId] : null;
     const dm = w ? calcMetricsFromSegments(getEffectiveSegments(w, flt, d.mod || {})).durationMin : 0;
+    const isRampProtected = !!(d._returnRamp || d._returnRampPending || d._returnRampHold);
     const isHardDay = d.role === 'HI' || d.role === 'LONG';
     const isRest = !w || d.skipped || d.role === 'REST';
     const isEasy = !isHardDay && !isRest && dm <= 60;
     const beforeHard = !!(next && (next.role === 'HI' || next.role === 'LONG') && next.workoutId && !next.skipped);
     const afterLong = !!(prev && prev.role === 'LONG' && prev.workoutId && !prev.skipped);
-    if (isHardDay) {
+    if (isRampProtected) {
+      windows.push({ dayIdx: i, date: d.date, level: 'avoid', label: '返训保护', reason: '返训过渡/暂缓期，暂停射箭以免额外疲劳或加重伤痛' });
+    } else if (isHardDay) {
       windows.push({ dayIdx: i, date: d.date, level: 'avoid', label: '避免', reason: d.role === 'LONG' ? '长骑日，能量与核心消耗大' : '高强日，避免叠加肩背/中枢疲劳' });
     } else if (afterLong) {
       windows.push({ dayIdx: i, date: d.date, level: 'avoid', label: '恢复优先', reason: '长骑次日，优先下肢与全身恢复' });

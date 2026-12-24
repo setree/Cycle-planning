@@ -816,13 +816,14 @@ function applyPlanProposal(prop) {
     const clr = STATE.lastInjuryCleared || {};
     const defType = clr.code === 'joint' ? 'injury' : 'illness';
     const defSite = clr.site || 'other';
+    const defDays = typeof getDefaultReturnDaysOff === 'function' ? getDefaultReturnDaysOff(STATE.injuryLog, localDateStr(new Date())) : '4_7';
     if (typeof openReturnToTrainingModal === 'function') {
-      openReturnToTrainingModal({ type: defType, daysOff: '4_7', site: defSite });
+      openReturnToTrainingModal({ type: defType, daysOff: defDays, site: defSite });
       return;
     }
-    const prev = buildReturnRampPreview({ type: defType, daysOff: '4_7', site: defSite });
+    const prev = buildReturnRampPreview({ type: defType, daysOff: defDays, site: defSite });
     const applied = applyReturnRampPlan(prev);
-    toast(applied ? `已安排 ${applied} 堂渐进返训过渡课表` : '未找到可调整的未来未锁定课表', applied ? 'ok' : 'warn');
+    toast(applied ? `已审核 ${prev.auditCount ?? prev.targets.length} 堂 / 实际变更 ${applied} 堂渐进返训过渡课表` : '未找到可调整的未来未锁定课表', applied ? 'ok' : 'warn');
     return;
   } else if (prop.kind === 'ctl_drift') {
     const lockedWks = (STATE.plan && STATE.plan.weeks) ? STATE.plan.weeks.filter(w => w.locked) : [];
@@ -970,8 +971,23 @@ function renderHistoryTab() {
       let badge = '<span class="text-slate-500">—</span>';
       if (hasPlanDay && dayActs.length) {
         const pct = pTss > 0 ? Math.round((aTss / pTss) * 100) : 100;
-        if (pct >= 80) { doneCnt++; badge = `<span class="pill bg-emerald-500/20 text-emerald-300">已完成 ${pct}%</span>`; }
-        else { badge = `<span class="pill bg-amber-500/20 text-amber-300">部分完成 ${pct}%</span>`; }
+        const normName = s => String(s || '').replace(/^\[CAD[^\]]*\]\s*/i, '').toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]/g, '');
+        const pNorm = normName(pName);
+        const isMatched = !!(
+          (remEv && remEv.paired_activity_id && dayActs.some(a => String(a.id) === String(remEv.paired_activity_id))) ||
+          (pNorm.length >= 3 && dayActs.some(a => {
+            const aNorm = normName(a.name);
+            return aNorm.length >= 3 && (aNorm === pNorm || aNorm.includes(pNorm) || pNorm.includes(aNorm));
+          }))
+        );
+        if (pct >= 80 && isMatched) {
+          doneCnt++;
+          badge = `<span class="pill bg-emerald-500/20 text-emerald-300">已完成（匹配） ${pct}%</span>`;
+        } else if (pct >= 80) {
+          badge = `<span class="pill bg-amber-500/20 text-amber-300">负荷达标（课程不同） ${pct}%</span>`;
+        } else {
+          badge = `<span class="pill bg-amber-500/20 text-amber-300">部分完成 ${pct}%</span>`;
+        }
       } else if (!hasPlanDay && dayActs.length) {
         badge = '<span class="pill bg-sky-500/20 text-sky-300">计划外</span>';
       } else if (hasPlanDay && dt < todayStr) {

@@ -3149,4 +3149,323 @@ assert.equal(v0195Res.swapCtorRejected, true, 'swap constructor must be rejected
 
 console.log(`✓ [31/31] v0.1.9.5 Closure passed (QA-N4, Tab2 lock, neck_down hard-block, postDeloadCap=${v0195Res.postSum}/${v0195Res.postCap}, exoCap=${v0195Res.exoCap}, NU-R1=${v0195Res.lowDrinkNa}/${v0195Res.osmDrinkNa}mg, yellowMod105, swapProto, UX ok)`);
 
+// ==================== 32. v0.1.9.7 Batch 1 + Batch 2 Regression & Security Suite ====================
+const v0197Check = vm.runInContext(`(() => {
+  const backup = JSON.parse(JSON.stringify(STATE));
+  try {
+    const todayStr = localDateStr(new Date());
+    const thisMon = mondayOfDateStr(todayStr);
+
+    // 1. Return-to-training monotonicity: illness / 8_plus must have non-decreasing durationMin & tss
+    const ill8Steps = getReturnToTrainingSteps({ type: 'illness', daysOff: '8_plus', filters: {} });
+    const ill8Metrics = ill8Steps.map(s => {
+      const m = s.workout ? calcMetricsFromSegments(getEffectiveSegments(s.workout, {}, {})) : { durationMin: 0, tss: 0 };
+      return { step: s.step, id: s.workout ? s.workout.id : null, durationMin: m.durationMin, tss: m.tss };
+    });
+    let ill8Mono = ill8Metrics.length >= 2;
+    for (let i = 1; i < ill8Metrics.length; i++) {
+      if (ill8Metrics[i].durationMin < ill8Metrics[i - 1].durationMin || ill8Metrics[i].tss < ill8Metrics[i - 1].tss) {
+        ill8Mono = false;
+      }
+    }
+
+    // 2. buildReturnRampPreview + applyReturnRampPlan + completeReturnRampStep + regressReturnRampStep
+    STATE = defaultState();
+    STATE.planConfig.startDate = thisMon;
+    STATE.planConfig.weeks = 2;
+    STATE.planConfig.trainDays = [0, 1, 2, 3, 4, 5];
+    STATE.planConfig.longDays = [5];
+    generateFullPlan(false);
+    const rampStart = addDays(thisMon, 7); // Next Monday (all 6 trainDays are future/unlocked)
+    const wk2 = STATE.plan.weeks[1];
+    wk2.days[4].role = 'HI'; wk2.days[4].workoutId = 'SST_2X20'; wk2.days[4].skipped = false;
+    wk2.days[5].role = 'LONG'; wk2.days[5].workoutId = 'ENDURANCE_120'; wk2.days[5].skipped = false;
+    const rampPrev = buildReturnRampPreview({ type: 'illness', daysOff: '4_7', startDate: rampStart });
+    const appliedCnt = applyReturnRampPlan(rampPrev);
+    const step1Day = wk2.days.find(d => d._returnRamp && d._returnRamp.step === 1);
+    const step2Day = wk2.days.find(d => d._returnRamp && d._returnRamp.step === 2);
+    const step3Day = wk2.days.find(d => d._returnRamp && d._returnRamp.step === 3);
+    const heldHiLong = wk2.days.filter(d => d._returnRampHold === true && d.skipped === true);
+    const beforeComplete = {
+      step1Active: !!(step1Day && step1Day._returnRamp.status === 'active' && !step1Day._returnRampPending),
+      step2Pending: !!(step2Day && step2Day._returnRamp.status === 'pending' && step2Day._returnRampPending === true),
+      step3Pending: !!(step3Day && step3Day._returnRamp.status === 'pending' && step3Day._returnRampPending === true),
+      heldCount: heldHiLong.length,
+      heldIncludesHiLong: heldHiLong.some(d => d.role === 'HI') && heldHiLong.some(d => d.role === 'LONG')
+    };
+    const compOk = step1Day ? completeReturnRampStep(wk2.weekNum, step1Day.date) : false;
+    const afterComplete = {
+      step1Done: !!(step1Day && step1Day._returnRamp.status === 'done'),
+      step2Unlocked: !!(step2Day && step2Day._returnRamp.status === 'active' && !step2Day._returnRampPending),
+      step3StillPending: !!(step3Day && step3Day._returnRamp.status === 'pending' && step3Day._returnRampPending === true)
+    };
+    const regOk = step2Day ? regressReturnRampStep(wk2.weekNum, step2Day.date) : false;
+    const afterRegress = {
+      step2Regressed: !!(step2Day && step2Day._returnRamp.status === 'regressed' && step2Day.skipped === true)
+    };
+
+    // 3. getDefaultReturnDaysOff across 1_3, 4_7, 8_plus spans
+    const dOff13 = getDefaultReturnDaysOff([
+      { date: addDays(todayStr, -1), code: 'joint', site: 'knee_ant', vas: 4, cleared: false },
+      { date: todayStr, code: 'joint', site: 'knee_ant', vas: 4, cleared: false }
+    ], todayStr);
+    const dOff47 = getDefaultReturnDaysOff([
+      { date: addDays(todayStr, -4), code: 'joint', site: 'knee_ant', vas: 4, cleared: false },
+      { date: addDays(todayStr, -2), code: 'joint', site: 'knee_ant', vas: 4, cleared: false },
+      { date: todayStr, code: 'joint', site: 'knee_ant', vas: 4, cleared: false }
+    ], todayStr);
+    const dOff8p = getDefaultReturnDaysOff([
+      { date: addDays(todayStr, -9), code: 'joint', site: 'knee_ant', vas: 4, cleared: false },
+      { date: addDays(todayStr, -6), code: 'joint', site: 'knee_ant', vas: 4, cleared: false },
+      { date: addDays(todayStr, -3), code: 'joint', site: 'knee_ant', vas: 4, cleared: false },
+      { date: todayStr, code: 'joint', site: 'knee_ant', vas: 4, cleared: false }
+    ], todayStr);
+
+    // 4. Chronic history retention after clearInjuryRedFlags
+    STATE = defaultState();
+    STATE.injuryLog = [
+      { date: addDays(todayStr, -6), code: 'joint', site: 'knee_ant', vas: 5, redFlags: false, cleared: false },
+      { date: addDays(todayStr, -5), code: 'joint', site: 'knee_ant', vas: 5, redFlags: false, cleared: false }
+    ];
+    STATE.bodyStatus = { code: 'joint', site: 'knee_ant', vas: 5, date: addDays(todayStr, -5) };
+    clearInjuryRedFlags(addDays(todayStr, -4));
+    const afterClearEval = evaluateInjuryStatus(STATE.bodyStatus, STATE.injuryLog, addDays(todayStr, -3));
+    STATE.injuryLog.push({ date: todayStr, code: 'joint', site: 'knee_ant', vas: 4, redFlags: false, cleared: false });
+    const chronicAfter3rd = getInjuryChronicStatus(STATE.injuryLog, 'knee_ant', todayStr);
+
+    // 5. findSafeArcheryWindows: critical_rest blocks, _returnRamp* days marked avoid
+    STATE = defaultState();
+    STATE.planConfig.startDate = thisMon;
+    STATE.planConfig.weeks = 2;
+    generateFullPlan(false);
+    const archWk = STATE.plan.weeks[1];
+    archWk.days[0]._returnRamp = { type: 'illness', step: 1, total: 3, status: 'active' };
+    archWk.days[1]._returnRampPending = true;
+    archWk.days[2]._returnRampHold = true;
+    const archBlocked = findSafeArcheryWindows(archWk, { rCode: 'critical_rest', readiness: 40, acwr: 1.0 }, {}, todayStr);
+    const archRamp = findSafeArcheryWindows(archWk, { rCode: 'good', readiness: 80, acwr: 1.0 }, {}, todayStr);
+
+    // 6. buildDecisionPacket downgrades to YELLOW on today with _returnRamp*; dryRunPlanEditIntent rejects mod (+z2/+rep) & swap to HI/LONG
+    STATE = defaultState();
+    STATE.planConfig.startDate = todayStr;
+    STATE.planConfig.weeks = 2;
+    STATE.planConfig.trainDays = [0, 1, 2, 3, 4, 5, 6];
+    STATE.planConfig.longDays = [5];
+    STATE.wellness = [{ id: todayStr, ctl: 50, atl: 50 }];
+    STATE.activities = [{ id: 'a1', type: 'Ride', start_date_local: todayStr + 'T07:00:00', moving_time: 3600, icu_training_load: 50 }];
+    generateFullPlan(false);
+    const pktWk = STATE.plan.weeks[0];
+    const pktToday = pktWk.days.find(d => d.date === todayStr) || pktWk.days[0];
+    pktToday.workoutId = 'ENDURANCE_60';
+    pktToday.role = 'LOW';
+    pktToday.skipped = false;
+    pktToday._returnRamp = { type: 'illness', step: 1, total: 3, status: 'active' };
+    const pktRamp = buildDecisionPacket('health');
+    const modZ2Rej = dryRunPlanEditIntent([{ op: 'mod', date: pktToday.date, z2DeltaMin: 15 }], STATE.plan, STATE.planConfig);
+    const modRepRej = dryRunPlanEditIntent([{ op: 'mod', date: pktToday.date, repDelta: 1 }], STATE.plan, STATE.planConfig);
+    const hiW = WORKOUT_CATALOG.find(w => w.int === 'HIGH');
+    const swapHiRej = dryRunPlanEditIntent([{ op: 'swap', date: pktToday.date, workoutId: hiW ? hiW.id : 'SST_2X20' }], STATE.plan, STATE.planConfig);
+
+    // 7. CP1 Archive XSS & Atomic Recovery
+    STATE = defaultState();
+    STATE.planConfig.startDate = thisMon;
+    STATE.planConfig.weeks = 2;
+    generateFullPlan(false);
+    const planSnapshotBefore = JSON.stringify(STATE.plan);
+    const cfgSnapshotBefore = JSON.stringify(STATE.planConfig);
+    const baseValidArch = buildCompactPlanArchive('Test Archive', 'TESTKEY1');
+    const rejEmpty = validateAndNormalizePlanArchive({ ...baseValidArch, plan: { ...baseValidArch.plan, weeks: [] } });
+    const rejNullWk = validateAndNormalizePlanArchive({ ...baseValidArch, plan: { ...baseValidArch.plan, weeks: [null] } });
+    const rejBadDate = validateAndNormalizePlanArchive({
+      ...baseValidArch,
+      plan: { ...baseValidArch.plan, weeks: [{ ...baseValidArch.plan.weeks[0], startDate: '2026-02-30' }] }
+    });
+    const badWidWk = JSON.parse(JSON.stringify(baseValidArch.plan.weeks[0]));
+    badWidWk.days[0].workoutId = 'NON_EXISTENT_999';
+    const rejBadWid = validateAndNormalizePlanArchive({ ...baseValidArch, plan: { ...baseValidArch.plan, weeks: [badWidWk] } });
+    const badRoleWk = JSON.parse(JSON.stringify(baseValidArch.plan.weeks[0]));
+    badRoleWk.days[0].role = 'HACKED_ROLE';
+    const rejBadRole = validateAndNormalizePlanArchive({ ...baseValidArch, plan: { ...baseValidArch.plan, weeks: [badRoleWk] } });
+    const applyRejRes = applyCompactPlanArchive({ ...baseValidArch, plan: { ...baseValidArch.plan, weeks: [] } }, { skipConfirm: true });
+    const noMutateOnFail = (JSON.stringify(STATE.plan) === planSnapshotBefore) && (JSON.stringify(STATE.planConfig) === cfgSnapshotBefore);
+
+    const xssWk = JSON.parse(JSON.stringify(baseValidArch.plan.weeks[0]));
+    xssWk.phase = '<img src=x onerror=alert(1)>BASE';
+    xssWk.locked = true;
+    xssWk.focusText = 'Focus clean <script>x</script>';
+    xssWk.originalDays = JSON.parse(JSON.stringify(xssWk.days));
+    xssWk.days[0].redFlagSkipped = true;
+    xssWk.days[0]._returnRamp = { type: 'illness', step: 1, total: 3, status: 'active' };
+    xssWk.days[1]._returnRampPending = true;
+    xssWk.days[2]._returnRampHold = true;
+    STATE.undoByWeek = { 1: [{ stale: true }] };
+    const xssApplied = applyCompactPlanArchive({ ...baseValidArch, plan: { ...baseValidArch.plan, weeks: [xssWk] } }, { skipConfirm: true });
+    const importedWk = STATE.plan.weeks[0];
+
+    // 8. Multi-SKU Pantry & Deterministic AI Fueling
+    const pEmpty = sanitizeFuelingPantry([]);
+    const pCorrupt = sanitizeFuelingPantry([null, 'bad', { id: 'x<1>', name: '<b>Gel</b>', category: 'gel', carb: 25, sodium: 50, caff: 0, stock: 5, price: 10 }]);
+    const pValid = defaultFuelingPantry();
+    const fPlanZ5 = calcFuelingPlan(mergeFuelingConfig({ mode: 'indoor', indoorDurMin: 120, indoorZone: 'Z5+', indoorHeat: 'cool_fan', mealGap: '1_2h' }), 68, 220);
+    const fPlanFast = calcFuelingPlan(mergeFuelingConfig({ mode: 'indoor', indoorDurMin: 360, indoorZone: 'Z4', indoorHeat: 'cool_fan', mealGap: 'gt3h', indoorCaffEnabled: true }), 68, 220);
+    const fastGelTimes = (fPlanFast.timeline || []).filter(e => e.type === 'gel' || e.type === 'caff_gel').map(e => Number(e.min));
+    let fastMinGap = Infinity;
+    for (let i = 1; i < fastGelTimes.length; i++) {
+      fastMinGap = Math.min(fastMinGap, fastGelTimes[i] - fastGelTimes[i - 1]);
+    }
+
+    const vSolidZ5 = validateAiFuelingProposal({ items: [{ skuId: 'sku_solid_oat', qty: 1, slotMin: 40 }] }, fPlanZ5, pValid);
+    const vStock = validateAiFuelingProposal({ items: [{ skuId: 'sku_gel_main', qty: 99, slotMin: 40 }] }, fPlanZ5, pValid);
+    const vGelGap = validateAiFuelingProposal({ items: [{ skuId: 'sku_gel_main', qty: 1, slotMin: 30 }, { skuId: 'sku_gel_main', qty: 1, slotMin: 40 }] }, fPlanZ5, pValid);
+    const vCarbCap = validateAiFuelingProposal({ items: [{ skuId: 'sku_gel_main', qty: 6, slotMin: 15 }, { skuId: 'sku_gel_main', qty: 0, slotMin: 60 }] }, { ...fPlanZ5, durationMin: 60 }, [{ id: 'sku_gel_main', name: 'BigGel', category: 'gel', carb: 25, sodium: 50, caff: 0, dual: false, stock: 20, price: 10 }]);
+    const vCaffMax = validateAiFuelingProposal({ items: [{ skuId: 'sku_gel_caff', qty: 4, slotMin: 30 }] }, { ...fPlanZ5, maxSafeCaffMg: 200 }, [{ id: 'sku_gel_caff', name: 'CaffGel', category: 'caff_gel', carb: 20, sodium: 50, caff: 75, dual: false, stock: 10, price: 10 }]);
+    const vUnknown = validateAiFuelingProposal({ items: [{ skuId: 'does_not_exist', qty: 1, slotMin: 30 }] }, fPlanZ5, pValid);
+    const vGood = validateAiFuelingProposal({ items: [{ skuId: 'sku_gel_main', qty: 1, slotMin: 30 }, { skuId: 'sku_gel_main', qty: 1, slotMin: 60 }] }, fPlanZ5, pValid);
+
+    // Sodium warning on carb > 0 bottle must NOT suggest dropping carbs without gel compensation
+    const fHighNaCarb = calcFuelingPlan(mergeFuelingConfig({
+      mode: 'outdoor',
+      durationOverrideMin: 180,
+      zone: 'Z3',
+      temp: 'mild',
+      bottleMl: 750,
+      refillStops: 1,
+      drink: { preset: 'custom', carb: 60, sodium: 1500, dual: true },
+      gelMain: { preset: 'normal', carb: 22, sodium: 50, dual: false }
+    }), 68, 220);
+    const naWarns = (fHighNaCarb.warnings || []).filter(w => w.code === 'SODIUM_EXCESSIVE' || w.code === 'SODIUM_OVER_TARGET');
+
+    return {
+      ill8Mono, ill8Metrics,
+      appliedCnt, beforeComplete, compOk, afterComplete, regOk, afterRegress,
+      dOff13, dOff47, dOff8p,
+      afterClearStickyRed: !!afterClearEval.stickyRed,
+      chronicAfter3rd,
+      archBlockedReason: archBlocked.blockedReason,
+      archRampLevels: [0, 1, 2].map(i => archRamp.windows[i] ? archRamp.windows[i].level : null),
+      pktCode: pktRamp.verdict.code,
+      modZ2Ok: modZ2Rej.rejected.length > 0 && modZ2Rej.applied.length === 0,
+      modRepOk: modRepRej.rejected.length > 0 && modRepRej.applied.length === 0,
+      swapHiOk: swapHiRej.rejected.length > 0 && swapHiRej.applied.length === 0,
+      archRejects: {
+        empty: rejEmpty.ok, nullWk: rejNullWk.ok, badDate: rejBadDate.ok, badWid: rejBadWid.ok, badRole: rejBadRole.ok, applyRejRes
+      },
+      noMutateOnFail,
+      xssApplied,
+      importedPhase: importedWk.phase,
+      importedLocked: importedWk.locked,
+      importedFocusText: importedWk.focusText || '',
+      importedHasOrigDays: Array.isArray(importedWk.originalDays) && importedWk.originalDays.length === 7,
+      importedFlags: {
+        redFlagSkipped: !!importedWk.days[0].redFlagSkipped,
+        hasRamp: !!importedWk.days[0]._returnRamp,
+        hasPending: !!importedWk.days[1]._returnRampPending,
+        hasHold: !!importedWk.days[2]._returnRampHold
+      },
+      undoCleared: Object.keys(STATE.undoByWeek || {}).length === 0,
+      pEmptyLen: pEmpty.length,
+      pCorruptId: pCorrupt[0].id,
+      fastMinGap,
+      violations: {
+        solidZ5: vSolidZ5.violations.map(v => v.code),
+        stock: vStock.violations.map(v => v.code),
+        gelGap: vGelGap.violations.map(v => v.code),
+        carbCap: vCarbCap.violations.map(v => v.code),
+        caffMax: vCaffMax.violations.map(v => v.code),
+        unknown: vUnknown.violations.map(v => v.code),
+        goodOk: vGood.ok
+      },
+      naWarns: naWarns.map(w => ({ code: w.code, detail: String(w.detail || w.msg || '') })),
+      finiteRatios: Number.isFinite(fPlanZ5.exoDualRatio) && Number.isFinite(fPlanZ5.carbCapPerHr)
+    };
+  } finally {
+    STATE = backup;
+  }
+})()`, ctx);
+
+// Version & Docs alignment
+const shellNavHtml97 = fs.readFileSync(path.resolve(__dirname, '../src/templates/shell_nav.html'), 'utf-8');
+const readmeMd97 = fs.readFileSync(path.resolve(__dirname, '../README.md'), 'utf-8');
+const agentsMd97 = fs.readFileSync(path.resolve(__dirname, '../AGENTS.md'), 'utf-8');
+const tabRenderersJs97 = fs.readFileSync(path.resolve(__dirname, '../src/js/06_tab_renderers.js'), 'utf-8');
+const appCss97 = fs.readFileSync(path.resolve(__dirname, '../src/styles/app.css'), 'utf-8');
+const allJsDir97 = path.resolve(__dirname, '../src/js');
+const allJsText97 = fs.readdirSync(allJsDir97).filter(f => f.endsWith('.js')).map(f => fs.readFileSync(path.join(allJsDir97, f), 'utf-8')).join('\n');
+
+assert.equal(vm.runInContext('APP_VERSION', ctx), 'v0.1.9.7', 'APP_VERSION must be v0.1.9.7');
+assert.ok(shellNavHtml97.includes('v0.1.9.7'), 'shell_nav.html must contain v0.1.9.7');
+assert.ok(readmeMd97.includes('v0.1.9.7'), 'README.md must contain v0.1.9.7');
+assert.ok(agentsMd97.includes('v0.1.9.7'), 'AGENTS.md must contain v0.1.9.7');
+
+// P0-A assertions
+assert.equal(v0197Check.ill8Mono, true, `illness/8_plus ramp must be monotonically non-decreasing: ${JSON.stringify(v0197Check.ill8Metrics)}`);
+assert.ok(v0197Check.appliedCnt > 0, 'applyReturnRampPlan must apply changes');
+assert.equal(v0197Check.beforeComplete.step1Active, true, 'Step 1 must start active and unlocked');
+assert.equal(v0197Check.beforeComplete.step2Pending, true, 'Step 2 must start pending');
+assert.equal(v0197Check.beforeComplete.step3Pending, true, 'Step 3 must start pending');
+assert.equal(v0197Check.beforeComplete.heldIncludesHiLong, true, 'Trailing HI & LONG in return week must be held');
+assert.equal(v0197Check.compOk, true, 'completeReturnRampStep must succeed');
+assert.equal(v0197Check.afterComplete.step1Done, true, 'Step 1 must be marked done');
+assert.equal(v0197Check.afterComplete.step2Unlocked, true, 'Step 2 must unlock after Step 1 completes');
+assert.equal(v0197Check.afterComplete.step3StillPending, true, 'Step 3 must remain pending');
+assert.equal(v0197Check.regOk, true, 'regressReturnRampStep must succeed');
+assert.equal(v0197Check.afterRegress.step2Regressed, true, 'Step 2 must pause/skip on regress');
+assert.equal(v0197Check.dOff13, '1_3', `Expected 1_3, got ${v0197Check.dOff13}`);
+assert.equal(v0197Check.dOff47, '4_7', `Expected 4_7, got ${v0197Check.dOff47}`);
+assert.equal(v0197Check.dOff8p, '8_plus', `Expected 8_plus, got ${v0197Check.dOff8p}`);
+assert.equal(v0197Check.afterClearStickyRed, false, 'Clearing 2-day flare-up must release sticky RED');
+assert.equal(v0197Check.chronicAfter3rd.isChronic, true, '3rd flare-up within 14d must set isChronic=true');
+assert.ok(!!v0197Check.archBlockedReason, 'findSafeArcheryWindows must block on critical_rest');
+assert.equal(JSON.stringify(v0197Check.archRampLevels), JSON.stringify(['avoid', 'avoid', 'avoid']), '_returnRamp* days must be marked avoid for archery');
+assert.equal(v0197Check.pktCode, 'YELLOW', `buildDecisionPacket must downgrade to YELLOW on _returnRamp day, got ${v0197Check.pktCode}`);
+assert.equal(v0197Check.modZ2Ok, true, 'dryRunPlanEditIntent must reject mod +z2 on _returnRamp day');
+assert.equal(v0197Check.modRepOk, true, 'dryRunPlanEditIntent must reject mod +rep on _returnRamp day');
+assert.equal(v0197Check.swapHiOk, true, 'dryRunPlanEditIntent must reject swap to HI/LONG on _returnRamp day');
+
+// P0-B / P0-C assertions
+assert.equal(v0197Check.archRejects.empty, false, 'Archive must reject weeks: []');
+assert.equal(v0197Check.archRejects.nullWk, false, 'Archive must reject weeks: [null]');
+assert.equal(v0197Check.archRejects.badDate, false, 'Archive must reject invalid ISO date');
+assert.equal(v0197Check.archRejects.badWid, false, 'Archive must reject invalid workoutId');
+assert.equal(v0197Check.archRejects.badRole, false, 'Archive must reject invalid role');
+assert.equal(v0197Check.archRejects.applyRejRes, false, 'applyCompactPlanArchive must return false on invalid archive');
+assert.equal(v0197Check.noMutateOnFail, true, 'Rejected archive must not mutate STATE.plan or STATE.planConfig');
+assert.equal(v0197Check.xssApplied, true, 'Valid archive with skipConfirm must commit');
+assert.equal(/[<>'"&]/.test(v0197Check.importedPhase), false, `Archive phase must strip HTML metachars, got: ${v0197Check.importedPhase}`);
+assert.equal(v0197Check.importedLocked, true, 'Archive must preserve locked');
+assert.equal(v0197Check.importedHasOrigDays, true, 'Archive must preserve originalDays');
+assert.equal(v0197Check.importedFlags.redFlagSkipped, true, 'Archive must preserve redFlagSkipped');
+assert.equal(v0197Check.importedFlags.hasRamp, true, 'Archive must preserve _returnRamp');
+assert.equal(v0197Check.importedFlags.hasPending, true, 'Archive must preserve _returnRampPending');
+assert.equal(v0197Check.importedFlags.hasHold, true, 'Archive must preserve _returnRampHold');
+assert.equal(v0197Check.undoCleared, true, 'Importing archive must clear stale STATE.undoByWeek');
+assert.ok(tabRenderersJs97.includes('esc(w.phase)'), '06_tab_renderers.js must escape w.phase');
+assert.ok(tabRenderersJs97.includes('esc(w.weekNum)'), '06_tab_renderers.js must escape w.weekNum');
+assert.ok(tabRenderersJs97.includes('esc(String(w.startDate'), '06_tab_renderers.js must escape w.startDate');
+assert.ok(tabRenderersJs97.includes('esc(String(d.date'), '06_tab_renderers.js must escape d.date');
+
+// P1-D / P1-E assertions
+assert.ok(v0197Check.pEmptyLen >= 3, 'sanitizeFuelingPantry([]) must fall back to defaultFuelingPantry');
+assert.equal(/[<>]/.test(v0197Check.pCorruptId), false, 'sanitizeFuelingPantry must strip unsafe chars from skuId');
+assert.ok(v0197Check.violations.solidZ5.includes('SOLID_IN_Z5'), `Expected SOLID_IN_Z5, got ${v0197Check.violations.solidZ5}`);
+assert.ok(v0197Check.violations.stock.includes('STOCK_EXCEEDED'), `Expected STOCK_EXCEEDED, got ${v0197Check.violations.stock}`);
+assert.ok(v0197Check.violations.gelGap.includes('GEL_GAP_SHORT'), `Expected GEL_GAP_SHORT, got ${v0197Check.violations.gelGap}`);
+assert.ok(v0197Check.violations.carbCap.includes('CARB_OVER_CAP'), `Expected CARB_OVER_CAP, got ${v0197Check.violations.carbCap}`);
+assert.ok(v0197Check.violations.caffMax.includes('CAFF_OVER_LIMIT'), `Expected CAFF_OVER_LIMIT, got ${v0197Check.violations.caffMax}`);
+assert.ok(v0197Check.violations.unknown.includes('UNKNOWN_SKU'), `Expected UNKNOWN_SKU, got ${v0197Check.violations.unknown}`);
+assert.equal(v0197Check.violations.goodOk, true, 'Valid low-risk AI fueling proposal must pass');
+assert.ok(v0197Check.fastMinGap >= 15, `No-breakfast 360m Z4 fasted caff gel min gap must be >= 15m, got ${v0197Check.fastMinGap}`);
+assert.equal(v0197Check.finiteRatios, true, 'calcFuelingPlan must return finite exoDualRatio and carbCapPerHr');
+for (const nw of v0197Check.naWarns) {
+  assert.ok(!/减.*冲剂.*不补胶|降低碳水/.test(nw.detail), `Sodium warning on carb>0 bottle must not drop carbs without gel compensation: ${nw.detail}`);
+}
+
+// Credential, hardware & CSS sanity
+assert.equal(/STATE\.settings\.(athleteId|apiKey)/.test(allJsText97), false, 'Wrong schema STATE.settings.athleteId/apiKey found in src/js/');
+assert.equal(/Garmin Edge|Tacx|NEO 2T/.test(html), false, 'Banned hardware string found in dist HTML');
+assert.equal(/\.hidden\s*\{[^}]*!important/.test(appCss97), false, '.hidden must not use !important');
+assert.equal(/\.hidden\.[a-zA-Z0-9_-]+/.test(appCss97), false, 'No compound .hidden.* selectors allowed in app.css');
+
+console.log(`✓ [32/32] v0.1.9.7 Batch 1+2 passed (monoRamp, stepGating, chronic14d, CP1 XSS/atomic, Pantry/AI-fueling, fastGap=${v0197Check.fastMinGap}m, sec/css ok)`);
+
 console.log('\nALL REGRESSION CHECKS PASSED.');

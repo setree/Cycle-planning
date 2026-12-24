@@ -369,23 +369,23 @@ function renderWorkoutsTab() {
           : db.role === 'LONG' ? 'border-purple-500/40 bg-purple-500/10 text-purple-200'
           : db.role === 'LOW' ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
           : 'border-slate-700/60 bg-slate-900/60 text-slate-500';
-        return `<button data-ov-w="${w.weekNum}" data-ov-d="${db.idx}" class="text-left p-2 rounded-lg border ${cls} hover:brightness-125 transition min-w-0">
-          <div class="flex items-center justify-between text-[10px] font-mono opacity-80"><span>${DAY_NAMES[db.idx]}</span><span>${db.date.slice(5)}</span></div>
-          <div class="text-[11px] font-semibold line-clamp-2 min-h-[2.2em] leading-snug mt-1" title="${esc(db.name)}">${esc(db.name)}</div>
+        return `<button data-ov-w="${esc(w.weekNum)}" data-ov-d="${db.idx}" title="${esc(db.name)}" aria-label="${esc(`${DAY_NAMES[db.idx]} ${String(db.date || '').slice(5)} ${db.name} ${db.dm ? `${db.dm}m ${db.tss} TSS` : '休息'}`)}" class="text-left p-1.5 rounded-lg border ${cls} hover:brightness-125 transition min-w-0">
+          <div class="flex items-center justify-between text-[10px] font-mono opacity-80"><span>${DAY_NAMES[db.idx]}</span><span>${esc(String(db.date || '').slice(5))}</span></div>
+          <div class="text-[10.5px] font-semibold line-clamp-2 break-words min-h-[2.2em] leading-tight mt-1">${esc(db.name)}</div>
           <div class="text-[10px] font-mono opacity-80 mt-0.5">${db.dm ? `${db.dm}m · ${db.tss}` : 'REST'}</div>
         </button>`;
       }).join('');
       row.innerHTML = `
         <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div class="flex flex-wrap items-center gap-2">
-            <button data-ov-w="${w.weekNum}" data-ov-d="0" class="font-mono text-sm font-bold text-white hover:text-sky-400 transition">W${w.weekNum} · ${w.startDate.slice(5)} ~ ${wkEnd.slice(5)}</button>
-            <span class="pill ${w.isDeload ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-sky-500/15 text-sky-300 border border-sky-500/30'}">${w.phase}</span>
+            <button data-ov-w="${esc(w.weekNum)}" data-ov-d="0" class="font-mono text-sm font-bold text-white hover:text-sky-400 transition">W${esc(w.weekNum)} · ${esc(String(w.startDate || '').slice(5))} ~ ${esc(String(wkEnd || '').slice(5))}</button>
+            <span class="pill ${w.isDeload ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-sky-500/15 text-sky-300 border border-sky-500/30'}">${esc(w.phase)}</span>
             ${w.isShock ? '<span class="pill bg-purple-500/20 text-purple-300">FTP防震</span>' : ''}
           </div>
           <div class="flex items-center gap-3 text-xs font-mono">
             <span class="text-slate-300">${(sm.sumMin/60).toFixed(1)}h</span>
             <span class="text-sky-400 font-bold">${sm.sumTss} TSS</span>
-            <button data-ov-w="${w.weekNum}" data-ov-d="0" class="px-2.5 py-1 rounded bg-garmin-card2 hover:bg-garmin-blue text-slate-200 hover:text-white text-[11px] font-sans font-semibold transition">进入本周</button>
+            <button data-ov-w="${esc(w.weekNum)}" data-ov-d="0" class="px-2.5 py-1 rounded bg-garmin-card2 hover:bg-garmin-blue text-slate-200 hover:text-white text-[11px] font-sans font-semibold transition">进入本周</button>
           </div>
         </div>
         <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">${pillsHtml}</div>`;
@@ -444,15 +444,24 @@ function renderWorkoutsTab() {
     const roleColor = d.role === 'HI' ? 'text-amber-400' : d.role === 'LONG' ? 'text-purple-400' : d.role === 'LOW' ? 'text-emerald-400' : 'text-slate-500';
     const tssDiffStr = isMod && origM.tss !== m.tss ? `<span class="text-slate-500 line-through mr-1">${origM.tss}</span><span class="text-amber-300 font-bold">${m.tss} TSS</span>` : `<span class="text-slate-300">${w && !d.skipped ? `${m.tss} TSS` : '-'}</span>`;
     const hasDoneRide = d.past && (STATE.activities || []).some(a => (a.start_date_local || '').slice(0, 10) === d.date && isRideType(a.type) && (a.moving_time || 0) >= 1200);
+    const rampBadge = d._returnRampHold
+      ? '<span class="inline-block text-[10px] px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 font-medium">返训暂缓</span>'
+      : (d._returnRampPending
+        ? `<span class="inline-block text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-medium">返训S${esc(d._returnRamp?.step || '?')}·待通关</span>`
+        : (d._returnRamp && d._returnRamp.status === 'active'
+          ? `<span class="inline-block text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/35 font-medium">返训S${esc(d._returnRamp.step)}·24h确认</span>`
+          : (d._returnRamp && d._returnRamp.status === 'done'
+            ? `<span class="inline-block text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-medium">返训S${esc(d._returnRamp.step)}·已通关</span>`
+            : '')));
     card.innerHTML = `
       <div>
         <div class="flex items-center justify-between text-xs">
           <span class="font-bold text-slate-200">${DAY_NAMES[idx]}</span>
-          <span class="font-mono text-[11px] text-slate-400">${d.date.slice(5)}</span>
+          <span class="font-mono text-[11px] text-slate-400">${esc(String(d.date || '').slice(5))}</span>
         </div>
-        ${isMod ? `<div class="mt-1"><span class="inline-block text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">${diffTags.join(' · ')}</span></div>` : ''}
+        ${(isMod || rampBadge) ? `<div class="mt-1 flex flex-wrap gap-1">${isMod ? `<span class="inline-block text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">${diffTags.join(' · ')}</span>` : ''}${rampBadge}</div>` : ''}
         <div class="text-xs font-semibold mt-1.5 line-clamp-2 ${w && !d.skipped ? 'text-white' : 'text-slate-500'}">
-          ${d.past ? (hasDoneRide ? (w ? `${esc(w.n)} · 已完成` : '已完成骑行') : '已过去（建表前）') : (d.skipped ? '已跳过（漏练不补）' : (w ? esc(w.n) : '完全休息日'))}
+          ${d.past ? (hasDoneRide ? (w ? `${esc(w.n)} · 已完成` : '已完成骑行') : '已过去（建表前）') : (d.skipped ? (d._returnRampHold ? '返训暂缓（REST）' : '已跳过（漏练不补）') : (w ? esc(w.n) : '完全休息日'))}
         </div>
       </div>
       <div class="mt-2.5 pt-2 border-t border-garmin-border/70 flex items-center justify-between text-[11px] font-mono">
@@ -862,20 +871,32 @@ function renderPlannerTab() {
     const canStretch = w && w.rs;
     const curM = w && !d.skipped ? calcMetricsFromSegments(getEffectiveSegments(w, STATE.planConfig.filters, d.mod)) : { durationMin: 0, tss: 0 };
     const origM = orig && orig.workoutId && CATALOG_BY_ID[orig.workoutId] ? calcMetricsFromSegments(getEffectiveSegments(CATALOG_BY_ID[orig.workoutId], STATE.planConfig.filters, orig.mod || {})) : { durationMin: 0, tss: 0 };
+    const isRampDay = !!(d._returnRamp || d._returnRampPending || d._returnRampHold);
+    const rampRowBadge = d._returnRampHold
+      ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30">返训暂缓 · REST</span>'
+      : (d._returnRampPending
+        ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">返训第${esc(d._returnRamp?.step || '?')}步 · 待24h通关解锁</span>`
+        : (d._returnRamp && d._returnRamp.status === 'active'
+          ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/35">返训第${esc(d._returnRamp.step)}步 · 24h通关确认</span>`
+          : (d._returnRamp && d._returnRamp.status === 'done'
+            ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">返训第${esc(d._returnRamp.step)}步 · 已通关</span>`
+            : '')));
     row.innerHTML = `
       <div>
         <div class="text-xs font-bold text-white flex flex-wrap items-center gap-1.5">
-          <span>${DAY_NAMES[idx]} (${d.date.slice(5)}) · ${d.skipped ? '<span class="text-rose-400">已跳过</span>' : (w ? esc(w.n) : '<span class="text-slate-500">休息日</span>')}</span>
+          <span>${DAY_NAMES[idx]} (${esc(String(d.date || '').slice(5))}) · ${d.skipped ? (d._returnRampHold ? '<span class="text-rose-300">返训暂缓</span>' : '<span class="text-rose-400">已跳过</span>') : (w ? esc(w.n) : '<span class="text-slate-500">休息日</span>')}</span>
+          ${rampRowBadge}
           ${isMod ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono">${origM.tss}→${curM.tss} TSS</span>` : ''}
         </div>
         ${w && !d.skipped ? `<div class="text-[11px] text-slate-400 font-mono mt-0.5">${curM.durationMin}m · 恢复 Band ${d.mod.stretchBand||5} · 组数 ${d.mod.repDelta||0} · 尾段Z2 ${d.mod.z2DeltaMin||0}m</div>` : ''}
       </div>
       <div class="flex flex-wrap gap-1.5">
+        ${d._returnRamp && d._returnRamp.step >= 1 && d._returnRamp.status === 'active' ? `<button data-act="ret-pass" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-emerald-600/80 hover:bg-emerald-500 text-[11px] text-white font-semibold${disCls}">完成本步</button><button data-act="ret-regress" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-rose-700/80 hover:bg-rose-600 text-[11px] text-white${disCls}">加重回退</button>` : ''}
         ${w ? `<button data-act="skip" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200${disCls}">${d.skipped ? '恢复' : '跳过'}</button>` : ''}
-        ${w && !d.skipped && idx < 6 ? `<button data-act="shift" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-amber-300${disCls}">顺延1天</button>` : ''}
-        ${canRep && !d.skipped ? `<button data-act="rep-1" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-sky-300${disCls}">-1组</button><button data-act="rep+1" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-sky-300${disCls}">+1组</button>` : ''}
+        ${w && !d.skipped && !isRampDay && idx < 6 ? `<button data-act="shift" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-amber-300${disCls}">顺延1天</button>` : ''}
+        ${canRep && !d.skipped ? `<button data-act="rep-1" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-sky-300${disCls}">-1组</button>${!isRampDay ? `<button data-act="rep+1" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-sky-300${disCls}">+1组</button>` : ''}` : ''}
         ${canStretch && !d.skipped ? `<button data-act="stretch" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-purple-300${disCls}">拉长恢复</button>` : ''}
-        ${w && !d.skipped ? `<button data-act="z2+10" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-emerald-300${disCls}">+10m Z2</button><button data-act="z2-10" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-emerald-300${disCls}">-10m Z2</button>` : ''}
+        ${w && !d.skipped ? `${!isRampDay ? `<button data-act="z2+10" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-emerald-300${disCls}">+10m Z2</button>` : ''}<button data-act="z2-10" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-emerald-300${disCls}">-10m Z2</button>` : ''}
         ${isMod ? `<button data-act="reset-day" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-rose-950/70 hover:bg-rose-900 border border-rose-500/30 text-[11px] text-rose-200${disCls}">复位</button>` : ''}
       </div>`;
     list.appendChild(row);
@@ -886,6 +907,22 @@ function renderPlannerTab() {
       if (wk.locked) return;
       const idx = +btn.dataset.idx, act = btn.dataset.act;
       const d = wk.days[idx];
+      if (act === 'ret-pass') {
+        if (typeof completeReturnRampStep === 'function' && completeReturnRampStep(wk.weekNum, d.date)) {
+          toast('已确认 24h 通关，下一返训阶梯已解锁', 'ok');
+        }
+        return;
+      }
+      if (act === 'ret-regress') {
+        if (typeof regressReturnRampStep === 'function' && regressReturnRampStep(wk.weekNum, d.date)) {
+          toast('已标记加重回退并暂停当日课表，请休息并重新评估身体信号', 'warn');
+        }
+        return;
+      }
+      const isRampDay = !!(d._returnRamp || d._returnRampPending || d._returnRampHold);
+      if (isRampDay && (act === 'z2+10' || act === 'rep+1' || act === 'shift')) {
+        toast('返训过渡期禁止加量、加组或顺延', 'warn'); return;
+      }
       if (act === 'shift' && wk.days[idx + 1].role === 'LONG' && wk.days[idx + 1].workoutId) {
         toast('警告：顺延将与次日长距离冲突，已拦截！请手动换课或跳过。', 'warn'); return;
       }

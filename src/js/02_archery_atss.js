@@ -160,6 +160,7 @@ function defaultState() {
     selectedActivityId: null,
     coachChat: [],
     fuelingConfig: defaultFuelingConfig(),
+    fuelingPantry: defaultFuelingPantry(),
     hrCurveCache: { schemaVersion: 2, windowDays: 90, computedAt: '', activities: {}, lastError: null },
     lactateTests: [],
     durabilitySim: { powerPct: 75, exoCarbPerHr: 45, exoDualSource: true, loading: 'normal', mealGap: '1.5-3h', phenotype: 'balanced', vo2maxOverride: 0, vlamaxOverride: 0 }
@@ -302,6 +303,48 @@ function remapCrossByDate(weeks, oldPlan = STATE.plan) {
 
 let STATE = defaultState();
 let _saveWarned = false;
+function defaultFuelingPantry() {
+  return [
+    { id: 'sku_gel_main', name: '普通能量胶 (单糖)', category: 'gel', carb: 22, sodium: 50, caff: 0, dual: false, stock: 6, price: 12 },
+    { id: 'sku_gel_caff', name: '咖啡因胶 (75mg)', category: 'caff_gel', carb: 25, sodium: 50, caff: 75, dual: false, stock: 4, price: 16 },
+    { id: 'sku_drink_elec', name: '电解质粉 (每壶)', category: 'drink', carb: 0, sodium: 500, caff: 0, dual: false, stock: 10, price: 5 },
+    { id: 'sku_salt_std', name: '标准盐丸', category: 'salt', carb: 0, sodium: 250, caff: 0, dual: false, stock: 20, price: 1.5 },
+    { id: 'sku_solid_oat', name: '燕麦能量棒', category: 'solid', carb: 35, sodium: 120, caff: 0, dual: false, stock: 4, price: 10 }
+  ];
+}
+
+function sanitizeFuelingPantry(arr) {
+  if (!Array.isArray(arr) || !arr.length) return defaultFuelingPantry();
+  const validCats = ['gel', 'caff_gel', 'drink', 'salt', 'solid'];
+  const clamp = (v, lo, hi, def = 0) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def;
+  };
+  const out = [];
+  const seen = new Set();
+  for (let i = 0; i < arr.length && out.length < 40; i++) {
+    const raw = arr[i];
+    if (!raw || typeof raw !== 'object') continue;
+    const cat = validCats.includes(raw.category) ? raw.category : 'gel';
+    const rawId = String(raw.id || `sku_${i}_${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 36) || `sku_${i}`;
+    if (seen.has(rawId)) continue;
+    seen.add(rawId);
+    const name = String(raw.name || '未命名补给品').trim().slice(0, 32) || '未命名补给品';
+    out.push({
+      id: rawId,
+      name,
+      category: cat,
+      carb: Math.round(clamp(raw.carb, 0, 120, 0)),
+      sodium: Math.round(clamp(raw.sodium, 0, 2000, 0)),
+      caff: Math.round(clamp(raw.caff, 0, 300, 0)),
+      dual: !!raw.dual,
+      stock: Math.round(clamp(raw.stock, 0, 999, 0)),
+      price: Math.round(clamp(raw.price, 0, 999, 0) * 10) / 10
+    });
+  }
+  return out.length ? out : defaultFuelingPantry();
+}
+
 function loadState() {
   try {
     let raw = localStorage.getItem(STORAGE_KEY);
@@ -336,6 +379,7 @@ function loadState() {
           limits: { ...defaultState().planConfig.limits, ...((parsed.planConfig || {}).limits || {}) }
         },
         fuelingConfig: mergeFuelingConfig(parsed.fuelingConfig),
+        fuelingPantry: sanitizeFuelingPantry(parsed.fuelingPantry),
         hrCurveCache: {
           ...defaultState().hrCurveCache,
           ...(parsed.hrCurveCache && typeof parsed.hrCurveCache === 'object' ? parsed.hrCurveCache : {}),

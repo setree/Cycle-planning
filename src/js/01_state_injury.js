@@ -3,7 +3,7 @@ const WORKOUT_CATALOG = __CATALOG_JSON__;
 const CATALOG_BY_ID = Object.fromEntries(WORKOUT_CATALOG.map(w => [w.id, w]));
 
 // ==================== 2. PERSISTENT STATE (AUTO-SAVE) ====================
-const APP_VERSION = 'v0.1.9.6';
+const APP_VERSION = 'v0.1.9.7';
 const isRideType = t => /Ride$/i.test(String(t || ''));
 const zoneSec = z => { const v = (typeof z === 'number') ? z : (z && z.secs != null ? z.secs : 0); return (Number.isFinite(Number(v)) && Number(v) > 0) ? Number(v) : 0; };
 const hasOwnKey = (obj, k) => !!(obj && typeof k === 'string' && Object.prototype.hasOwnProperty.call(obj, k));
@@ -207,8 +207,9 @@ function clearInjuryRedFlags(todayStr) {
 function getInjuryChronicStatus(injuryLog, site, todayStr) {
   const list = Array.isArray(injuryLog) ? injuryLog : [];
   const targetSite = (typeof site === 'string' && hasOwnKey(INJURY_SITE_META, site)) ? site : 'other';
+  // v0.1.9.7 P0-A: Retain cleared historical records inside 30d/14d window so chronic recurrence risk is never erased
   const relevant = list.filter(x =>
-    x && x.date && x.cleared !== true && x.code === 'joint' && (x.site || 'other') === targetSite &&
+    x && x.date && x.code === 'joint' && (x.site || 'other') === targetSite &&
     ((x.vas != null && Number(x.vas) >= 3) || x.redFlags === true)
   );
   const daySet = new Set(relevant.map(x => String(x.date).slice(0, 10)));
@@ -366,11 +367,51 @@ function getReturnPassGate(type, site) {
   return `伤后放行标准（${siteLbl} · 每堂课后 + 次日晨起核验）：热身及骑行全程痛感 VAS ≤ 2，无肿胀/卡锁/放射麻木，次日晨起无明显僵痛加重，方可推进下一阶梯；若加重立即停练并回退记录。`;
 }
 
+function getDefaultReturnDaysOff(injuryLog, todayStr) {
+  const list = Array.isArray(injuryLog) ? injuryLog : [];
+  const tStr = (typeof todayStr === 'string' && isValidIsoDate(todayStr.slice(0, 10))) ? todayStr.slice(0, 10) : localDateStr(new Date());
+  const valid = list.filter(x => x && typeof x.date === 'string' && isValidIsoDate(x.date.slice(0, 10)) && x.date.slice(0, 10) <= tStr);
+  if (!valid.length) return '4_7';
+  const uncleared = valid.filter(x => x.cleared !== true);
+  let refEnd = tStr;
+  let pool = uncleared;
+  if (!pool.length) {
+    const clrDate = (STATE.lastInjuryCleared && isValidIsoDate(String(STATE.lastInjuryCleared.date || '').slice(0, 10)))
+      ? String(STATE.lastInjuryCleared.date).slice(0, 10)
+      : valid.map(x => x.date.slice(0, 10)).sort().slice(-1)[0];
+    refEnd = clrDate;
+    const winStart = addDays(clrDate, -30);
+    pool = valid.filter(x => x.date.slice(0, 10) >= winStart && x.date.slice(0, 10) <= clrDate);
+  }
+  if (!pool.length) return '4_7';
+  const dates = [...new Set(pool.map(x => x.date.slice(0, 10)))].sort();
+  // Walk backwards from most recent entry, grouping dates within 3 days as the same episode
+  let epStart = dates[dates.length - 1];
+  for (let i = dates.length - 2; i >= 0; i--) {
+    if (dateDiffDays(dates[i + 1], dates[i]) <= 3) epStart = dates[i];
+    else break;
+  }
+  const span = Math.max(1, dateDiffDays(refEnd, epStart) + 1);
+  if (span <= 3) return '1_3';
+  if (span <= 7) return '4_7';
+  return '8_plus';
+}
+
+function _calcReturnWorkoutMetrics(w, flt) {
+  if (!w) return { durationMin: 0, tss: 0, ifVal: 0 };
+  if (typeof calcMetricsFromSegments === 'function' && typeof getEffectiveSegments === 'function') {
+    const m = calcMetricsFromSegments(getEffectiveSegments(w, flt || {}, {}));
+    return { durationMin: m.durationMin || w.realDm || w.dm || 0, tss: m.tss || 0, ifVal: m.ifVal || 0 };
+  }
+  return { durationMin: w.realDm || w.dm || 0, tss: w.tss || 0, ifVal: w.ifVal || 0 };
+}
+
 function getReturnToTrainingSteps({ type = 'illness', daysOff = '4_7', site = 'other', filters = null } = {}) {
   const normType = type === 'injury' ? 'injury' : 'illness';
   const normDays = (daysOff === '1_3' || daysOff === '8_plus') ? daysOff : '4_7';
   const spec = RETURN_RAMP_MATRIX[normType][normDays];
-  const rawPool = (typeof getFilteredPool === 'function' ? getFilteredPool(filters || STATE.planConfig.filters) : WORKOUT_CATALOG)
+  const flt = filters || (STATE && STATE.planConfig ? STATE.planConfig.filters : {});
+  const rawPool = (typeof getFilteredPool === 'function' ? getFilteredPool(flt) : WORKOUT_CATALOG)
     .filter(w => w && w.int === 'LOW');
   const sensitiveSites = new Set(['knee_ant', 'knee_lat', 'lower_back', 'achilles_foot']);
   const avoidRe = /climb|爬坡|sprint|冲刺|torque|force|低踏频|扭矩|sfr/i;
@@ -378,16 +419,46 @@ function getReturnToTrainingSteps({ type = 'illness', daysOff = '4_7', site = 'o
     ? rawPool.filter(w => !avoidRe.test(`${w.id || ''} ${w.n || ''} ${w.cat || ''}`))
     : rawPool;
   const pool = safePool.length ? safePool : rawPool;
-  const sorted = [...pool].sort((a, b) => (a.realDm || a.dm) - (b.realDm || b.dm));
+  const enriched = pool.map(w => ({ w, m: _calcReturnWorkoutMetrics(w, flt) }));
+  // Sort ascending by duration, then lowest TSS/IF first
+  const byEasyAsc = (a, b) => (a.m.tss - b.m.tss) || (a.m.ifVal - b.m.ifVal) || (a.m.durationMin - b.m.durationMin);
   const used = new Set();
+  let prevDur = 0;
+  let prevTss = 0;
+  let prevEntry = null;
   return spec.map((st, idx) => {
     const mid = (st.min + st.max) / 2;
-    const exact = sorted.find(w => !used.has(w.id) && (w.realDm || w.dm) >= st.min && (w.realDm || w.dm) <= st.max);
-    const closest = exact
-      || [...sorted].sort((a, b) => Math.abs((a.realDm || a.dm) - mid) - Math.abs((b.realDm || b.dm) - mid)).find(w => !used.has(w.id))
-      || (idx === 0 && CATALOG_BY_ID['RECOVERY_45'] ? CATALOG_BY_ID['RECOVERY_45'] : sorted[0]);
-    if (closest) used.add(closest.id);
-    return { step: idx + 1, ...st, workout: closest || null };
+    // 1) Hard bounds [min, max] + monotonically non-decreasing (duration & TSS)
+    const inBoundsAll = enriched.filter(e => e.m.durationMin >= st.min && e.m.durationMin <= st.max);
+    const inBoundsMono = inBoundsAll
+      .filter(e => !used.has(e.w.id) && e.m.durationMin >= prevDur && e.m.tss >= prevTss)
+      .sort(byEasyAsc);
+    let picked = inBoundsMono[0] || null;
+    // 2) Allow reusing an in-bound workout only if strictly needed to preserve monotonicity
+    if (!picked) {
+      const inBoundsMonoReuse = inBoundsAll
+        .filter(e => e.m.durationMin >= prevDur && e.m.tss >= prevTss)
+        .sort(byEasyAsc);
+      picked = inBoundsMonoReuse[0] || null;
+    }
+    // 3) Fallback ONLY if hard bounds yield no monotonic match: pick closest >= prevDur && >= prevTss
+    if (!picked) {
+      const monoAny = enriched
+        .filter(e => e.m.durationMin >= prevDur && e.m.tss >= prevTss)
+        .sort((a, b) => (Math.abs(a.m.durationMin - mid) - Math.abs(b.m.durationMin - mid)) || byEasyAsc(a, b));
+      picked = monoAny.find(e => !used.has(e.w.id)) || monoAny[0] || null;
+    }
+    // 4) Strict monotonicity floor fallback: repeat previous step's workout if pool has nothing >= prev
+    if (!picked) {
+      picked = prevEntry || enriched.slice().sort(byEasyAsc)[0] || null;
+    }
+    if (picked) {
+      used.add(picked.w.id);
+      prevDur = Math.max(prevDur, picked.m.durationMin);
+      prevTss = Math.max(prevTss, picked.m.tss);
+      prevEntry = picked;
+    }
+    return { step: idx + 1, ...st, workout: picked ? picked.w : null };
   });
 }
 
@@ -399,7 +470,9 @@ function buildReturnRampPreview({ type = 'illness', daysOff = '4_7', site = 'oth
   const minDt = (startDate && isValidIsoDate(startDate) && startDate >= today) ? startDate : today;
   const steps = getReturnToTrainingSteps({ type: normType, daysOff: normDays, site: normSite, filters: STATE.planConfig.filters });
   const targets = [];
+  const targetDates = new Set();
   const skippedLocked = [];
+  const affectedWeeks = new Set();
   if (STATE.plan && Array.isArray(STATE.plan.weeks)) {
     for (const wk of STATE.plan.weeks) {
       for (const d of (wk.days || [])) {
@@ -422,12 +495,39 @@ function buildReturnRampPreview({ type = 'illness', daysOff = '4_7', site = 'oth
           newWorkout: st.workout,
           newRole: st.role,
           tag: st.tag,
-          step: st.step
+          step: st.step,
+          pending: st.step > 1
         });
+        targetDates.add(d.date);
+        affectedWeeks.add(wk.weekNum);
       }
       if (targets.length >= steps.length) break;
     }
   }
+  // v0.1.9.7 P0-A: Hold any trailing unlocked non-past ride days inside affected return week(s)
+  // so the rider cannot hit a 160T LONG/HI workout right after a gentle return step.
+  const heldDays = [];
+  if (STATE.plan && Array.isArray(STATE.plan.weeks) && affectedWeeks.size > 0) {
+    const firstRampDate = targets[0].date;
+    for (const wk of STATE.plan.weeks) {
+      if (!affectedWeeks.has(wk.weekNum) || wk.locked) continue;
+      for (const d of (wk.days || [])) {
+        if (!d || d.past || !d.date || d.date < firstRampDate) continue;
+        if (!d.workoutId || d.skipped || targetDates.has(d.date)) continue;
+        heldDays.push({
+          weekNum: wk.weekNum,
+          dayIdx: d.dayIdx,
+          date: d.date,
+          oldWorkoutId: d.workoutId,
+          oldRole: d.role,
+          oldMod: d.mod ? { ...d.mod } : {},
+          reason: (d.role === 'HI' || d.role === 'LONG') ? '返训周暂缓高强/长骑' : '返训周暂缓常规课'
+        });
+      }
+    }
+  }
+  const auditCount = targets.length + heldDays.length + skippedLocked.length;
+  const changedCount = targets.filter(t => t.oldWorkoutId !== t.newWorkout.id || t.oldRole !== t.newRole || t.step > 1).length + heldDays.length;
   return {
     type: normType,
     daysOff: normDays,
@@ -436,7 +536,10 @@ function buildReturnRampPreview({ type = 'illness', daysOff = '4_7', site = 'oth
     passGate: getReturnPassGate(normType, normSite),
     steps,
     targets,
-    skippedLocked
+    heldDays,
+    skippedLocked,
+    auditCount,
+    changedCount
   };
 }
 
@@ -450,17 +553,90 @@ function applyReturnRampPlan(preview) {
     const d = (wk.days || []).find(x => x.date === t.date);
     if (!d || d.past) continue;
     if (!snapWks.has(wk.weekNum)) { pushUndoSnapshot(wk); snapWks.add(wk.weekNum); }
+    const changed = (d.workoutId !== t.newWorkout.id) || (d.role !== t.newRole) || (t.step > 1);
     d.workoutId = t.newWorkout.id;
     d.role = t.newRole;
     d.mod = {};
+    d.skipped = false;
     d.redFlagSkipped = false;
-    d._returnRamp = { type: preview.type, daysOff: preview.daysOff, site: preview.site, step: t.step, total: preview.targets.length };
+    d._returnRampHold = false;
+    d._returnRampPending = t.step > 1;
+    d._returnRamp = {
+      type: preview.type,
+      daysOff: preview.daysOff,
+      site: preview.site,
+      step: t.step,
+      total: preview.targets.length,
+      status: t.step === 1 ? 'active' : 'pending'
+    };
+    if (changed) count++;
+  }
+  const heldDays = Array.isArray(preview.heldDays) ? preview.heldDays : [];
+  for (const h of heldDays) {
+    const wk = STATE.plan.weeks.find(w => w.weekNum === h.weekNum);
+    if (!wk || wk.locked) continue;
+    const d = (wk.days || []).find(x => x.date === h.date);
+    if (!d || d.past) continue;
+    if (!snapWks.has(wk.weekNum)) { pushUndoSnapshot(wk); snapWks.add(wk.weekNum); }
+    d.skipped = true;
+    d._returnRampHold = true;
+    d._returnRampPending = false;
+    d._returnRamp = {
+      type: preview.type,
+      daysOff: preview.daysOff,
+      site: preview.site,
+      step: 0,
+      total: preview.targets.length,
+      status: 'hold'
+    };
     count++;
   }
-  if (count) {
+  if (snapWks.size > 0) {
     STATE.dismissedProposals = [...new Set([...(STATE.dismissedProposals || []), ...(STATE.lastInjuryCleared ? [`injury_return_ramp_${STATE.plan.id}_${STATE.lastInjuryCleared.date}`] : [])])];
     saveState();
     renderAll();
   }
   return count;
+}
+
+function completeReturnRampStep(weekNum, date) {
+  if (!STATE.plan || !Array.isArray(STATE.plan.weeks)) return false;
+  const wk = STATE.plan.weeks.find(w => w.weekNum === weekNum);
+  if (!wk || wk.locked) return false;
+  const d = (wk.days || []).find(x => x.date === date);
+  if (!d || !d._returnRamp || d._returnRamp.step < 1) return false;
+  pushUndoSnapshot(wk);
+  const curStep = d._returnRamp.step;
+  d._returnRamp = { ...d._returnRamp, status: 'done' };
+  d._returnRampPending = false;
+  let unlockedNext = false;
+  for (const w of STATE.plan.weeks) {
+    for (const nd of (w.days || [])) {
+      if (nd._returnRamp && nd._returnRamp.step === curStep + 1 && nd._returnRamp.status === 'pending') {
+        nd._returnRamp = { ...nd._returnRamp, status: 'active' };
+        nd._returnRampPending = false;
+        unlockedNext = true;
+        break;
+      }
+    }
+    if (unlockedNext) break;
+  }
+  saveState();
+  renderAll();
+  return true;
+}
+
+function regressReturnRampStep(weekNum, date) {
+  if (!STATE.plan || !Array.isArray(STATE.plan.weeks)) return false;
+  const wk = STATE.plan.weeks.find(w => w.weekNum === weekNum);
+  if (!wk || wk.locked) return false;
+  const d = (wk.days || []).find(x => x.date === date);
+  if (!d || !d._returnRamp || d._returnRamp.step < 1) return false;
+  pushUndoSnapshot(wk);
+  d._returnRamp = { ...d._returnRamp, status: 'regressed' };
+  d._returnRampPending = false;
+  d.skipped = true;
+  saveState();
+  renderAll();
+  return true;
 }
