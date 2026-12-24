@@ -263,6 +263,34 @@ function renderWorkoutsTab() {
   if (bfHintEl) bfHintEl.textContent = (bfMeta[curBf] || bfMeta.ok).hint;
   const clearInjBtn = document.getElementById('btn-injury-clear');
   if (clearInjBtn) clearInjBtn.classList.toggle('hidden', !(injEval.stickyRed || injEval.level === 'red' || curBf === 'joint' || curBf === 'neck_down'));
+  const injInfoBox = document.getElementById('injury-status-info');
+  if (injInfoBox) {
+    const infoMeta = (curBf !== 'joint' && curBf !== 'ok' && typeof BODY_FLAG_DETAIL !== 'undefined') ? BODY_FLAG_DETAIL[curBf] : null;
+    injInfoBox.classList.toggle('hidden', !infoMeta);
+    if (infoMeta) {
+      const tEl = document.getElementById('injury-status-title');
+      const dEl = document.getElementById('injury-status-desc');
+      if (tEl) {
+        tEl.textContent = infoMeta.title;
+        tEl.className = `font-semibold ${curBf === 'neck_down' ? 'text-rose-300' : (curBf === 'neck_up' ? 'text-amber-300' : 'text-sky-300')}`;
+      }
+      if (dEl) dEl.textContent = infoMeta.desc;
+      injInfoBox.className = `mt-2 p-2.5 rounded-lg bg-[#0d131d] border text-xs space-y-1 ${curBf === 'neck_down' ? 'border-rose-500/45' : (curBf === 'neck_up' ? 'border-amber-500/35' : 'border-garmin-border')}`;
+    }
+  }
+  const injSyncPanel = document.getElementById('injury-sync-panel');
+  if (injSyncPanel) {
+    const showSync = curBf === 'joint' || curBf === 'neck_up' || curBf === 'neck_down' || injEval.stickyRed;
+    injSyncPanel.classList.toggle('hidden', !showSync);
+    if (showSync) {
+      const sInp = document.getElementById('inj-sync-start');
+      const eInp = document.getElementById('inj-sync-end');
+      const cSel = document.getElementById('inj-sync-cat');
+      if (sInp && !sInp.value) sInp.value = todayBfStr;
+      if (eInp && !eInp.value) eInp.value = addDays(todayBfStr, curBf === 'neck_down' ? 3 : 2);
+      if (cSel && !cSel.dataset.userSet) cSel.value = curBf === 'joint' ? 'INJURED' : 'SICK';
+    }
+  }
   const injBar = document.getElementById('injury-detail-bar');
   if (injBar) {
     const showInj = curBf === 'joint';
@@ -343,7 +371,7 @@ function renderWorkoutsTab() {
           : 'border-slate-700/60 bg-slate-900/60 text-slate-500';
         return `<button data-ov-w="${w.weekNum}" data-ov-d="${db.idx}" class="text-left p-2 rounded-lg border ${cls} hover:brightness-125 transition min-w-0">
           <div class="flex items-center justify-between text-[10px] font-mono opacity-80"><span>${DAY_NAMES[db.idx]}</span><span>${db.date.slice(5)}</span></div>
-          <div class="text-[11px] font-semibold truncate mt-1">${esc(db.name)}</div>
+          <div class="text-[11px] font-semibold line-clamp-2 min-h-[2.2em] leading-snug mt-1" title="${esc(db.name)}">${esc(db.name)}</div>
           <div class="text-[10px] font-mono opacity-80 mt-0.5">${db.dm ? `${db.dm}m · ${db.tss}` : 'REST'}</div>
         </button>`;
       }).join('');
@@ -606,14 +634,33 @@ function renderWorkoutsTab() {
   }
   const rehabCard = getRehabMicroPrescription(sel, wk);
   if (rehabCard) notes.push(rehabCard);
-  const evList = evidenceCards(STATE.planConfig.goalMode || 'build', sel.role === 'LONG' || met.durationMin >= 90);
-  const evHtml = evList.map(e => `<div class="text-[11px] text-slate-300"><span class="font-mono text-emerald-300 font-bold">[${e.grade}]</span> ${e.plain} <span class="text-slate-500">—— ${e.ref}</span></div>`).join('');
-  notes.push({ t: '运动科学依据（离线）', b: `<div class="space-y-1">${evHtml}</div>` });
+  if (isLlmEnabled()) {
+    notes.push({
+      t: 'AI 科学依据与出处',
+      b: `<div id="ai-ev-box" class="space-y-1.5 text-[11px] text-slate-300"><div class="text-slate-400">基于当前课程结构与运动科学共识，按需生成带可信来源的训练依据说明。</div><button type="button" id="btn-ai-workout-evidence" class="px-2.5 py-1 rounded bg-[#1E252F] hover:bg-[#262E3A] border border-[#007CC3] text-[11px] font-semibold text-[#00A8E8] transition">生成 AI 科学依据</button></div>`
+    });
+  }
   document.getElementById('det-coach-grid').innerHTML = notes.map(n => `
     <div class="bg-[#0d131d] border border-garmin-border rounded-xl p-3">
       <div class="text-xs font-bold text-sky-300 mb-1">${n.t}</div>
       <div class="text-xs text-slate-300 leading-relaxed">${n.b}</div>
     </div>`).join('');
+  const btnAiEv = document.getElementById('btn-ai-workout-evidence');
+  if (btnAiEv) {
+    btnAiEv.addEventListener('click', async () => {
+      const box = document.getElementById('ai-ev-box');
+      if (!box || !isLlmEnabled()) return;
+      btnAiEv.disabled = true;
+      btnAiEv.textContent = 'AI 生成中...';
+      try {
+        const prompt = `请针对当前骑行课程「${sw.n}」（主分类 ${sw.cat || '通用'}，时长 ${met.durationMin} 分钟，TSS ${met.tss}，IF ${met.ifVal}，有效主项时长 ${met.workHiMin} 分钟），结合权威运动科学共识（如 Seiler 极化模型、Coggan 区间/NP、Jeukendrup 碳水氧化或 ACSM/NSCA 等公认来源），给出 2–3 条简洁可执行的科学依据与来源提示。请诚实注明哪些属于一般性群体共识而非个体处方。`;
+        const reply = await callLlmCoach(prompt, { contextPacket: { today: localDateStr(new Date()), workout: { name: sw.n, durationMin: met.durationMin, tss: met.tss, ifVal: met.ifVal, role: sel.role } } });
+        box.innerHTML = `<div class="leading-relaxed">${renderSafeMarkdown(reply)}</div><div class="text-[10px] text-slate-500 pt-1 border-t border-garmin-border/60">提示：AI 依据摘要仅供参考，请结合实际体感与恢复指标执行。</div>`;
+      } catch (err) {
+        box.innerHTML = `<div class="text-rose-300">AI 生成失败：${esc(err.message)}</div>`;
+      }
+    });
+  }
 }
 
 // ==================== 8. RENDERING: TAB 2 (PLANNER & ADJUSTMENTS) ====================
@@ -641,6 +688,8 @@ function renderPlannerTab() {
   document.getElementById('cfg-deload-lock').checked = cfg.deloadLock;
   const gdEl = document.getElementById('cfg-gentle-deload'); if (gdEl) gdEl.checked = !!cfg.gentleDeload;
   document.getElementById('cfg-race-taper').checked = !!cfg.raceTaper;
+  const awChk = document.getElementById('cfg-nextwk-archery-win');
+  if (awChk) awChk.checked = !!cfg.detectArcheryWindow;
   const rdRow = document.getElementById('cfg-race-date-row');
   if (rdRow) rdRow.classList.toggle('hidden', !cfg.raceTaper);
   setValSafe('cfg-race-date', cfg.raceDate || '');

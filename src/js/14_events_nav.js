@@ -26,6 +26,34 @@ document.querySelectorAll('#body-flag-group button[data-bflag]').forEach(btn => 
   btn.addEventListener('click', () => {
     const code = btn.dataset.bflag;
     const today = localDateStr(new Date());
+    const curEval = evaluateInjuryStatus(STATE.bodyStatus, STATE.injuryLog, today);
+    if (curEval.stickyRed && code !== 'neck_down') {
+      const sLabel = curEval.code === 'neck_down' ? '颈下/发烧（医学红线）' : (curEval.label || '伤痛红灯');
+      openModal(
+        '粘性红灯保护中',
+        `<div class="space-y-2 text-xs text-slate-300 leading-relaxed">
+          <p>当前存在未解除的 <strong class="text-rose-300">${esc(sLabel)}</strong>${curEval.stickyDate ? `（记录日期：${esc(curEval.stickyDate)}）` : ''}。</p>
+          <p>为避免误触或刷新后丢失安全保护，系统会持续锁定红灯状态，直接点击其他按钮不会覆盖。</p>
+          <p class="text-amber-200">如你已确认症状完全消失、评估无碍，可点击下方「我已恢复，解除红灯」（解除后系统会提示渐进返训方案）。</p>
+        </div>`,
+        [
+          { label: '保持红灯保护', cls: 'px-3.5 py-1.5 rounded-lg bg-slate-700 text-xs text-slate-200' },
+          {
+            label: '我已恢复，解除红灯',
+            cls: 'px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white',
+            onClick: () => {
+              clearInjuryRedFlags(today);
+              if (code === 'doms' || code === 'neck_up') {
+                STATE.bodyStatus = { code, date: today };
+              }
+              saveState(); renderAll();
+              toast('已解除粘性红灯，已生成渐进返训建议供参考', 'ok');
+            }
+          }
+        ]
+      );
+      return;
+    }
     if (code === 'joint') {
       // QA-02 & QA-03: Only expand detail bar without auto-writing default knee_ant/VAS 4; preserve same-day saved entry if present
       const prev = findLatestTodayJoint(today);
@@ -41,6 +69,41 @@ document.querySelectorAll('#body-flag-group button[data-bflag]').forEach(btn => 
     saveState(); renderAll();
   });
 });
+const injSyncCatSel = document.getElementById('inj-sync-cat');
+if (injSyncCatSel) injSyncCatSel.addEventListener('change', () => { injSyncCatSel.dataset.userSet = '1'; });
+const btnInjSyncIcu = document.getElementById('btn-injury-sync-icu');
+if (btnInjSyncIcu) {
+  btnInjSyncIcu.addEventListener('click', async () => {
+    const id = STATE.settings.athleteId, key = STATE.settings.apiKey;
+    if (!id || !key) { toast('请先在「系统设置」填入 Intervals.icu Athlete ID 与 API Key', 'warn'); return; }
+    const sDate = document.getElementById('inj-sync-start')?.value || '';
+    const eDate = document.getElementById('inj-sync-end')?.value || '';
+    const cat = document.getElementById('inj-sync-cat')?.value === 'INJURED' ? 'INJURED' : 'SICK';
+    if (!isValidIsoDate(sDate) || !isValidIsoDate(eDate) || eDate < sDate) {
+      toast('请选择有效的伤病/病休起止日期（结束日不能早于开始日）', 'warn'); return;
+    }
+    const label = cat === 'INJURED' ? '伤病休整' : '病休恢复';
+    const injEval = evaluateInjuryStatus(STATE.bodyStatus, STATE.injuryLog, localDateStr(new Date()));
+    btnInjSyncIcu.disabled = true;
+    try {
+      const payload = {
+        category: cat,
+        start_date_local: `${sDate}T00:00:00`,
+        end_date_local: `${addDays(eDate, 1)}T00:00:00`,
+        name: `[CP] ${label}${injEval.site && INJURY_SITE_META[injEval.site] ? ' · ' + INJURY_SITE_META[injEval.site].label : ''}`,
+        external_id: `cp_inj_${cat.toLowerCase()}_${sDate}_${eDate}`,
+        description: `由 CP (Cycle planning) 同步：${injEval.label || label}。期间推送课表将自动跳过此区间。`
+      };
+      const res = await icuFetch(`/api/v1/athlete/${id}/events`, { method: 'POST', body: JSON.stringify(payload) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      toast(`已同步 ${label}（${sDate} 至 ${eDate}）到 Intervals.icu`, 'ok');
+    } catch (err) {
+      toast(`同步伤病事件失败：${err.message}`, 'err');
+    } finally {
+      btnInjSyncIcu.disabled = false;
+    }
+  });
+}
 document.querySelectorAll('#injury-detail-bar [data-inj-site]').forEach(btn => {
   btn.addEventListener('click', () => {
     const today = localDateStr(new Date());
@@ -71,12 +134,124 @@ if (injRedChk) {
     saveState(); renderAll();
   });
 }
+// v0.1.9.6: Interactive Return-to-Training Recovery Modal
+function openReturnToTrainingModal(defaults = {}) {
+  if (!STATE.plan || !Array.isArray(STATE.plan.weeks) || !STATE.plan.weeks.length) {
+    toast('请先生成训练计划，再生成伤后/病后恢复课表', 'warn');
+    return;
+  }
+  const clr = STATE.lastInjuryCleared || {};
+  const initType = defaults.type || (clr.code === 'joint' ? 'injury' : 'illness');
+  const initDays = defaults.daysOff || '4_7';
+  const initSite = defaults.site || clr.site || 'knee_ant';
+  const siteOpts = Object.entries(INJURY_SITE_META).map(([k, v]) => `<option value="${k}" ${k === initSite ? 'selected' : ''}>${esc(v.label)}</option>`).join('');
+  let curPreview = buildReturnRampPreview({ type: initType, daysOff: initDays, site: initSite });
+
+  const renderPreviewInner = (p) => {
+    const flt = STATE.planConfig.filters;
+    const rows = p.targets.length
+      ? p.targets.map(t => {
+          const ow = CATALOG_BY_ID[t.oldWorkoutId];
+          const om = ow ? calcMetricsFromSegments(getEffectiveSegments(ow, flt, t.oldMod)) : { durationMin: 0, tss: 0 };
+          const nm = calcMetricsFromSegments(getEffectiveSegments(t.newWorkout, flt, {}));
+          return `<tr class="border-t border-garmin-border/60 text-[11px]">
+            <td class="py-1.5 pr-2 font-mono text-slate-300 whitespace-nowrap">${DAY_NAMES[t.dayIdx] || ''} ${t.date.slice(5)}</td>
+            <td class="py-1.5 pr-2 text-slate-400">${ow ? `${esc(ow.n)} <span class="font-mono">(${om.durationMin}m/${om.tss})</span>` : '原课'}</td>
+            <td class="py-1.5 text-emerald-300 font-medium">${esc(t.newWorkout.n)} <span class="font-mono text-slate-300">(${nm.durationMin}m/${nm.tss})</span> <span class="pill bg-sky-500/15 text-sky-300 ml-1">${esc(t.tag)}</span></td>
+          </tr>`;
+        }).join('')
+      : `<tr><td colspan="3" class="py-3 text-center text-slate-400 text-[11px]">当前计划未来未锁定日期内暂无可替换的骑行课表</td></tr>`;
+    const siteHint = p.siteMeta
+      ? `<div class="bg-[#151A21] border border-amber-500/35 rounded p-2 text-[11px] text-amber-200/90 leading-relaxed"><strong>${esc(p.siteMeta.label)} 禁忌与排查：</strong>${esc(p.siteMeta.avoid)}；Fit 排查：${esc(p.siteMeta.fit)}${p.site === 'neck_shoulder' ? '（同步暂停射箭拉弓）' : ''}</div>`
+      : '';
+    const lockWarn = p.skippedLocked.length
+      ? `<div class="text-[11px] text-amber-300">注意：以下云端锁定周日期已自动跳过，如需调整请在 Intervals.icu 手动修改：${esc(p.skippedLocked.map(d => d.slice(5)).join('、'))}</div>`
+      : '';
+    return `${siteHint}${lockWarn}
+      <div class="overflow-x-auto bg-[#0b1018] border border-garmin-border rounded-lg p-2">
+        <table class="w-full text-left border-collapse">
+          <thead><tr class="text-[10px] text-slate-500 font-mono"><th class="pb-1 pr-2">日期</th><th class="pb-1 pr-2">原计划课表</th><th class="pb-1">恢复过渡课表（严禁高强）</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+      <div class="bg-emerald-500/10 border border-emerald-500/30 rounded p-2 text-[11px] text-emerald-200 leading-relaxed"><strong>24h 进阶通行标准：</strong>${esc(p.passGate)}</div>`;
+  };
+
+  const bodyHtml = `<div class="space-y-3 text-xs">
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+      <div>
+        <label class="block text-[11px] text-slate-400 mb-1">恢复类型</label>
+        <select id="ret-type-sel" class="w-full px-2 py-1.5 text-xs">
+          <option value="illness" ${initType === 'illness' ? 'selected' : ''}>病后恢复（发烧/感冒/胸闷）</option>
+          <option value="injury" ${initType === 'injury' ? 'selected' : ''}>伤后恢复（关节/肌腱/腰背）</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-[11px] text-slate-400 mb-1">实际停练天数</label>
+        <select id="ret-days-sel" class="w-full px-2 py-1.5 text-xs">
+          <option value="1_3" ${initDays === '1_3' ? 'selected' : ''}>1–3 天（短休 2 堂过渡）</option>
+          <option value="4_7" ${initDays === '4_7' ? 'selected' : ''}>4–7 天（中休 3 堂过渡）</option>
+          <option value="8_plus" ${initDays === '8_plus' ? 'selected' : ''}>8 天以上（长休 4–5 堂过渡）</option>
+        </select>
+      </div>
+      <div id="ret-site-wrap" class="${initType === 'injury' ? '' : 'hidden'}">
+        <label class="block text-[11px] text-slate-400 mb-1">伤痛部位（自动过滤禁忌课）</label>
+        <select id="ret-site-sel" class="w-full px-2 py-1.5 text-xs">${siteOpts}</select>
+      </div>
+    </div>
+    <div id="ret-preview-box" class="space-y-2">${renderPreviewInner(curPreview)}</div>
+    <div class="text-[10px] text-slate-500">提示：应用前会自动保存撤销快照，可随时在「周内微调」一键撤销；如需同步云端请手动点击「推送至 Intervals.icu」。</div>
+  </div>`;
+
+  openModal('生成伤后 / 病后渐进恢复课表', bodyHtml, [
+    { label: '暂不调整', cls: 'px-3.5 py-1.5 rounded-lg bg-slate-700 text-xs text-slate-200' },
+    {
+      label: '确认应用恢复课表',
+      cls: 'px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white',
+      onClick: () => {
+        const applied = applyReturnRampPlan(curPreview);
+        toast(applied ? `已应用 ${applied} 堂渐进恢复课表（可随时撤销）` : '未找到可调整的未来未锁定课表', applied ? 'ok' : 'warn');
+      }
+    }
+  ]);
+
+  const refresh = () => {
+    const t = document.getElementById('ret-type-sel')?.value || 'illness';
+    const d = document.getElementById('ret-days-sel')?.value || '4_7';
+    const s = document.getElementById('ret-site-sel')?.value || 'other';
+    const sw = document.getElementById('ret-site-wrap');
+    if (sw) sw.classList.toggle('hidden', t !== 'injury');
+    curPreview = buildReturnRampPreview({ type: t, daysOff: d, site: s });
+    const pb = document.getElementById('ret-preview-box');
+    if (pb) pb.innerHTML = renderPreviewInner(curPreview);
+  };
+  ['ret-type-sel', 'ret-days-sel', 'ret-site-sel'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', refresh);
+  });
+}
+
+const btnInjReturnPlan = document.getElementById('btn-injury-return-plan');
+if (btnInjReturnPlan) {
+  btnInjReturnPlan.addEventListener('click', () => {
+    const today = localDateStr(new Date());
+    const ev = evaluateInjuryStatus(STATE.bodyStatus, STATE.injuryLog, today);
+    const type = ev.code === 'joint' ? 'injury' : (ev.code === 'neck_down' ? 'illness' : (STATE.lastInjuryCleared?.code === 'joint' ? 'injury' : 'illness'));
+    const site = ev.site || STATE.lastInjuryCleared?.site || 'knee_ant';
+    openReturnToTrainingModal({ type, daysOff: '4_7', site });
+  });
+}
+
 const btnInjClear = document.getElementById('btn-injury-clear');
 if (btnInjClear) {
   btnInjClear.addEventListener('click', () => {
     clearInjuryRedFlags(localDateStr(new Date()));
     saveState(); renderAll();
     toast('已清除所有未清除的粘性红灯标记，恢复正常评估', 'ok');
+    const clr = STATE.lastInjuryCleared || {};
+    if (STATE.plan && Array.isArray(STATE.plan.weeks) && STATE.plan.weeks.length) {
+      openReturnToTrainingModal({ type: clr.code === 'joint' ? 'injury' : 'illness', daysOff: '4_7', site: clr.site || 'knee_ant' });
+    }
   });
 }
 
@@ -401,7 +576,7 @@ bindAutoSave('set-garmin-key', v => STATE.settings.garminKey = v);
         const pkt = buildActivityReviewContextPacket(a);
         const sa = pkt.selectedActivity;
         const nw = pkt.nextScheduledWorkout;
-        const nextHint = nw ? `下一堂已排课表为 ${nw.date} 的「${nw.workoutName}」（${nw.durationMin}m / ${nw.tss} TSS，槽位 ${nw.role}）` : '后续暂无已排课表';
+        const nextHint = nw ? `下一堂已排课表为 ${nw.date} 的「${nw.workoutName}」（${nw.durationMin}m / ${nw.tss} TSS，槽位 ${nw.role}）` : '该场活动后 7 天内暂无已排课表（历史记录不跨周衔接当前最新课表）';
         const reply = await callLlmCoach(
           `请深度复盘 ${sa.date} 的活动「${sa.name}」（时长 ${sa.min}m，NP ${sa.np}W，TSS ${sa.tss}，解耦 ${sa.decoupling != null ? sa.decoupling + '%' : '--'}，佳明 RPE ${sa.rpe ?? '--'}），仅点评单场执行质量与恢复负荷（不要仅凭单场夸大长期生理适应），并严格针对「${nextHint}」（见 nextScheduledWorkout）给出具体的下一堂课衔接建议。`,
           { contextPacket: pkt }
@@ -557,16 +732,46 @@ bindAutoSave('set-garmin-key', v => STATE.settings.garminKey = v);
   });
 }
 
-bindAutoSave('cfg-start-date', v => {
-  if (!v) return;
-  const mon = mondayOfDateStr(v);
-  STATE.planConfig.startDate = mon;
-  if (mon !== v) {
-    const el = document.getElementById('cfg-start-date');
-    if (el) el.value = mon;
-    toast(`计划起始日已自动对齐至该周周一 (${mon})`, 'info');
-  }
-});
+// Fixed cfg-start-date: never mutate input.value while editing; align to Monday on blur with clear hint
+const _cfgStartEl = document.getElementById('cfg-start-date');
+if (_cfgStartEl) {
+  const _cfgStartHint = document.getElementById('cfg-start-date-hint');
+  const updateStartHint = (val) => {
+    if (!_cfgStartHint) return;
+    if (!val || !isValidIsoDate(val)) { _cfgStartHint.classList.add('hidden'); return; }
+    const mon = mondayOfDateStr(val);
+    if (mon !== val) {
+      _cfgStartHint.textContent = `离开输入框后将自动对齐至周一：${mon}`;
+      _cfgStartHint.classList.remove('hidden');
+    } else {
+      _cfgStartHint.classList.add('hidden');
+    }
+  };
+  _cfgStartEl.addEventListener('change', () => {
+    const v = (_cfgStartEl.value || '').trim();
+    if (!v || !isValidIsoDate(v)) return;
+    const yr = Number(v.slice(0, 4));
+    if (yr < 2020 || yr > 2035) return;
+    STATE.planConfig.startDate = mondayOfDateStr(v);
+    saveState();
+    updateStartHint(v);
+  });
+  _cfgStartEl.addEventListener('blur', () => {
+    const v = (_cfgStartEl.value || '').trim();
+    if (!v || !isValidIsoDate(v)) return;
+    const yr = Number(v.slice(0, 4));
+    if (yr < 2020 || yr > 2035) return;
+    const mon = mondayOfDateStr(v);
+    STATE.planConfig.startDate = mon;
+    if (mon !== v) {
+      _cfgStartEl.value = mon;
+      toast(`计划起始日已自动对齐至该周周一 (${mon})`, 'info');
+    }
+    if (_cfgStartHint) _cfgStartHint.classList.add('hidden');
+    saveState();
+  });
+}
+bindAutoSave('cfg-nextwk-archery-win', v => { STATE.planConfig.detectArcheryWindow = !!v; });
 bindAutoSave('cfg-weeks', v => STATE.planConfig.weeks = v, false, [4, 24]);
 function getGoalLabel(cfg) {
   const mMap = { maintain: '维持', build: '增长', breakthrough: '突破', specialty: '专项' };
@@ -759,6 +964,53 @@ document.getElementById('btn-generate-plan').addEventListener('click', () => {
   generateFullPlan(); renderAll(); switchTab('workouts');
   toast(`已使用本地确定性引擎生成 ${STATE.planConfig.weeks} 周计划！`, 'ok');
 });
+// v0.1.9.6: Detect safe archery windows inside a planned week without impairing recovery or cycling capacity
+function findSafeArcheryWindows(weekPlan, prod, flt, todayStr) {
+  if (!weekPlan || !Array.isArray(weekPlan.days)) return { blockedReason: '暂无可评估的周计划', windows: [], summary: '' };
+  const injEval = evaluateInjuryStatus(STATE.bodyStatus, STATE.injuryLog, todayStr);
+  if (injEval.level === 'red' || injEval.stickyRed) {
+    return { blockedReason: `当前处于伤病/红灯保护（${injEval.label}），本周不建议安排射箭训练。`, windows: [], summary: '无安全窗口（红灯保护中）' };
+  }
+  if (injEval.code === 'joint' && injEval.site === 'neck_shoulder') {
+    return { blockedReason: '当前存在颈肩/上背不适，射箭拉弓等长负荷会加重症状，本周暂停射箭。', windows: [], summary: '无安全窗口（颈肩不适）' };
+  }
+  if (prod && (prod.status === 'critical_rest' || (prod.readiness != null && prod.readiness < 55) || (prod.acwr != null && prod.acwr > 1.35))) {
+    return { blockedReason: `综合准备度偏低（${prod.readiness ?? '--'}/100，ACWR ${prod.acwr ?? '--'}），本周优先恢复，不建议额外叠加射箭负荷。`, windows: [], summary: '无安全窗口（准备度偏低）' };
+  }
+  const days = weekPlan.days;
+  const windows = [];
+  for (let i = 0; i < days.length; i++) {
+    const d = days[i];
+    const prev = i > 0 ? days[i - 1] : null;
+    const next = i < days.length - 1 ? days[i + 1] : null;
+    const w = (d.workoutId && !d.skipped) ? CATALOG_BY_ID[d.workoutId] : null;
+    const dm = w ? calcMetricsFromSegments(getEffectiveSegments(w, flt, d.mod || {})).durationMin : 0;
+    const isHardDay = d.role === 'HI' || d.role === 'LONG';
+    const isRest = !w || d.skipped || d.role === 'REST';
+    const isEasy = !isHardDay && !isRest && dm <= 60;
+    const beforeHard = !!(next && (next.role === 'HI' || next.role === 'LONG') && next.workoutId && !next.skipped);
+    const afterLong = !!(prev && prev.role === 'LONG' && prev.workoutId && !prev.skipped);
+    if (isHardDay) {
+      windows.push({ dayIdx: i, date: d.date, level: 'avoid', label: '避免', reason: d.role === 'LONG' ? '长骑日，能量与核心消耗大' : '高强日，避免叠加肩背/中枢疲劳' });
+    } else if (afterLong) {
+      windows.push({ dayIdx: i, date: d.date, level: 'avoid', label: '恢复优先', reason: '长骑次日，优先下肢与全身恢复' });
+    } else if (isRest && !beforeHard) {
+      windows.push({ dayIdx: i, date: d.date, level: 'best', label: '推荐窗口', reason: '休息日且次日无高强/长骑（建议轻/常规磅数 ≤48 箭）' });
+    } else if (isEasy && !beforeHard) {
+      windows.push({ dayIdx: i, date: d.date, level: 'good', label: '可行窗口', reason: `轻松骑行日(${dm}m)且次日非核心课（建议错开时段 ≤36 箭）` });
+    } else if (beforeHard) {
+      windows.push({ dayIdx: i, date: d.date, level: 'caution', label: '谨慎', reason: `次日为${next.role === 'LONG' ? '长骑' : '高强'}，仅建议技术轻练 ≤24 箭` });
+    } else {
+      windows.push({ dayIdx: i, date: d.date, level: 'caution', label: '谨慎', reason: '当日骑行时长偏长，留意肩背疲劳' });
+    }
+  }
+  const best = windows.filter(x => x.level === 'best' || x.level === 'good');
+  const summary = best.length
+    ? `识别到 ${best.length} 个安全射箭窗口：${best.map(x => `${DAY_NAMES[x.dayIdx]}(${x.date.slice(5)})`).join('、')}`
+    : '本周课表紧凑，暂无无干扰的理想射箭窗口（仅建议极轻技术练习或休整）';
+  return { blockedReason: null, windows, summary };
+}
+
 document.getElementById('btn-sunday-refresh').addEventListener('click', () => {
   if (!STATE.plan || !STATE.plan.weeks.length) return;
   const curIdx = getActiveWeekIdx();
@@ -820,6 +1072,8 @@ document.getElementById('btn-sunday-refresh').addEventListener('click', () => {
     STATE.planConfig.startDate = origCfgStart;
   }
   const newNextWk = rebuilt.week;
+  const archWinInfo = findSafeArcheryWindows(newNextWk, prod, flt, todayRefStr);
+  const showArchWinInit = !!STATE.planConfig.detectArcheryWindow;
 
   const oldSum = getWeekSummary(oldNextWk, flt);
   const newSum = getWeekSummary(newNextWk, flt);
@@ -830,10 +1084,13 @@ document.getElementById('btn-sunday-refresh').addEventListener('click', () => {
     const om = ow ? calcMetricsFromSegments(getEffectiveSegments(ow, flt, od.mod)) : { durationMin: 0, tss: 0 };
     const nm = nw ? calcMetricsFromSegments(getEffectiveSegments(nw, flt, nd.mod)) : { durationMin: 0, tss: 0 };
     const changed = (od.workoutId !== nd.workoutId) || (od.mod?.stretchBand !== nd.mod?.stretchBand) || (od.mod?.z2DeltaMin !== nd.mod?.z2DeltaMin);
+    const aw = archWinInfo.windows[i];
+    const awBadge = aw ? (aw.level === 'best' ? '<span class="pill bg-emerald-500/20 text-emerald-300">🏹 推荐</span>' : aw.level === 'good' ? '<span class="pill bg-sky-500/20 text-sky-300">🏹 可行</span>' : aw.level === 'caution' ? '<span class="pill bg-amber-500/15 text-amber-300">谨慎</span>' : '<span class="text-slate-500">避开</span>') : '<span class="text-slate-500">—</span>';
     return `<tr class="border-t border-garmin-border/60 ${changed ? 'bg-sky-500/10' : ''}">
       <td class="py-1.5 pr-2 font-mono text-slate-300 whitespace-nowrap">${DAY_NAMES[i]} <span class="text-slate-500">${nd.date.slice(5)}</span></td>
       <td class="py-1.5 pr-2 text-slate-400">${ow ? `${esc(ow.n)} <span class="font-mono">(${om.tss})</span>` : '休息'}</td>
-      <td class="py-1.5 font-medium ${changed ? 'text-sky-300' : 'text-slate-300'}">${nw ? `${esc(nw.n)} <span class="font-mono">(${nm.tss})</span>` : '休息'}</td>
+      <td class="py-1.5 pr-2 font-medium ${changed ? 'text-sky-300' : 'text-slate-300'}">${nw ? `${esc(nw.n)} <span class="font-mono">(${nm.tss})</span>` : '休息'}</td>
+      <td class="py-1.5 text-right whitespace-nowrap modal-arch-col ${showArchWinInit ? '' : 'hidden'}" title="${esc(aw ? aw.reason : '')}">${awBadge}</td>
     </tr>`;
   }).join('');
 
@@ -845,9 +1102,16 @@ document.getElementById('btn-sunday-refresh').addEventListener('click', () => {
       <div class="bg-[#0d131d] border border-garmin-border rounded-lg p-2"><div class="text-[10px] text-slate-400">次周总 TSS</div><div class="font-mono font-bold text-amber-300">${oldSum.sumTss} → ${newSum.sumTss}</div></div>
     </div>
     <div class="text-xs text-slate-300 bg-[#0d131d] border border-garmin-border rounded-lg p-2.5">${esc(newNextWk.focusText)}</div>
+    <div class="bg-[#0d131d] border border-purple-500/35 rounded-lg p-2.5 space-y-1.5 text-xs">
+      <label class="inline-flex items-center gap-2 cursor-pointer text-purple-200 font-semibold">
+        <input type="checkbox" id="modal-archery-win-chk" class="w-4 h-4 accent-purple-500" ${showArchWinInit ? 'checked' : ''}>
+        <span>识别次周安全射箭窗口（不影响恢复与骑行能力）</span>
+      </label>
+      <div id="modal-archery-win-summary" class="${showArchWinInit ? '' : 'hidden'} text-[11px] ${archWinInfo.blockedReason ? 'text-amber-300' : 'text-emerald-300'} leading-relaxed">${esc(archWinInfo.blockedReason || archWinInfo.summary)}</div>
+    </div>
     <div class="overflow-x-auto">
       <table class="w-full text-left text-[11px]">
-        <thead><tr class="text-slate-400"><th class="pb-1.5 whitespace-nowrap">日期</th><th class="pb-1.5">原第 ${nextW} 周课表</th><th class="pb-1.5">刷新后第 ${nextW} 周建议</th></tr></thead>
+        <thead><tr class="text-slate-400"><th class="pb-1.5 whitespace-nowrap">日期</th><th class="pb-1.5">原第 ${nextW} 周课表</th><th class="pb-1.5">刷新后第 ${nextW} 周建议</th><th class="pb-1.5 text-right whitespace-nowrap modal-arch-col ${showArchWinInit ? '' : 'hidden'}">射箭窗口</th></tr></thead>
         <tbody>${rowsHtml}</tbody>
       </table>
     </div>`;
@@ -866,6 +1130,19 @@ document.getElementById('btn-sunday-refresh').addEventListener('click', () => {
       }
     }
   ]);
+  const mArchChk = document.getElementById('modal-archery-win-chk');
+  if (mArchChk) {
+    mArchChk.addEventListener('change', () => {
+      const on = !!mArchChk.checked;
+      STATE.planConfig.detectArcheryWindow = on;
+      const pChk = document.getElementById('cfg-nextwk-archery-win');
+      if (pChk) pChk.checked = on;
+      saveState();
+      const sEl = document.getElementById('modal-archery-win-summary');
+      if (sEl) sEl.classList.toggle('hidden', !on);
+      document.querySelectorAll('.modal-arch-col').forEach(el => el.classList.toggle('hidden', !on));
+    });
+  }
 });
 document.getElementById('btn-sync-top').addEventListener('click', syncIntervalsData);
 const mobSyncBtn = document.getElementById('btn-sync-mobile');

@@ -733,6 +733,23 @@ function buildPlanProposals() {
       }
     }
   }
+  // v0.1.9.6: Post-injury / illness progressive 3-day return-to-training ramp proposal
+  if (STATE.lastInjuryCleared && isValidIsoDate(STATE.lastInjuryCleared.date)) {
+    const daysSince = dateDiffDays(todayStr, STATE.lastInjuryCleared.date);
+    if (daysSince >= 0 && daysSince <= 2) {
+      const pid = `injury_return_ramp_${STATE.plan.id}_${STATE.lastInjuryCleared.date}`;
+      if (!dismissed.has(pid)) {
+        const hasEditable = STATE.plan.weeks.some(w => !w.locked && (w.days || []).some(d => !d.past && d.date >= todayStr && d.workoutId && !d.skipped));
+        if (hasEditable) {
+          proposals.push({
+            id: pid, kind: 'injury_return_ramp', weekNum: curWk ? curWk.weekNum : null,
+            title: '伤病/病休后渐进返训建议（3 次骑行过渡）',
+            desc: `你在 ${STATE.lastInjuryCleared.date} 解除了红灯保护。建议将接下来 3 堂未锁定的骑行课调整为：Z1 唤醒 (≤45m) → 轻松 Z2 (≤60m) → 常规 Z2 (≤75m)，期间不安排高强间歇。`
+          });
+        }
+      }
+    }
+  }
   return proposals;
 }
 
@@ -795,6 +812,18 @@ function applyPlanProposal(prop) {
       }
       toast(`已以 Intervals 云端日历为准同步第 ${wk.weekNum} 周课表`, 'ok');
     }
+  } else if (prop.kind === 'injury_return_ramp') {
+    const clr = STATE.lastInjuryCleared || {};
+    const defType = clr.code === 'joint' ? 'injury' : 'illness';
+    const defSite = clr.site || 'other';
+    if (typeof openReturnToTrainingModal === 'function') {
+      openReturnToTrainingModal({ type: defType, daysOff: '4_7', site: defSite });
+      return;
+    }
+    const prev = buildReturnRampPreview({ type: defType, daysOff: '4_7', site: defSite });
+    const applied = applyReturnRampPlan(prev);
+    toast(applied ? `已安排 ${applied} 堂渐进返训过渡课表` : '未找到可调整的未来未锁定课表', applied ? 'ok' : 'warn');
+    return;
   } else if (prop.kind === 'ctl_drift') {
     const lockedWks = (STATE.plan && STATE.plan.weeks) ? STATE.plan.weeks.filter(w => w.locked) : [];
     if (lockedWks.length) {
@@ -908,6 +937,63 @@ function renderHistoryTab() {
     <div class="bg-[#0B0E11] border border-[#262E3A] rounded p-3"><div class="text-[11px] text-[#8B949E]">平均有氧解耦</div><div class="font-mono font-bold text-[#2ECC71] mt-0.5">${avgDec}</div></div>
     <div class="bg-[#0B0E11] border border-[#262E3A] rounded p-3"><div class="text-[11px] text-[#8B949E]">达成率评估</div><div class="font-mono font-bold text-[#F39C12] mt-0.5">${(wkActs.length && adherence != null) ? adherence + '%' : '--'}</div></div>
     <div class="bg-[#0B0E11] border border-[#262E3A] rounded p-3"><div class="text-[11px] text-[#8B949E]">下周排课建议</div><div class="font-semibold text-xs text-[#00A8E8] mt-1">${adviceTxt}</div></div>`;
+
+  // v0.1.9.6: Plan vs Actual daily comparison table
+  const pvaSumEl = document.getElementById('hist-pva-summary');
+  const pvaTblEl = document.getElementById('hist-pva-table');
+  if (pvaTblEl) {
+    let plannedCnt = 0, doneCnt = 0;
+    const rows = [];
+    for (let i = 0; i < 7; i++) {
+      const dt = addDays(wkStart, i);
+      const dayPlan = (wk && Array.isArray(wk.days)) ? wk.days[i] : null;
+      const remEv = remWkEvs.find(e => (e.start_date_local || '').slice(0, 10) === dt);
+      let pName = '休息 / 未排课', pMin = 0, pTss = 0, hasPlanDay = false;
+      if (dayPlan && dayPlan.workoutId && !dayPlan.skipped && CATALOG_BY_ID[dayPlan.workoutId]) {
+        const w = CATALOG_BY_ID[dayPlan.workoutId];
+        const m = calcMetricsFromSegments(getEffectiveSegments(w, STATE.planConfig.filters, dayPlan.mod || {}));
+        pName = w.n; pMin = m.durationMin; pTss = m.tss; hasPlanDay = true;
+      } else if (remEv) {
+        const { workout } = resolveRemoteWorkoutToLocal(remEv);
+        pName = remEv.name || workout.n;
+        pMin = remEv.moving_time ? Math.round(remEv.moving_time / 60) : (workout.realDm || workout.dm || 0);
+        pTss = remEv.icu_training_load ? Math.round(remEv.icu_training_load) : (workout.realTss || workout.tss || 0);
+        hasPlanDay = true;
+      } else if (dayPlan && dayPlan.skipped) {
+        pName = dayPlan.redFlagSkipped ? '红旗跳过' : '已跳过';
+      }
+      const dayActs = wkActs.filter(a => (a.start_date_local || '').slice(0, 10) === dt);
+      const aMin = Math.round(dayActs.reduce((s, a) => s + (a.moving_time || 0) / 60, 0));
+      const aTss = Math.round(dayActs.reduce((s, a) => s + (a.icu_training_load || 0), 0));
+      const aName = dayActs.length ? dayActs.map(a => esc(a.name || a.type)).join(' / ') : '--';
+      if (hasPlanDay) plannedCnt++;
+      let badge = '<span class="text-slate-500">—</span>';
+      if (hasPlanDay && dayActs.length) {
+        const pct = pTss > 0 ? Math.round((aTss / pTss) * 100) : 100;
+        if (pct >= 80) { doneCnt++; badge = `<span class="pill bg-emerald-500/20 text-emerald-300">已完成 ${pct}%</span>`; }
+        else { badge = `<span class="pill bg-amber-500/20 text-amber-300">部分完成 ${pct}%</span>`; }
+      } else if (!hasPlanDay && dayActs.length) {
+        badge = '<span class="pill bg-sky-500/20 text-sky-300">计划外</span>';
+      } else if (hasPlanDay && dt < todayStr) {
+        badge = '<span class="pill bg-rose-500/15 text-rose-300">未完成</span>';
+      } else if (hasPlanDay) {
+        badge = '<span class="pill bg-slate-800 text-slate-400">待执行</span>';
+      }
+      rows.push(`<tr class="border-t border-garmin-border/40 text-[11px]">
+        <td class="py-1.5 pr-2 font-mono text-slate-400 whitespace-nowrap">${DAY_NAMES[i]} ${dt.slice(5)}</td>
+        <td class="py-1.5 pr-2 text-slate-200 max-w-[180px] truncate" title="${esc(pName)}">${esc(pName)}</td>
+        <td class="py-1.5 pr-2 font-mono text-slate-400 whitespace-nowrap">${hasPlanDay ? `${pMin}m / ${pTss}` : '--'}</td>
+        <td class="py-1.5 pr-2 text-sky-300 max-w-[180px] truncate">${aName}</td>
+        <td class="py-1.5 pr-2 font-mono text-slate-200 whitespace-nowrap">${dayActs.length ? `${aMin}m / ${aTss}` : '--'}</td>
+        <td class="py-1.5 text-right whitespace-nowrap">${badge}</td>
+      </tr>`);
+    }
+    if (pvaSumEl) pvaSumEl.textContent = plannedCnt ? `已达标 ${doneCnt}/${plannedCnt} 堂` : `${wkStart.slice(5)}~${wkEnd.slice(5)}`;
+    pvaTblEl.innerHTML = `<table class="w-full text-left border-collapse">
+      <thead><tr class="text-[10px] text-slate-500 uppercase font-mono"><th class="pb-1 pr-2">日期</th><th class="pb-1 pr-2">计划课表</th><th class="pb-1 pr-2">计划量</th><th class="pb-1 pr-2">实际活动</th><th class="pb-1 pr-2">实际量</th><th class="pb-1 text-right">状态</th></tr></thead>
+      <tbody>${rows.join('')}</tbody>
+    </table>`;
+  }
 
   // Filter activities (sorted newest-first; paginate 40 with expand-all button)
   const fType = document.getElementById('hist-type-filter').value;

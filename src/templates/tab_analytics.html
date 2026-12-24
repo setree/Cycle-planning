@@ -190,6 +190,23 @@
 
     <!-- SUBTAB 3: HR & EFFICIENCY (EF TREND + HRDC v19.1 + 5-ZONE TID REFERENCE) -->
     <div id="ana-panel-hr" role="tabpanel" aria-labelledby="ana-tab-hr" class="hidden space-y-5">
+      <details class="card bg-[#0d131d] border border-sky-500/30 p-3 text-xs text-slate-300 leading-relaxed">
+        <summary class="cursor-pointer font-bold text-sky-300 select-none">💡 30 秒看懂「心率与效率」：怎么读、怎么用？</summary>
+        <div class="mt-2 grid grid-cols-1 md:grid-cols-3 gap-2.5 text-[11px]">
+          <div class="bg-[#151A21] border border-garmin-border rounded p-2.5">
+            <div class="font-semibold text-white mb-1">1. 有氧效率 (EF)</div>
+            <p class="text-slate-400"><span class="text-slate-200 font-mono">EF = 标准化功率 NP ÷ 平均心率</span>。同功率下心率更低、或同心率下功率更高，EF 就会上升。<strong>用法：</strong>看 42–84 天的斜率趋势（受高温/熬夜/咖啡因影响，单日波动忽略即可）。</p>
+          </div>
+          <div class="bg-[#151A21] border border-garmin-border rounded p-2.5">
+            <div class="font-semibold text-white mb-1">2. 心率曲线 & LTHR</div>
+            <p class="text-slate-400">记录你近 90 天不同持续时间能维持的最高平均心率（例如 20 分钟/60 分钟）。估算 LTHR 约等于 20m 峰值心率的 95%（须满足最大努力）。<strong>用法：</strong>辅助核对心率区间设置，本工具不会自动覆写你的 LTHR。</p>
+          </div>
+          <div class="bg-[#151A21] border border-garmin-border rounded p-2.5">
+            <div class="font-semibold text-white mb-1">3. 什么时候需要留意？</div>
+            <p class="text-slate-400">如果连续 2 周以上 EF 明显下滑且静息心率升高、体感变沉，优先排查睡眠、热量补给或累计疲劳，主动安排 1 周减量。</p>
+          </div>
+        </div>
+      </details>
       <!-- EF Trend Card -->
       <div id="ef-trend-card" class="card card-top-blue p-4 space-y-3.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -349,6 +366,23 @@
 
     <!-- SUBTAB 4: METABOLIC & DURABILITY LAB (v19.2 PURE LOCAL) -->
     <div id="ana-panel-metabolic" role="tabpanel" aria-labelledby="ana-tab-metabolic" class="hidden space-y-5">
+      <details class="card bg-[#0d131d] border border-purple-500/30 p-3 text-xs text-slate-300 leading-relaxed">
+        <summary class="cursor-pointer font-bold text-purple-300 select-none">💡 30 秒看懂「代谢与耐久」：血乳酸曲线与糖原模拟</summary>
+        <div class="mt-2 grid grid-cols-1 md:grid-cols-3 gap-2.5 text-[11px]">
+          <div class="bg-[#151A21] border border-garmin-border rounded p-2.5">
+            <div class="font-semibold text-white mb-1">1. LT1 / LT2 怎么读？</div>
+            <p class="text-slate-400"><strong>LT1（有氧阈）</strong>：血乳酸刚开始抬升的功率，适合长途 Z2 底座训练；<strong>LT2（乳酸阈）</strong>：乳酸由稳态转向飙升的拐点，接近 1 小时阈值能力。</p>
+          </div>
+          <div class="bg-[#151A21] border border-garmin-border rounded p-2.5">
+            <div class="font-semibold text-white mb-1">2. VLamax 是什么？</div>
+            <p class="text-slate-400">反映「糖酵解产酸快慢」的估算指标。<strong>偏高</strong>（如冲刺手）：爆发强但长距离容易烧糖快；<strong>偏低</strong>（如长途爬坡手）：脂肪氧化更省糖、耐力更稳。</p>
+          </div>
+          <div class="bg-[#151A21] border border-garmin-border rounded p-2.5">
+            <div class="font-semibold text-white mb-1">3. 糖原撞墙模拟器</div>
+            <p class="text-slate-400">把「预计骑行时长/强度」和「每小时补碳量」放进模型里，直观演示肌糖原/肝糖原何时见底。<strong>提示：</strong>仅作教学演示（估算），实际补给方案以「补给计算」页为准。</p>
+          </div>
+        </div>
+      </details>
       <!-- Card 1: Dual-Track Lactate & Mader Metabolic Curve -->
       <div id="metabolic-lactate-card" class="card card-top-purple p-4 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">

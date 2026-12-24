@@ -6,6 +6,33 @@
 
     <!-- Subtab A: Long-term Plan Config -->
     <div id="planner-long-panel" class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- v0.1.9.6: Long-term Plan Archive & Key Import (ONLY in Long-term Plan subtab) -->
+      <details id="plan-archive-card" class="lg:col-span-12 card bg-[#0d131d] border border-sky-500/35 p-3.5 text-xs">
+        <summary class="cursor-pointer font-bold text-sky-300 select-none flex flex-wrap items-center justify-between gap-2">
+          <span>🗂️ 长期计划建档与密钥导入（本地档案 + Intervals 云端 NOTE 双通道）</span>
+          <span id="archive-count-badge" class="pill bg-slate-800 text-slate-300 border border-garmin-border font-mono">0 个档案</span>
+        </summary>
+        <div class="mt-3 space-y-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <input type="text" id="arch-label-input" placeholder="档案名称（可选，如 2026春季爬坡12周）" class="flex-1 min-w-[180px] px-2.5 py-1.5 text-xs">
+            <button type="button" id="btn-arch-save-local" class="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs transition">建档并生成密钥（本地）</button>
+            <button type="button" id="btn-arch-save-cloud" class="px-3 py-1.5 rounded bg-garmin-blue hover:bg-sky-600 text-white font-semibold text-xs transition">同步建档至 Intervals 云端</button>
+          </div>
+          <div id="arch-last-key-box" class="hidden bg-[#151A21] border border-emerald-500/40 rounded p-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div class="text-[11px] text-emerald-200">最新建档密钥：<strong id="arch-last-key" class="font-mono text-white tracking-wider"></strong> <span id="arch-last-key-note" class="text-slate-400"></span></div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="btn-arch-copy-key" class="px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-[11px] text-white">复制短密钥</button>
+              <button type="button" id="btn-arch-copy-token" class="px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-[11px] text-white">复制离线密钥串</button>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-garmin-border/60">
+            <input type="text" id="arch-import-key" placeholder="输入短密钥（如 CP7A3F9B）或粘贴离线密钥串 CP1:..." class="flex-1 min-w-[200px] px-2.5 py-1.5 text-xs font-mono">
+            <button type="button" id="btn-arch-import" class="px-3 py-1.5 rounded bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs transition">导入该版本计划</button>
+          </div>
+          <div id="arch-list" class="space-y-1.5"></div>
+        </div>
+      </details>
+
       <div class="lg:col-span-7 card card-top-blue p-5 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 class="text-base font-bold text-white">长期计划参数与可选约束</h3>
@@ -15,6 +42,7 @@
           <div>
             <label class="block text-xs text-slate-400 mb-1">计划起始周一</label>
             <input type="date" id="cfg-start-date" class="w-full px-2.5 py-1.5 text-sm font-mono">
+            <div id="cfg-start-date-hint" class="hidden text-[10px] text-sky-300/90 mt-0.5 font-mono"></div>
           </div>
           <div>
             <label class="block text-xs text-slate-400 mb-1">总周期（4–24 周）</label>
@@ -85,6 +113,10 @@
           <label class="flex items-center gap-2.5 text-sm text-slate-200 cursor-pointer sm:col-span-2">
             <input type="checkbox" id="cfg-gentle-deload" class="w-4 h-4 accent-sky-500">
             <span>温和减量模式（减量周同步降低高强密度与强度，适合高压力或恢复偏慢期）</span>
+          </label>
+          <label class="flex items-center gap-2.5 text-sm text-slate-200 cursor-pointer sm:col-span-2">
+            <input type="checkbox" id="cfg-nextwk-archery-win" class="w-4 h-4 accent-purple-500">
+            <span>生成次周时识别安全射箭窗口（避开高强/长骑与伤病期，标注可兼顾射箭的日期）</span>
           </label>
           <label class="flex items-center gap-2.5 text-sm text-slate-200 cursor-pointer sm:col-span-2">
             <input type="checkbox" id="cfg-race-taper" class="w-4 h-4 accent-emerald-500">

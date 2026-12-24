@@ -35,16 +35,19 @@ function summarizeWorkoutSegs(w, flt = STATE.planConfig.filters, mod = {}) {
   };
 }
 
-// v17.9: Strictly find the earliest scheduled workout AFTER afterDateStr across ALL plan weeks + remote events
-function findNextScheduledWorkout(afterDateStr) {
+// v17.9 + v0.1.9.6: Find the earliest scheduled workout AFTER afterDateStr (with optional maxDaysAfter window)
+function findNextScheduledWorkout(afterDateStr, maxDaysAfter = null) {
   if (!afterDateStr) return null;
   const refDate = String(afterDateStr).slice(0, 10);
+  const maxDate = (maxDaysAfter != null && Number.isFinite(Number(maxDaysAfter)) && Number(maxDaysAfter) > 0)
+    ? addDays(refDate, Number(maxDaysAfter))
+    : null;
   const flt = STATE.planConfig.filters;
   const candidates = [];
   if (STATE.plan && Array.isArray(STATE.plan.weeks)) {
     for (const wk of STATE.plan.weeks) {
       for (const d of (wk.days || [])) {
-        if (!d || !d.date || d.date <= refDate || d.skipped || !d.workoutId) continue;
+        if (!d || !d.date || d.date <= refDate || (maxDate && d.date > maxDate) || d.skipped || !d.workoutId) continue;
         const w = CATALOG_BY_ID[d.workoutId];
         if (!w) continue;
         const m = calcMetricsFromSegments(getEffectiveSegments(w, flt, d.mod || {}));
@@ -65,7 +68,7 @@ function findNextScheduledWorkout(afterDateStr) {
   }
   for (const ev of (STATE.remotePlannedEvents || [])) {
     const dt = (ev.start_date_local || '').slice(0, 10);
-    if (!dt || dt <= refDate) continue;
+    if (!dt || dt <= refDate || (maxDate && dt > maxDate)) continue;
     if (candidates.some(c => c.date === dt)) continue;
     const { workout } = resolveRemoteWorkoutToLocal(ev);
     candidates.push({
@@ -294,7 +297,7 @@ function buildActivityReviewContextPacket(a) {
   const actDate = (a.start_date_local || '').slice(0, 10);
   const isRecentAct = actDate >= addDays(todayStr, -1);
   const execSc = computeExecutionScore(a, STATE.plan, STATE.remotePlannedEvents);
-  const nextW = findNextScheduledWorkout(actDate);
+  const nextW = findNextScheduledWorkout(actDate, 7);
   const aroundWell = (STATE.wellness || []).filter(w => {
     const dt = String(w.date || w.id || '').slice(0, 10);
     return dt >= addDays(actDate, -3) && dt <= addDays(actDate, 1);

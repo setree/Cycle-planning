@@ -76,6 +76,7 @@
         </div>
         <span id="body-flag-hint" class="text-[11px] text-slate-400 ml-auto"></span>
         <button type="button" id="btn-injury-clear" class="hidden px-2 py-0.5 rounded border border-emerald-500/50 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-[11px] font-medium transition">已评估/恢复确认</button>
+        <button type="button" id="btn-injury-return-plan" class="px-2 py-0.5 rounded border border-sky-500/45 bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 text-[11px] font-medium transition">生成恢复课表</button>
       </div>
       <!-- Progressive disclosure secondary inline bar for joint/tendon/back injuries -->
       <div id="injury-detail-bar" class="hidden flex flex-col gap-2 mt-2 p-2.5 rounded-lg bg-[#0d131d] border border-amber-500/35 text-xs">
@@ -99,6 +100,23 @@
           </label>
         </div>
         <div id="injury-site-advice" class="text-[11px] text-amber-200/90 leading-relaxed"></div>
+      </div>
+      <!-- Rich guidance panel for doms / neck_up / neck_down + Intervals.icu illness/injury range sync (v0.1.9.6) -->
+      <div id="injury-status-info" class="hidden mt-2 p-2.5 rounded-lg bg-[#0d131d] border border-garmin-border text-xs space-y-1">
+        <div id="injury-status-title" class="font-semibold text-sky-300"></div>
+        <div id="injury-status-desc" class="text-[11px] text-slate-300 leading-relaxed"></div>
+      </div>
+      <div id="injury-sync-panel" class="hidden mt-2 p-2.5 rounded-lg bg-[#0d131d] border border-sky-500/30 text-xs flex flex-wrap items-center gap-2">
+        <span class="text-slate-400 font-medium shrink-0">同步病休/伤病至 Intervals.icu：</span>
+        <select id="inj-sync-cat" class="px-2 py-1 text-[11px] rounded">
+          <option value="SICK">病休 (SICK)</option>
+          <option value="INJURED">伤病 (INJURED)</option>
+        </select>
+        <input type="date" id="inj-sync-start" class="px-2 py-1 text-[11px] font-mono rounded">
+        <span class="text-slate-500">至</span>
+        <input type="date" id="inj-sync-end" class="px-2 py-1 text-[11px] font-mono rounded">
+        <button type="button" id="btn-injury-sync-icu" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-semibold transition">同步时间范围</button>
+        <span class="text-[10px] text-slate-500">含结束当日；写入后推送课表将自动跳过该区间</span>
       </div>
 
       <!-- Week Selector Strip -->

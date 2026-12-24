@@ -496,3 +496,275 @@ async function fetchSelectedStreams() {
   }
 }
 
+// ==================== v0.1.9.6: DUAL-CHANNEL LONG-TERM PLAN ARCHIVE & KEY IMPORT ====================
+function genArchiveKey() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = 'CP';
+  for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
+}
+
+function buildCompactPlanArchive(label, key) {
+  if (!STATE.plan || !Array.isArray(STATE.plan.weeks)) return null;
+  const k = String(key || genArchiveKey()).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  return {
+    v: 1,
+    key: k,
+    label: String(label || `${STATE.plan.startDate || ''} ${STATE.plan.weeks.length}周计划`).slice(0, 40),
+    createdAt: localDateStr(new Date()),
+    cfg: {
+      startDate: STATE.planConfig.startDate,
+      weeks: STATE.planConfig.weeks,
+      goalMode: STATE.planConfig.goalMode || 'build',
+      specialtyType: STATE.planConfig.specialtyType || 'climb',
+      seed: STATE.planConfig.seed || 1
+    },
+    plan: {
+      id: STATE.plan.id,
+      startDate: STATE.plan.startDate,
+      goalMode: STATE.plan.goalMode || STATE.planConfig.goalMode || 'build',
+      weeks: STATE.plan.weeks.map(w => ({
+        weekNum: w.weekNum,
+        startDate: w.startDate,
+        phase: w.phase,
+        isDeload: !!w.isDeload,
+        isTaper: !!w.isTaper,
+        isShock: !!w.isShock,
+        targetWkTss: w.targetWkTss,
+        days: (w.days || []).map(d => ({
+          date: d.date,
+          role: d.role,
+          workoutId: d.workoutId || null,
+          skipped: !!d.skipped,
+          mod: d.mod && Object.keys(d.mod).length ? d.mod : undefined
+        }))
+      }))
+    }
+  };
+}
+
+function encodeOfflinePlanToken(arch) {
+  const json = JSON.stringify(arch);
+  const bytes = new TextEncoder().encode(json);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return 'CP1:' + btoa(bin);
+}
+
+function decodeOfflinePlanToken(token) {
+  const raw = String(token || '').trim();
+  if (!raw.startsWith('CP1:')) return null;
+  const bin = atob(raw.slice(4));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const json = new TextDecoder().decode(bytes);
+  const obj = JSON.parse(json);
+  return (obj && obj.plan && Array.isArray(obj.plan.weeks)) ? obj : null;
+}
+
+function applyCompactPlanArchive(arch) {
+  if (!arch || !arch.plan || !Array.isArray(arch.plan.weeks)) return false;
+  if (arch.cfg && typeof arch.cfg === 'object') {
+    if (isValidIsoDate(arch.cfg.startDate)) STATE.planConfig.startDate = arch.cfg.startDate;
+    if (Number.isFinite(Number(arch.cfg.weeks))) STATE.planConfig.weeks = Math.max(4, Math.min(24, Number(arch.cfg.weeks)));
+    if (arch.cfg.goalMode) STATE.planConfig.goalMode = arch.cfg.goalMode;
+    if (arch.cfg.specialtyType) STATE.planConfig.specialtyType = arch.cfg.specialtyType;
+  }
+  const today = localDateStr(new Date());
+  STATE.plan = {
+    id: arch.plan.id || `arch_${arch.key || Date.now()}`,
+    startDate: arch.plan.startDate || STATE.planConfig.startDate,
+    goalMode: arch.plan.goalMode || STATE.planConfig.goalMode,
+    weeks: arch.plan.weeks.map(w => ({
+      weekNum: w.weekNum,
+      startDate: w.startDate,
+      phase: w.phase || 'BUILD',
+      isDeload: !!w.isDeload,
+      isTaper: !!w.isTaper,
+      isShock: !!w.isShock,
+      targetWkTss: Number(w.targetWkTss) || 0,
+      locked: false,
+      days: (w.days || []).map((d, idx) => ({
+        date: d.date,
+        dayIdx: idx,
+        past: isValidIsoDate(d.date) ? d.date < today : false,
+        role: d.role || 'REST',
+        workoutId: (d.workoutId && CATALOG_BY_ID[d.workoutId]) ? d.workoutId : null,
+        skipped: !!d.skipped,
+        mod: d.mod ? { ...d.mod } : {}
+      }))
+    }))
+  };
+  STATE.activeWeek = 1;
+  saveState();
+  renderAll();
+  return true;
+}
+
+function renderPlanArchiveCard() {
+  const list = Array.isArray(STATE.planArchives) ? STATE.planArchives : [];
+  const badge = document.getElementById('archive-count-badge');
+  if (badge) badge.textContent = `${list.length} 个档案`;
+  const box = document.getElementById('arch-list');
+  if (!box) return;
+  if (!list.length) {
+    box.innerHTML = '<div class="text-[11px] text-slate-500">暂无本地计划档案。生成计划后点击上方「建档并生成密钥」即可保存。</div>';
+    return;
+  }
+  box.innerHTML = list.slice(0, 8).map(a => `
+    <div class="flex flex-wrap items-center justify-between gap-2 bg-[#151A21] border border-garmin-border rounded px-2.5 py-1.5 text-[11px]">
+      <div class="min-w-0">
+        <span class="font-mono font-bold text-sky-300 mr-2">${esc(a.key)}</span>
+        <span class="text-slate-200">${esc(a.label || '未命名计划')}</span>
+        <span class="text-slate-500 ml-1.5">${esc(a.createdAt || '')} · ${a.plan?.weeks?.length || 0}周${a.cloudSynced ? ' · 云端已同步' : ''}</span>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" data-arch-load="${esc(a.key)}" class="px-2 py-0.5 rounded bg-emerald-600/80 hover:bg-emerald-500 text-white">载入</button>
+        <button type="button" data-arch-del="${esc(a.key)}" class="px-2 py-0.5 rounded bg-slate-700 hover:bg-rose-600 text-slate-300 hover:text-white">删除</button>
+      </div>
+    </div>`).join('');
+  box.querySelectorAll('[data-arch-load]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = (STATE.planArchives || []).find(x => x.key === btn.dataset.archLoad);
+      if (target && applyCompactPlanArchive(target)) {
+        toast(`已载入计划档案「${target.label}」（${target.key}）`, 'ok');
+      }
+    });
+  });
+  box.querySelectorAll('[data-arch-del]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      STATE.planArchives = (STATE.planArchives || []).filter(x => x.key !== btn.dataset.archDel);
+      saveState();
+      renderPlanArchiveCard();
+      toast('已删除该本地档案', 'ok');
+    });
+  });
+}
+
+let _lastArchivedObj = null;
+function initPlanArchiveEvents() {
+  const showLastKey = (arch, note) => {
+    _lastArchivedObj = arch;
+    const kb = document.getElementById('arch-last-key-box');
+    const kEl = document.getElementById('arch-last-key');
+    const nEl = document.getElementById('arch-last-key-note');
+    if (kb) kb.classList.remove('hidden');
+    if (kEl) kEl.textContent = arch.key;
+    if (nEl) nEl.textContent = note || '';
+  };
+  const btnLocal = document.getElementById('btn-arch-save-local');
+  if (btnLocal) {
+    btnLocal.addEventListener('click', () => {
+      if (!STATE.plan || !Array.isArray(STATE.plan.weeks)) { toast('请先生成训练计划后再建档', 'warn'); return; }
+      const label = document.getElementById('arch-label-input')?.value?.trim() || '';
+      const arch = buildCompactPlanArchive(label);
+      if (!Array.isArray(STATE.planArchives)) STATE.planArchives = [];
+      STATE.planArchives = [arch, ...STATE.planArchives.filter(x => x.key !== arch.key)].slice(0, 12);
+      saveState();
+      renderPlanArchiveCard();
+      showLastKey(arch, '（已存本地档案库）');
+      toast(`建档成功！密钥：${arch.key}`, 'ok');
+    });
+  }
+  const btnCloud = document.getElementById('btn-arch-save-cloud');
+  if (btnCloud) {
+    btnCloud.addEventListener('click', async () => {
+      if (!STATE.plan || !Array.isArray(STATE.plan.weeks)) { toast('请先生成训练计划后再建档', 'warn'); return; }
+      const id = STATE.settings.athleteId, apiKey = STATE.settings.apiKey;
+      if (!id || !apiKey) { toast('请先在「系统设置」配置 Intervals.icu 凭证', 'warn'); return; }
+      const label = document.getElementById('arch-label-input')?.value?.trim() || '';
+      const arch = buildCompactPlanArchive(label);
+      const token = encodeOfflinePlanToken(arch);
+      btnCloud.disabled = true;
+      try {
+        const dt = arch.plan.startDate && isValidIsoDate(arch.plan.startDate) ? arch.plan.startDate : localDateStr(new Date());
+        const res = await icuFetch(`/api/v1/athlete/${id}/events`, {
+          method: 'POST',
+          body: JSON.stringify({
+            category: 'NOTE',
+            start_date_local: `${dt}T00:00:00`,
+            name: `[CP-ARCH:${arch.key}] ${arch.label}`,
+            external_id: `cp_arch_${arch.key}`,
+            description: `${token}`
+          })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        arch.cloudSynced = true;
+        if (!Array.isArray(STATE.planArchives)) STATE.planArchives = [];
+        STATE.planArchives = [arch, ...STATE.planArchives.filter(x => x.key !== arch.key)].slice(0, 12);
+        saveState();
+        renderPlanArchiveCard();
+        showLastKey(arch, '（已同步至 Intervals.icu 云端 NOTE）');
+        toast(`云端建档成功！短密钥：${arch.key}`, 'ok');
+      } catch (err) {
+        toast(`云端建档失败：${err.message}`, 'err');
+      } finally {
+        btnCloud.disabled = false;
+      }
+    });
+  }
+  const btnCopyKey = document.getElementById('btn-arch-copy-key');
+  if (btnCopyKey) btnCopyKey.addEventListener('click', () => {
+    if (!_lastArchivedObj) return;
+    navigator.clipboard?.writeText(_lastArchivedObj.key).then(() => toast('已复制短密钥', 'ok')).catch(() => toast('复制失败，请手动选中复制', 'warn'));
+  });
+  const btnCopyTok = document.getElementById('btn-arch-copy-token');
+  if (btnCopyTok) btnCopyTok.addEventListener('click', () => {
+    if (!_lastArchivedObj) return;
+    navigator.clipboard?.writeText(encodeOfflinePlanToken(_lastArchivedObj)).then(() => toast('已复制离线密钥串（可跨设备粘贴导入）', 'ok')).catch(() => toast('复制失败，请手动保存', 'warn'));
+  });
+  const btnImp = document.getElementById('btn-arch-import');
+  if (btnImp) {
+    btnImp.addEventListener('click', async () => {
+      const raw = (document.getElementById('arch-import-key')?.value || '').trim();
+      if (!raw) { toast('请输入短密钥或粘贴 CP1:... 离线密钥串', 'warn'); return; }
+      if (raw.startsWith('CP1:')) {
+        try {
+          const arch = decodeOfflinePlanToken(raw);
+          if (!arch) throw new Error('密钥串格式无效');
+          applyCompactPlanArchive(arch);
+          toast(`已从离线密钥串导入计划「${arch.label || arch.key}」`, 'ok');
+        } catch (err) {
+          toast(`离线密钥串解析失败：${err.message}`, 'err');
+        }
+        return;
+      }
+      const key = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const localHit = (STATE.planArchives || []).find(x => String(x.key || '').toUpperCase() === key);
+      if (localHit) {
+        applyCompactPlanArchive(localHit);
+        toast(`已从本地档案库导入计划「${localHit.label}」（${key}）`, 'ok');
+        return;
+      }
+      const id = STATE.settings.athleteId, apiKey = STATE.settings.apiKey;
+      if (!id || !apiKey) { toast(`本地未找到密钥 ${key}；如需从云端检索，请先配置 Intervals.icu 凭证`, 'warn'); return; }
+      btnImp.disabled = true;
+      try {
+        const oldest = addDays(localDateStr(new Date()), -365);
+        const newest = addDays(localDateStr(new Date()), 180);
+        const res = await icuFetch(`/api/v1/athlete/${id}/events?oldest=${oldest}&newest=${newest}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const evs = await res.json();
+        const hit = (evs || []).find(e =>
+          String(e.category || '').toUpperCase() === 'NOTE' &&
+          (String(e.external_id || '').toUpperCase() === `CP_ARCH_${key}` || String(e.name || '').toUpperCase().includes(`[CP-ARCH:${key}]`))
+        );
+        if (!hit || !hit.description) { toast(`云端未找到密钥 ${key} 对应的计划档案`, 'warn'); return; }
+        const arch = decodeOfflinePlanToken(String(hit.description).trim());
+        if (!arch) throw new Error('云端档案内容损坏');
+        if (!Array.isArray(STATE.planArchives)) STATE.planArchives = [];
+        arch.cloudSynced = true;
+        STATE.planArchives = [arch, ...STATE.planArchives.filter(x => x.key !== arch.key)].slice(0, 12);
+        applyCompactPlanArchive(arch);
+        renderPlanArchiveCard();
+        toast(`已从 Intervals.icu 云端导入计划「${arch.label}」（${key}）`, 'ok');
+      } catch (err) {
+        toast(`云端检索失败：${err.message}`, 'err');
+      } finally {
+        btnImp.disabled = false;
+      }
+    });
+  }
+  renderPlanArchiveCard();
+}
+

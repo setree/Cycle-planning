@@ -208,14 +208,16 @@
           </div>
         </div>
 
-        <!-- Card B: 3-Category x 5-Slot Custom Supplement Inventory -->
-        <div class="card card-top-purple p-3 lg:p-4 space-y-3">
-          <div class="flex items-center justify-between border-b border-[#262E3A] pb-2">
+        <!-- Card B: Standalone Custom Supplement Inventory Mini-Module (v0.1.9.6: collapsed by default, shared by all 3 modes) -->
+        <details id="fuel-inv-module" class="card card-top-purple p-3 lg:p-4">
+          <summary class="cursor-pointer select-none flex flex-wrap items-center justify-between gap-2">
             <div class="min-w-0">
-              <h3 class="text-sm font-bold text-[#F3F4F6]">自定义补给品营养成分（3 大类 · 5 槽位）</h3>
-              <p class="text-[11px] text-[#8B949E]">选择常见品类自动填入参考值，亦可直接修改为你手头品牌的包装数值（自动保存）</p>
+              <h3 class="text-sm font-bold text-[#F3F4F6]">我的补给库（独立模块 · 三模式通用）</h3>
+              <p id="fuel-inv-summary" class="text-[11px] text-[#8B949E] mt-0.5 font-mono">点击展开编辑 3 大类 · 5 槽位自定义补给品营养成分</p>
             </div>
-          </div>
+            <span class="px-2 py-0.5 rounded bg-[#1E252F] border border-[#262E3A] text-[11px] text-[#00A8E8] font-semibold shrink-0">展开/收起</span>
+          </summary>
+          <div class="space-y-3 mt-3 pt-3 border-t border-[#262E3A]">
 
           <!-- Slot 1: Main Gel -->
           <div class="bg-[#0B0E11] border border-[#262E3A] rounded p-2.5 space-y-2">
@@ -308,11 +310,23 @@
               <div class="min-w-0"><label class="text-[#8B949E]">钠 (mg/份)</label><input type="number" id="fuel-solid-na" min="0" max="500" class="w-full px-2 py-1 mt-0.5 text-xs font-mono"></div>
             </div>
           </div>
-        </div>
+          </div>
+        </details>
       </div>
 
       <!-- Right Column: KPIs, Guardrails, Packing List, Timeline, Post-Ride Recovery (7 cols) -->
       <div class="lg:col-span-7 space-y-3 min-w-0">
+        <!-- v0.1.9.6: Simple AI One-Click Fueling Planner (hidden when LLM disabled) -->
+        <div id="fuel-ai-bar" class="hidden card bg-[#0B0E11] border border-[#007CC3] p-3 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="text-xs text-[#F3F4F6]">
+              <strong class="text-[#00A8E8]">AI 简单规划模式</strong>
+              <span class="text-[#8B949E] ml-1">读取「我的补给库」与当前场景参数，一键生成个性化补给方案</span>
+            </div>
+            <button type="button" id="btn-fuel-ai-plan" class="gc-tap px-3 py-1.5 rounded bg-[#007CC3] hover:bg-[#0095E8] text-xs font-semibold text-white transition">AI 一键生成补给方案</button>
+          </div>
+          <div id="fuel-ai-result" class="hidden text-xs text-[#F3F4F6] leading-relaxed pt-2 border-t border-[#262E3A]"></div>
+        </div>
         <!-- KPI Summary Strip -->
         <div id="fuel-kpi-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
 

@@ -3,7 +3,7 @@ const WORKOUT_CATALOG = __CATALOG_JSON__;
 const CATALOG_BY_ID = Object.fromEntries(WORKOUT_CATALOG.map(w => [w.id, w]));
 
 // ==================== 2. PERSISTENT STATE (AUTO-SAVE) ====================
-const APP_VERSION = 'v0.1.9.5';
+const APP_VERSION = 'v0.1.9.6';
 const isRideType = t => /Ride$/i.test(String(t || ''));
 const zoneSec = z => { const v = (typeof z === 'number') ? z : (z && z.secs != null ? z.secs : 0); return (Number.isFinite(Number(v)) && Number(v) > 0) ? Number(v) : 0; };
 const hasOwnKey = (obj, k) => !!(obj && typeof k === 'string' && Object.prototype.hasOwnProperty.call(obj, k));
@@ -41,37 +41,70 @@ function sanitizeLactateTests(arr) {
   return out;
 }
 
-// v0.1.9.2: High-frequency cycling injury sites & 3-tier evaluation
+// v0.1.9.2 + v0.1.9.6: High-frequency cycling injury sites & rich unified guidance
 const INJURY_SITE_META = {
   knee_ant: {
     label: '膝前痛',
-    avoid: '禁重齿低踏频、深蹲/大坡硬踩',
-    fit: '保持 85–95rpm；排查座垫偏低/偏前、锁片过靠前'
+    cause: '常见于股四头肌过度牵拉髌腱、突增爬坡量或重齿比发力',
+    avoid: '禁重齿低踏频、深蹲/大坡硬踩与高功率间歇',
+    fit: '保持 85–95rpm；排查座垫偏低/偏前、锁片过靠前',
+    redFlagGuide: '若出现膝盖明显肿胀、卡锁/打软腿、上下楼锐痛或静息痛，请停练就医',
+    watch: '观察 48–72h；热身 15 分钟内疼痛不退或加重立即终止骑行'
   },
   knee_lat: {
     label: '膝外侧',
-    avoid: '禁高强度长爬坡、外八/内扣硬顶',
-    fit: '排查座垫偏高、锁片角度/Q-Factor 与髂胫束紧张'
+    cause: '常见于髂胫束摩擦、髋外展肌群无力或长下坡/长里程叠加',
+    avoid: '禁高强度长爬坡、外八/内扣硬顶与单次过长耐力骑',
+    fit: '排查座垫偏高、锁片角度/Q-Factor 与髂胫束/臀中肌紧张',
+    redFlagGuide: '若外侧压痛扩散、出现弹响伴剧痛或步行即痛，请停练评估',
+    watch: '建议冰敷+泡沫轴滚臀外侧（避开骨突），48h 无缓解转休息'
   },
   lower_back: {
     label: '下背/腰',
+    cause: '常见于骨盆后倾、核心抗伸展不足或把位落差过大',
     avoid: '禁气动低把、长时摇车、大阻力爬坡',
-    fit: '抬高把位减少落差；排查把立过长/座垫仰角与核心稳定'
+    fit: '抬高把位减少落差；排查把立过长/座垫仰角与核心稳定',
+    redFlagGuide: '若伴臀部/下肢放射麻木、刺痛或咳嗽打喷嚏加重，立即就医',
+    watch: '骑行间歇站立伸展腰椎，若 24h 后晨僵加重请降级休整'
   },
   neck_shoulder: {
     label: '颈肩/上背',
-    avoid: '禁长时间趴握下把；同步提醒射箭减量',
-    fit: '抬高把位/缩短 Reach；检查头盔重与肩胛上提习惯'
+    cause: '常见于耸肩握把、把距过长，或叠加上肢/射箭等长负荷',
+    avoid: '禁长时间趴握下把；同步提醒射箭/上肢力量减量',
+    fit: '抬高把位/缩短 Reach；检查头盔重量与肩胛下沉习惯',
+    redFlagGuide: '若伴手臂放射麻木、握力下降或眩晕头痛，请立即停练就医',
+    watch: '每 20 分钟做耸肩放松与胸椎伸展，48h 未缓解排查姿态'
   },
   achilles_foot: {
     label: '跟腱/足底',
-    avoid: '禁爬坡、摇车、冲刺',
-    fit: '排查锁片偏前/座垫过高与硬底鞋足弓支撑'
+    cause: '常见于锁片过度靠前、踮脚踩踏或小腿三头肌离心负荷过高',
+    avoid: '禁爬坡、摇车、冲刺与高踏频踮脚发力',
+    fit: '排查锁片后移 3–5mm、座垫是否过高及硬底鞋足弓支撑',
+    redFlagGuide: '若出现跟腱晨起剧痛、局部红肿增粗或压痛明显，谨防肌腱炎加重',
+    watch: '避免强力拉伸急性痛点，可先做轻柔小腿放松并观察 72h'
   },
   other: {
     label: '其他/坐骨/手腕',
-    avoid: '避免诱发疼痛的握把/坐姿与高强发力',
-    fit: '排查座垫宽窄角度、手腕折角与骑行姿势压力分布'
+    cause: '常见于座垫压迫分布不均、手腕过伸承重或新器材适应期',
+    avoid: '避免诱发疼痛的握把/坐姿与高强发力，及时调整接触点压力',
+    fit: '排查座垫宽窄/倾角、车把胶带缓冲与手腕中立折角',
+    redFlagGuide: '若出现会阴/手指持续麻木、皮肤破溃感染或剧烈压痛，立即停练',
+    watch: '检查骑行裤衬垫与姿势分布，若连续 2 次骑行复发请做 Fit 排查'
+  }
+};
+
+const BODY_FLAG_DETAIL = {
+  doms: {
+    title: '轻度肌肉酸痛（DOMS）',
+    desc: '常见于力量/爬坡/间歇后 24–48h。建议充分热身 15–20 分钟、保持高踏频（85–95rpm），优先 Z1/Z2 主动恢复；若热身后酸痛不减反增或伴单侧锐痛，请切换为「关节·肌腱·腰背痛」记录。'
+  },
+  neck_up: {
+    title: '颈部以上轻症（鼻塞/轻微咽痛/喷嚏）',
+    desc: '可做「颈部测试」：无发烧、无胸闷气短且无全身乏力时，仅限轻松 Z1/Z2（≤45–60 分钟、心率低于 LT1），严禁高强与冷风受凉；补足水分与睡眠，若症状下移至胸口/发热请立即切换「颈下/发烧」。'
+  },
+  neck_down: {
+    title: '医学红线（颈下症状 / 发烧 / 胸闷 / 全身乏力）',
+    desc: '严禁任何训练，以防心肌炎或感染加重！建议充分休息、补水退热并密切监测静息心率（若较平时升高 ≥10bpm 持续休息），必要时及时就医。此状态启用「粘性红灯」保护（刷新不丢失），待症状完全消失并恢复正常体温 24–48h 后，点击右侧「已评估/恢复确认」即可解锁并触发渐进返训建议。'
   }
 };
 
@@ -155,15 +188,19 @@ function recordInjuryLog(entry) {
 
 function clearInjuryRedFlags(todayStr) {
   const tStr = (typeof todayStr === 'string' && isValidIsoDate(todayStr.slice(0, 10))) ? todayStr.slice(0, 10) : localDateStr(new Date());
+  let prevCode = (STATE.bodyStatus && STATE.bodyStatus.code) ? STATE.bodyStatus.code : 'ok';
+  let prevSite = (STATE.bodyStatus && STATE.bodyStatus.site) ? STATE.bodyStatus.site : null;
   if (Array.isArray(STATE.injuryLog)) {
     for (const x of STATE.injuryLog) {
       if (!x || typeof x.date !== 'string') continue;
       const d = x.date.slice(0, 10);
       if (isValidIsoDate(d) && d <= tStr && x.cleared !== true) {
+        if (prevCode === 'ok' || !prevCode) { prevCode = x.code; prevSite = x.site || null; }
         x.cleared = true;
       }
     }
   }
+  STATE.lastInjuryCleared = { date: tStr, code: prevCode, site: prevSite };
   STATE.bodyStatus = { code: 'ok', date: tStr };
 }
 
@@ -229,7 +266,7 @@ function evaluateInjuryStatus(bodyStatus, injuryLog, todayStr) {
     const site = (typeof bs.site === 'string' && hasOwnKey(INJURY_SITE_META, bs.site)) ? bs.site : 'other';
     const meta = INJURY_SITE_META[site];
     const chronic = getInjuryChronicStatus(injuryLog, site, todayStr);
-    const siteHint = `${meta.label}：${meta.avoid}；Fit 排查：${meta.fit}。`;
+    const siteHint = `${meta.label}：诱因——${meta.cause}；禁忌——${meta.avoid}；Fit 排查——${meta.fit}；观察——${meta.watch}；就医指征——${meta.redFlagGuide}。`;
     if ((vas != null && vas >= 6) || redFlags || chronic.isChronic) {
       const why = [
         vas != null && vas >= 6 ? `重度疼痛 (VAS ${vas})` : '',
@@ -294,4 +331,136 @@ function evaluateInjuryStatus(bodyStatus, injuryLog, todayStr) {
     return { code, level: 'green', site: null, vas: null, redFlags: false, isChronic: false, consecutiveDays: 0, recurrences14d: 0, stickyRed: false, restriction: 'monitor', advice: '肌肉轻度酸痛：充分热身，关注后程体感。', label: '轻度酸痛' };
   }
   return { code: 'ok', level: 'none', site: null, vas: null, redFlags: false, isChronic: false, consecutiveDays: 0, recurrences14d: 0, stickyRed: false, restriction: 'none', advice: '身体信号正常，按计划执行。', label: '状态正常' };
+}
+
+// ==================== v0.1.9.6: POST-INJURY / POST-ILLNESS RETURN-TO-TRAINING PLANNER ====================
+const RETURN_RAMP_MATRIX = {
+  illness: {
+    '1_3': [{ min: 30, max: 45, role: 'REC', tag: 'Z1 唤醒' }, { min: 45, max: 60, role: 'LOW', tag: '轻松 Z2' }],
+    '4_7': [{ min: 30, max: 45, role: 'REC', tag: 'Z1 唤醒' }, { min: 45, max: 60, role: 'LOW', tag: '轻松 Z2' }, { min: 60, max: 75, role: 'LOW', tag: '常规 Z2' }],
+    '8_plus': [
+      { min: 25, max: 35, role: 'REC', tag: 'Z1 轻唤醒' },
+      { min: 35, max: 45, role: 'REC', tag: 'Z1/Z2 过渡' },
+      { min: 45, max: 55, role: 'LOW', tag: '轻松 Z2' },
+      { min: 55, max: 65, role: 'LOW', tag: '稳态 Z2' },
+      { min: 65, max: 75, role: 'LOW', tag: '有氧耐力 Z2' }
+    ]
+  },
+  injury: {
+    '1_3': [{ min: 30, max: 45, role: 'REC', tag: '高踏频轻踩' }, { min: 45, max: 60, role: 'LOW', tag: '轻松 Z2 观察' }],
+    '4_7': [{ min: 30, max: 45, role: 'REC', tag: 'Z1 轻踩' }, { min: 45, max: 60, role: 'LOW', tag: '轻松 Z2 观察' }, { min: 60, max: 75, role: 'LOW', tag: '常规 Z2 巩固' }],
+    '8_plus': [
+      { min: 25, max: 35, role: 'REC', tag: 'Z1 回归测试' },
+      { min: 40, max: 50, role: 'REC', tag: 'Z1/Z2 轻稳态' },
+      { min: 55, max: 65, role: 'LOW', tag: '稳态 Z2 观察' },
+      { min: 65, max: 75, role: 'LOW', tag: '有氧 Z2 巩固' }
+    ]
+  }
+};
+
+function getReturnPassGate(type, site) {
+  if (type === 'illness') {
+    return '病后放行标准（每堂课后 + 次日晨起核验）：无发烧/胸闷/心悸，晨起静息心率回到基线 ±5 bpm 以内，主观疲劳正常，方可进入下一阶梯或恢复高强课。';
+  }
+  const siteLbl = (site && INJURY_SITE_META[site]) ? INJURY_SITE_META[site].label : '伤痛部位';
+  return `伤后放行标准（${siteLbl} · 每堂课后 + 次日晨起核验）：热身及骑行全程痛感 VAS ≤ 2，无肿胀/卡锁/放射麻木，次日晨起无明显僵痛加重，方可推进下一阶梯；若加重立即停练并回退记录。`;
+}
+
+function getReturnToTrainingSteps({ type = 'illness', daysOff = '4_7', site = 'other', filters = null } = {}) {
+  const normType = type === 'injury' ? 'injury' : 'illness';
+  const normDays = (daysOff === '1_3' || daysOff === '8_plus') ? daysOff : '4_7';
+  const spec = RETURN_RAMP_MATRIX[normType][normDays];
+  const rawPool = (typeof getFilteredPool === 'function' ? getFilteredPool(filters || STATE.planConfig.filters) : WORKOUT_CATALOG)
+    .filter(w => w && w.int === 'LOW');
+  const sensitiveSites = new Set(['knee_ant', 'knee_lat', 'lower_back', 'achilles_foot']);
+  const avoidRe = /climb|爬坡|sprint|冲刺|torque|force|低踏频|扭矩|sfr/i;
+  const safePool = (normType === 'injury' && sensitiveSites.has(site))
+    ? rawPool.filter(w => !avoidRe.test(`${w.id || ''} ${w.n || ''} ${w.cat || ''}`))
+    : rawPool;
+  const pool = safePool.length ? safePool : rawPool;
+  const sorted = [...pool].sort((a, b) => (a.realDm || a.dm) - (b.realDm || b.dm));
+  const used = new Set();
+  return spec.map((st, idx) => {
+    const mid = (st.min + st.max) / 2;
+    const exact = sorted.find(w => !used.has(w.id) && (w.realDm || w.dm) >= st.min && (w.realDm || w.dm) <= st.max);
+    const closest = exact
+      || [...sorted].sort((a, b) => Math.abs((a.realDm || a.dm) - mid) - Math.abs((b.realDm || b.dm) - mid)).find(w => !used.has(w.id))
+      || (idx === 0 && CATALOG_BY_ID['RECOVERY_45'] ? CATALOG_BY_ID['RECOVERY_45'] : sorted[0]);
+    if (closest) used.add(closest.id);
+    return { step: idx + 1, ...st, workout: closest || null };
+  });
+}
+
+function buildReturnRampPreview({ type = 'illness', daysOff = '4_7', site = 'other', startDate = null } = {}) {
+  const normType = type === 'injury' ? 'injury' : 'illness';
+  const normDays = (daysOff === '1_3' || daysOff === '8_plus') ? daysOff : '4_7';
+  const normSite = (normType === 'injury' && hasOwnKey(INJURY_SITE_META, site)) ? site : (normType === 'injury' ? 'other' : null);
+  const today = localDateStr(new Date());
+  const minDt = (startDate && isValidIsoDate(startDate) && startDate >= today) ? startDate : today;
+  const steps = getReturnToTrainingSteps({ type: normType, daysOff: normDays, site: normSite, filters: STATE.planConfig.filters });
+  const targets = [];
+  const skippedLocked = [];
+  if (STATE.plan && Array.isArray(STATE.plan.weeks)) {
+    for (const wk of STATE.plan.weeks) {
+      for (const d of (wk.days || [])) {
+        if (targets.length >= steps.length) break;
+        if (!d || d.past || !d.date || d.date < minDt) continue;
+        if (!d.workoutId || d.skipped) continue;
+        if (wk.locked) {
+          skippedLocked.push(d.date);
+          continue;
+        }
+        const st = steps[targets.length];
+        if (!st || !st.workout) continue;
+        targets.push({
+          weekNum: wk.weekNum,
+          dayIdx: d.dayIdx,
+          date: d.date,
+          oldWorkoutId: d.workoutId,
+          oldRole: d.role,
+          oldMod: d.mod ? { ...d.mod } : {},
+          newWorkout: st.workout,
+          newRole: st.role,
+          tag: st.tag,
+          step: st.step
+        });
+      }
+      if (targets.length >= steps.length) break;
+    }
+  }
+  return {
+    type: normType,
+    daysOff: normDays,
+    site: normSite,
+    siteMeta: normSite ? INJURY_SITE_META[normSite] : null,
+    passGate: getReturnPassGate(normType, normSite),
+    steps,
+    targets,
+    skippedLocked
+  };
+}
+
+function applyReturnRampPlan(preview) {
+  if (!preview || !Array.isArray(preview.targets) || !preview.targets.length || !STATE.plan) return 0;
+  const snapWks = new Set();
+  let count = 0;
+  for (const t of preview.targets) {
+    const wk = STATE.plan.weeks.find(w => w.weekNum === t.weekNum);
+    if (!wk || wk.locked) continue;
+    const d = (wk.days || []).find(x => x.date === t.date);
+    if (!d || d.past) continue;
+    if (!snapWks.has(wk.weekNum)) { pushUndoSnapshot(wk); snapWks.add(wk.weekNum); }
+    d.workoutId = t.newWorkout.id;
+    d.role = t.newRole;
+    d.mod = {};
+    d.redFlagSkipped = false;
+    d._returnRamp = { type: preview.type, daysOff: preview.daysOff, site: preview.site, step: t.step, total: preview.targets.length };
+    count++;
+  }
+  if (count) {
+    STATE.dismissedProposals = [...new Set([...(STATE.dismissedProposals || []), ...(STATE.lastInjuryCleared ? [`injury_return_ramp_${STATE.plan.id}_${STATE.lastInjuryCleared.date}`] : [])])];
+    saveState();
+    renderAll();
+  }
+  return count;
 }

@@ -87,4 +87,5 @@ window.runSelfTest = function() {
 // Init (never auto-generate plan on fresh load; restore saved plan/credentials from localStorage only)
 loadState();
 bindFuelingEvents();
+if (typeof initPlanArchiveEvents === 'function') initPlanArchiveEvents();
 renderAll();

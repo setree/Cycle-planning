@@ -51,6 +51,7 @@
   input[type="number"], input[type="text"], input[type="password"], input[type="date"], select, textarea {
     background: var(--gc-bg); border: 1px solid var(--gc-border); color: var(--gc-text); border-radius: 4px; box-shadow: none;
   }
+  input[type="date"] { color-scheme: dark; }
   input:focus, select:focus, textarea:focus { outline: none; border-color: var(--gc-blue); box-shadow: none; }
   .pill { font-size: 11px; padding: 2px 7px; border-radius: 4px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
   /* O1: Comprehensive offline fallback CSS when Tailwind CDN is unreachable (no !important on .hidden) */
