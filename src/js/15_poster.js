@@ -737,6 +737,7 @@ if (btnImpBk && inpImpBk) {
           limits: { ...defaultState().planConfig.limits, ...((parsed.planConfig || {}).limits || {}) }
         },
         fuelingConfig: mergeFuelingConfig(parsed.fuelingConfig),
+        fuelingPantry: sanitizeFuelingPantry(parsed.fuelingPantry),
         hrCurveCache: {
           ...defaultState().hrCurveCache,
           ...(parsed.hrCurveCache && typeof parsed.hrCurveCache === 'object' ? parsed.hrCurveCache : {}),
@@ -750,6 +751,24 @@ if (btnImpBk && inpImpBk) {
           ...(parsed.durabilitySim && typeof parsed.durabilitySim === 'object' ? parsed.durabilitySim : {})
         }
       };
+      // v0.1.9.8 S1: Sanitize imported plan weeks/days/mod/_returnRamp/phase
+      if (STATE.plan && Array.isArray(STATE.plan.weeks)) {
+        const cleanDayMeta = d => {
+          if (!d || typeof d !== 'object') return;
+          d.mod = typeof sanitizeDayMod === 'function' ? sanitizeDayMod(d.mod) : {};
+          if (d._returnRamp != null) {
+            const cleanRamp = typeof sanitizeReturnRampMeta === 'function' ? sanitizeReturnRampMeta(d._returnRamp) : null;
+            if (cleanRamp) d._returnRamp = cleanRamp;
+            else delete d._returnRamp;
+          }
+        };
+        STATE.plan.weeks.forEach(wk => {
+          if (!wk || typeof wk !== 'object') return;
+          if (typeof sanitizeArchivePhase === 'function') wk.phase = sanitizeArchivePhase(wk.phase);
+          if (Array.isArray(wk.days)) wk.days.forEach(cleanDayMeta);
+          if (Array.isArray(wk.originalDays)) wk.originalDays.forEach(cleanDayMeta);
+        });
+      }
       if (STATE.remoteWorkoutStubs && typeof STATE.remoteWorkoutStubs === 'object') {
         Object.values(STATE.remoteWorkoutStubs).forEach(st => {
           if (st && st.id && !CATALOG_BY_ID[st.id]) { CATALOG_BY_ID[st.id] = st; addedStubIds.push(st.id); }

@@ -73,6 +73,9 @@ const ctx = {
   Set,
   Error,
   AbortController,
+  TextEncoder,
+  TextDecoder,
+  Uint8Array,
   parseInt,
   parseFloat,
   isNaN,
@@ -3307,8 +3310,9 @@ const v0197Check = vm.runInContext(`(() => {
     const pCorrupt = sanitizeFuelingPantry([null, 'bad', { id: 'x<1>', name: '<b>Gel</b>', category: 'gel', carb: 25, sodium: 50, caff: 0, stock: 5, price: 10 }]);
     const pValid = defaultFuelingPantry();
     const fPlanZ5 = calcFuelingPlan(mergeFuelingConfig({ mode: 'indoor', indoorDurMin: 120, indoorZone: 'Z5+', indoorHeat: 'cool_fan', mealGap: '1_2h' }), 68, 220);
-    const fPlanFast = calcFuelingPlan(mergeFuelingConfig({ mode: 'indoor', indoorDurMin: 360, indoorZone: 'Z4', indoorHeat: 'cool_fan', mealGap: 'gt3h', indoorCaffEnabled: true }), 68, 220);
-    const fastGelTimes = (fPlanFast.timeline || []).filter(e => e.type === 'gel' || e.type === 'caff_gel').map(e => Number(e.min));
+    const fPlanFast = calcFuelingPlan(mergeFuelingConfig({ mode: 'indoor', indoorDurMin: 360, indoorZone: 'Z4', indoorHeat: 'cool_fan', mealGap: '>3h_fasted', indoorCaffEnabled: true }), 68, 220);
+    const fastGelEvents = (fPlanFast.timeline || []).filter(e => e.tag === '能量胶' || e.tag === '咖啡因');
+    const fastGelTimes = fastGelEvents.map(e => Number(e.min));
     let fastMinGap = Infinity;
     for (let i = 1; i < fastGelTimes.length; i++) {
       fastMinGap = Math.min(fastMinGap, fastGelTimes[i] - fastGelTimes[i - 1]);
@@ -3320,7 +3324,7 @@ const v0197Check = vm.runInContext(`(() => {
     const vCarbCap = validateAiFuelingProposal({ items: [{ skuId: 'sku_gel_main', qty: 6, slotMin: 15 }, { skuId: 'sku_gel_main', qty: 0, slotMin: 60 }] }, { ...fPlanZ5, durationMin: 60 }, [{ id: 'sku_gel_main', name: 'BigGel', category: 'gel', carb: 25, sodium: 50, caff: 0, dual: false, stock: 20, price: 10 }]);
     const vCaffMax = validateAiFuelingProposal({ items: [{ skuId: 'sku_gel_caff', qty: 4, slotMin: 30 }] }, { ...fPlanZ5, maxSafeCaffMg: 200 }, [{ id: 'sku_gel_caff', name: 'CaffGel', category: 'caff_gel', carb: 20, sodium: 50, caff: 75, dual: false, stock: 10, price: 10 }]);
     const vUnknown = validateAiFuelingProposal({ items: [{ skuId: 'does_not_exist', qty: 1, slotMin: 30 }] }, fPlanZ5, pValid);
-    const vGood = validateAiFuelingProposal({ items: [{ skuId: 'sku_gel_main', qty: 1, slotMin: 30 }, { skuId: 'sku_gel_main', qty: 1, slotMin: 60 }] }, fPlanZ5, pValid);
+    const vGood = validateAiFuelingProposal({ items: [{ skuId: 'sku_gel_main', qty: 1, slotMin: 20 }, { skuId: 'sku_gel_main', qty: 1, slotMin: 45 }] }, { ...fPlanZ5, durationMin: 90, zone: 'Z2', totalCarbTarget: 55 }, pValid);
 
     // Sodium warning on carb > 0 bottle must NOT suggest dropping carbs without gel compensation
     const fHighNaCarb = calcFuelingPlan(mergeFuelingConfig({
@@ -3365,6 +3369,7 @@ const v0197Check = vm.runInContext(`(() => {
       undoCleared: Object.keys(STATE.undoByWeek || {}).length === 0,
       pEmptyLen: pEmpty.length,
       pCorruptId: pCorrupt[0].id,
+      fastGelCount: fastGelEvents.length,
       fastMinGap,
       violations: {
         solidZ5: vSolidZ5.violations.map(v => v.code),
@@ -3392,10 +3397,10 @@ const appCss97 = fs.readFileSync(path.resolve(__dirname, '../src/styles/app.css'
 const allJsDir97 = path.resolve(__dirname, '../src/js');
 const allJsText97 = fs.readdirSync(allJsDir97).filter(f => f.endsWith('.js')).map(f => fs.readFileSync(path.join(allJsDir97, f), 'utf-8')).join('\n');
 
-assert.equal(vm.runInContext('APP_VERSION', ctx), 'v0.1.9.7', 'APP_VERSION must be v0.1.9.7');
-assert.ok(shellNavHtml97.includes('v0.1.9.7'), 'shell_nav.html must contain v0.1.9.7');
-assert.ok(readmeMd97.includes('v0.1.9.7'), 'README.md must contain v0.1.9.7');
-assert.ok(agentsMd97.includes('v0.1.9.7'), 'AGENTS.md must contain v0.1.9.7');
+assert.equal(vm.runInContext('APP_VERSION', ctx), 'v0.1.9.8', 'APP_VERSION must be v0.1.9.8');
+assert.ok(shellNavHtml97.includes('v0.1.9.8'), 'shell_nav.html must contain v0.1.9.8');
+assert.ok(readmeMd97.includes('v0.1.9.8'), 'README.md must contain v0.1.9.8');
+assert.ok(agentsMd97.includes('v0.1.9.8'), 'AGENTS.md must contain v0.1.9.8');
 
 // P0-A assertions
 assert.equal(v0197Check.ill8Mono, true, `illness/8_plus ramp must be monotonically non-decreasing: ${JSON.stringify(v0197Check.ill8Metrics)}`);
@@ -3454,6 +3459,7 @@ assert.ok(v0197Check.violations.carbCap.includes('CARB_OVER_CAP'), `Expected CAR
 assert.ok(v0197Check.violations.caffMax.includes('CAFF_OVER_LIMIT'), `Expected CAFF_OVER_LIMIT, got ${v0197Check.violations.caffMax}`);
 assert.ok(v0197Check.violations.unknown.includes('UNKNOWN_SKU'), `Expected UNKNOWN_SKU, got ${v0197Check.violations.unknown}`);
 assert.equal(v0197Check.violations.goodOk, true, 'Valid low-risk AI fueling proposal must pass');
+assert.ok(v0197Check.fastGelCount >= 2, `Expected >=2 gel/caff-gel events in 360m >3h_fasted Z4 plan, got ${v0197Check.fastGelCount}`);
 assert.ok(v0197Check.fastMinGap >= 15, `No-breakfast 360m Z4 fasted caff gel min gap must be >= 15m, got ${v0197Check.fastMinGap}`);
 assert.equal(v0197Check.finiteRatios, true, 'calcFuelingPlan must return finite exoDualRatio and carbCapPerHr');
 for (const nw of v0197Check.naWarns) {
@@ -3466,6 +3472,345 @@ assert.equal(/Garmin Edge|Tacx|NEO 2T/.test(html), false, 'Banned hardware strin
 assert.equal(/\.hidden\s*\{[^}]*!important/.test(appCss97), false, '.hidden must not use !important');
 assert.equal(/\.hidden\.[a-zA-Z0-9_-]+/.test(appCss97), false, 'No compound .hidden.* selectors allowed in app.css');
 
-console.log(`✓ [32/32] v0.1.9.7 Batch 1+2 passed (monoRamp, stepGating, chronic14d, CP1 XSS/atomic, Pantry/AI-fueling, fastGap=${v0197Check.fastMinGap}m, sec/css ok)`);
+console.log(`✓ [32/32] v0.1.9.7 Batch 1+2 passed (monoRamp, stepGating, chronic14d, CP1 XSS/atomic, Pantry/AI-fueling, fastGel=${v0197Check.fastGelCount}, fastGap=${v0197Check.fastMinGap}m, sec/css ok)`);
+
+// ==================== 33. v0.1.9.8 Security / Return-Ramp / AI-Fueling / Scheduler-Edge ====================
+const v0198Check = vm.runInContext(`(() => {
+  const backup = JSON.parse(JSON.stringify(STATE));
+  try {
+    const todayStr = localDateStr(new Date());
+    const thisMon = mondayOfDateStr(todayStr);
+
+    // 33.1 sanitizeDayMod
+    const modClean = sanitizeDayMod({
+      repDelta: 1e9,
+      stretchBand: 99,
+      z2DeltaMin: 999,
+      evil: '<img src=x onerror=alert(1)>'
+    });
+    const modNeg = sanitizeDayMod({ repDelta: -99, stretchBand: -5, z2DeltaMin: -999 });
+    const modXssStr = sanitizeDayMod({ repDelta: '<img onerror=1>', stretchBand: '<script>', z2DeltaMin: 'NaN' });
+
+    // 33.2 sanitizeReturnRampMeta
+    const rampMetaClean = sanitizeReturnRampMeta({
+      type: 'illness',
+      daysOff: '4_7',
+      site: 'knee_ant',
+      step: 99,
+      total: 99,
+      status: 'active',
+      extraEvil: '<img onerror=1>',
+      __proto__: { polluted: true }
+    });
+    const rampMetaBadStatus = sanitizeReturnRampMeta({ step: 1, total: 3, status: 'hacked' });
+    const rampMetaLo = sanitizeReturnRampMeta({ type: 'bad', daysOff: 'bad', step: -5, total: 0, status: 'pending' });
+
+    // 33.3 validateAndNormalizePlanArchive & decodeOfflinePlanToken XSS + invalid CP1
+    STATE = defaultState();
+    STATE.planConfig.startDate = thisMon;
+    STATE.planConfig.weeks = 2;
+    generateFullPlan(false);
+    const validArch = buildCompactPlanArchive('SecTest', 'SECTEST1');
+    const malArch = JSON.parse(JSON.stringify(validArch));
+    malArch.plan.weeks[0].days[0].mod = {
+      stretchBand: '<img src=x onerror=alert(1)>',
+      repDelta: '<script>alert(1)</script>',
+      z2DeltaMin: 999,
+      injected: '<svg onload=alert(1)>'
+    };
+    const malCheck = validateAndNormalizePlanArchive(malArch);
+    const malMod = malCheck.ok ? malCheck.archive.plan.weeks[0].days[0].mod : null;
+    const malToken = encodeOfflinePlanToken(malArch);
+    const decMal = decodeOfflinePlanToken(malToken);
+    const decMalMod = decMal ? decMal.plan.weeks[0].days[0].mod : null;
+    let badCp1Msg = '';
+    try { decodeOfflinePlanToken('CP1:%%%NOT_VALID_BASE64%%%'); } catch (e) { badCp1Msg = e.message; }
+    let badPrefixMsg = '';
+    try { decodeOfflinePlanToken('BAD:abc'); } catch (e) { badPrefixMsg = e.message; }
+
+    // 33.4 applyCompactPlanArchive hard-blocks audit-failing plan by default & preserves protection union
+    STATE = defaultState();
+    STATE.planConfig.startDate = thisMon;
+    STATE.planConfig.weeks = 2;
+    STATE.planConfig.trainDays = [0, 1, 2, 3, 4, 5];
+    STATE.planConfig.longDays = [5];
+    generateFullPlan(false);
+    const curWk0 = STATE.plan.weeks[0];
+    curWk0.locked = true;
+    const curTodayDay = STATE.plan.weeks.flatMap(w => w.days).find(d => d.date === todayStr);
+    if (curTodayDay) { curTodayDay.redFlagSkipped = true; curTodayDay.skipped = true; }
+    const baseForAudit = buildCompactPlanArchive('AuditBlock', 'AUDITBLK');
+    const failingArch = JSON.parse(JSON.stringify(baseForAudit));
+    // Force an auditPlanInvariants failure: pack HIGH-intensity SST workouts on consecutive days across both weeks
+    for (const fw of failingArch.plan.weeks) {
+      for (const fd of fw.days) {
+        fd.role = 'HI';
+        fd.workoutId = 'SST_2X20';
+        fd.skipped = false;
+      }
+      fw.locked = false;
+    }
+    const blockedByAudit = applyCompactPlanArchive(failingArch, { skipConfirm: true });
+    // Now import a valid archive with locked=false & redFlagSkipped=false, verify protection union preserved
+    const validUnlocked = JSON.parse(JSON.stringify(baseForAudit));
+    validUnlocked.plan.weeks[0].locked = false;
+    const vuToday = validUnlocked.plan.weeks.flatMap(w => w.days).find(d => d.date === todayStr);
+    if (vuToday) { vuToday.redFlagSkipped = false; vuToday.skipped = false; }
+    const unionOk = applyCompactPlanArchive(validUnlocked, { skipConfirm: true });
+    const unionWk0Locked = STATE.plan.weeks[0].locked;
+    const unionTodayDay = STATE.plan.weeks.flatMap(w => w.days).find(d => d.date === todayStr);
+    const unionTodayProtected = unionTodayDay ? !!unionTodayDay.redFlagSkipped : true;
+
+    // 33.5 Return-ramp state machine: pending/done/hold reject complete; completing 1..N releases holds; regress flags _returnRampNeedsReeval
+    STATE = defaultState();
+    STATE.planConfig.startDate = thisMon;
+    STATE.planConfig.weeks = 2;
+    STATE.planConfig.trainDays = [0, 1, 2, 3, 4, 5];
+    STATE.planConfig.longDays = [5];
+    generateFullPlan(false);
+    const rampStart = addDays(thisMon, 7);
+    const rwk = STATE.plan.weeks[1];
+    rwk.days[4].role = 'HI'; rwk.days[4].workoutId = 'SST_2X20'; rwk.days[4].skipped = false;
+    rwk.days[5].role = 'LONG'; rwk.days[5].workoutId = 'ENDURANCE_120'; rwk.days[5].skipped = false;
+    const rPrev = buildReturnRampPreview({ type: 'illness', daysOff: '4_7', startDate: rampStart });
+    applyReturnRampPlan(rPrev);
+    const stepsSorted = rwk.days.filter(d => d._returnRamp && d._returnRamp.step >= 1).sort((a, b) => a._returnRamp.step - b._returnRamp.step);
+    const holdDaysBefore = rwk.days.filter(d => d._returnRampHold === true);
+    const pendingAllSkipped = stepsSorted.slice(1).every(d => d.skipped === true && d._returnRampPending === true && d._returnRamp.status === 'pending');
+    const compPendingRejected = stepsSorted[1] ? completeReturnRampStep(rwk.weekNum, stepsSorted[1].date, { silent: true }) === false : false;
+    const compHoldRejected = holdDaysBefore[0] ? completeReturnRampStep(rwk.weekNum, holdDaysBefore[0].date, { silent: true }) === false : false;
+    const compAllOk = stepsSorted.every(d => completeReturnRampStep(rwk.weekNum, d.date, { silent: true }));
+    const compDoneRejected = stepsSorted[0] ? completeReturnRampStep(rwk.weekNum, stepsSorted[0].date, { silent: true }) === false : false;
+    const holdsReleased = holdDaysBefore.length > 0 && holdDaysBefore.every(d => d.skipped === false && !d._returnRampHold);
+
+    // Regress test on fresh ramp
+    STATE = defaultState();
+    STATE.planConfig.startDate = thisMon;
+    STATE.planConfig.weeks = 2;
+    STATE.planConfig.trainDays = [0, 1, 2, 3, 4, 5];
+    STATE.planConfig.longDays = [5];
+    generateFullPlan(false);
+    const regPrev = buildReturnRampPreview({ type: 'illness', daysOff: '4_7', startDate: rampStart });
+    applyReturnRampPlan(regPrev);
+    const regWk = STATE.plan.weeks[1];
+    const regSteps = regWk.days.filter(d => d._returnRamp && d._returnRamp.step >= 1).sort((a, b) => a._returnRamp.step - b._returnRamp.step);
+    const regCalled = regSteps[0] ? regressReturnRampStep(regWk.weekNum, regSteps[0].date) : false;
+    const pendingFlaggedReeval = regSteps.slice(1).length > 0 && regSteps.slice(1).every(d => d._returnRampNeedsReeval === true && d.skipped === true);
+
+    // 33.6 clearInjuryRedFlags selects chronologically latest uncleared entry
+    STATE = defaultState();
+    STATE.injuryLog = [
+      { date: addDays(todayStr, -20), code: 'joint', site: 'knee_lat', vas: 4, redFlags: false, cleared: false },
+      { date: addDays(todayStr, -1), code: 'neck_down', site: null, vas: null, redFlags: true, cleared: false }
+    ];
+    STATE.bodyStatus = { code: 'neck_down', date: addDays(todayStr, -1) };
+    clearInjuryRedFlags(todayStr);
+    const clearedCode = STATE.lastInjuryCleared ? STATE.lastInjuryCleared.code : null;
+
+    // 33.7 Cleared-only chronic history (3x within 14d) + mild VAS<=2 -> yellow; VAS>=3 or redFlags:true -> red
+    const chronicLog = [
+      { date: addDays(todayStr, -10), code: 'joint', site: 'knee_ant', vas: 5, redFlags: false, cleared: true },
+      { date: addDays(todayStr, -7), code: 'joint', site: 'knee_ant', vas: 4, redFlags: false, cleared: true },
+      { date: addDays(todayStr, -4), code: 'joint', site: 'knee_ant', vas: 4, redFlags: false, cleared: true }
+    ];
+    const evalMild = evaluateInjuryStatus({ code: 'joint', site: 'knee_ant', vas: 2, redFlags: false, date: todayStr }, chronicLog, todayStr);
+    const evalVas3 = evaluateInjuryStatus({ code: 'joint', site: 'knee_ant', vas: 3, redFlags: false, date: todayStr }, chronicLog, todayStr);
+    const evalRedFlag = evaluateInjuryStatus({ code: 'joint', site: 'knee_ant', vas: 1, redFlags: true, date: todayStr }, chronicLog, todayStr);
+
+    // 33.8 buildDecisionPacket returns YELLOW on a rest day inside an active ramp window
+    STATE = defaultState();
+    STATE.planConfig.startDate = thisMon;
+    STATE.planConfig.weeks = 2;
+    STATE.planConfig.trainDays = [0, 1, 2, 3, 4, 5];
+    STATE.planConfig.longDays = [5];
+    STATE.wellness = [{ id: todayStr, ctl: 50, atl: 50 }];
+    generateFullPlan(false);
+    const pWk = STATE.plan.weeks.find(w => w.days.some(d => d.date === todayStr)) || STATE.plan.weeks[0];
+    const pToday = pWk.days.find(d => d.date === todayStr) || pWk.days[0];
+    pToday.workoutId = null;
+    pToday.role = 'REST';
+    pToday.skipped = false;
+    delete pToday._returnRamp;
+    const otherDay = pWk.days.find(d => d.date !== pToday.date) || STATE.plan.weeks[1].days[0];
+    otherDay._returnRamp = { type: 'illness', daysOff: '4_7', site: null, step: 1, total: 3, status: 'active' };
+    otherDay.date = addDays(pToday.date, -1);
+    const nextDay = STATE.plan.weeks.flatMap(w => w.days).find(d => d.date > pToday.date);
+    if (nextDay) {
+      nextDay._returnRamp = { type: 'illness', daysOff: '4_7', site: null, step: 2, total: 3, status: 'pending' };
+      nextDay._returnRampPending = true;
+    }
+    const restRampPkt = buildDecisionPacket('health');
+
+    // 33.9 dryRunPlanEditIntent blocks move touching _returnRamp* & swap into MEDIUM (int !== 'LOW')
+    STATE = defaultState();
+    STATE.planConfig.startDate = thisMon;
+    STATE.planConfig.weeks = 2;
+    STATE.planConfig.trainDays = [0, 1, 2, 3, 4, 5];
+    STATE.planConfig.longDays = [5];
+    generateFullPlan(false);
+    const drWk = STATE.plan.weeks[1];
+    const drFrom = drWk.days[0];
+    const drTo = drWk.days[1];
+    drFrom.workoutId = 'ENDURANCE_60'; drFrom.role = 'LOW'; drFrom.skipped = false;
+    drFrom._returnRamp = { type: 'illness', daysOff: '4_7', site: null, step: 1, total: 3, status: 'active' };
+    drTo.workoutId = null; drTo.role = 'REST'; drTo.skipped = false;
+    const moveRampRej = dryRunPlanEditIntent([{ op: 'move', fromDate: drFrom.date, toDate: drTo.date }], STATE.plan, STATE.planConfig);
+    const medW = WORKOUT_CATALOG.find(w => w.id === 'TEMPO_60' || w.id === 'SST_3X15' || w.int === 'MEDIUM');
+    const swapMedRej = dryRunPlanEditIntent([{ op: 'swap', date: drFrom.date, workoutId: medW ? medW.id : 'TEMPO_60' }], STATE.plan, STATE.planConfig);
+
+    // 33.10 validateAiFuelingProposal edge rejections
+    const pBase = defaultFuelingPantry();
+    const f180 = calcFuelingPlan(mergeFuelingConfig({ mode: 'indoor', indoorDurMin: 180, indoorZone: 'Z3', indoorHeat: 'cool_fan', mealGap: '1_2h', indoorCaffEnabled: true }), 68, 220);
+    const vfEmpty = validateAiFuelingProposal({ items: [] }, f180, pBase);
+    const vfGel6 = validateAiFuelingProposal({ items: [{ skuId: 'sku_gel_main', qty: 6, slotMin: 30 }] }, f180, pBase);
+    const vfSalt20 = validateAiFuelingProposal({ items: [{ skuId: 'sku_salt_std', qty: 20, slotMin: 60 }] }, f180, pBase);
+    const vfCaffLate = validateAiFuelingProposal({ items: [{ skuId: 'sku_gel_caff', qty: 1, slotMin: 180 }] }, f180, pBase);
+    const vfProto = validateAiFuelingProposal({ items: [{ skuId: '__proto__', qty: 1, slotMin: 30 }] }, f180, pBase);
+    const vfUnlim500 = validateAiFuelingProposal({ items: [{ skuId: 'sku_unlim', qty: 500, slotMin: 30 }] }, f180, [{ id: 'sku_unlim', name: 'UnlimGel', category: 'gel', carb: 20, sodium: 50, caff: 0, dual: false, stock: 0, price: 1 }]);
+    const vfUnderCarb = validateAiFuelingProposal({ items: [{ skuId: 'sku_gel_main', qty: 1, slotMin: 60 }] }, f180, pBase);
+
+    // 33.11 180m Z5+ no-breakfast emits NO MID_BF_LATE_CANCEL; solid + caff 180m Z2 >= 15m gap across ALL solid/gel/caff-gel
+    const fZ5NoBf = calcFuelingPlan(mergeFuelingConfig({ mode: 'indoor', indoorDurMin: 180, indoorZone: 'Z5+', indoorHeat: 'cool_fan', mealGap: '>3h_fasted', indoorCaffEnabled: true }), 68, 220);
+    const hasMidBfLateCancel = (fZ5NoBf.warnings || []).some(w => w.code === 'MID_BF_LATE_CANCEL');
+    const fSolidCaff = calcFuelingPlan(mergeFuelingConfig({
+      mode: 'outdoor',
+      durationOverrideMin: 180,
+      zone: 'Z2',
+      temp: 'mild',
+      solidEnabled: true,
+      caffEnabled: true,
+      mealGap: '>3h_fasted'
+    }), 68, 220);
+    const allCarbEvs = (fSolidCaff.timeline || []).filter(e => e.tag === '固态' || e.tag === '能量胶' || e.tag === '咖啡因').sort((a, b) => Number(a.min) - Number(b.min));
+    let allCarbMinGap = Infinity;
+    for (let i = 1; i < allCarbEvs.length; i++) {
+      allCarbMinGap = Math.min(allCarbMinGap, Number(allCarbEvs[i].min) - Number(allCarbEvs[i - 1].min));
+    }
+
+    // 33.12 Empty pantry (_pantryInit: true, []) stays []
+    const emptyPantryStay = sanitizeFuelingPantry([], true);
+
+    // 33.13 Scheduler edge configs pass auditPlanInvariants 12/12
+    const edgeConfigs = [
+      { label: '2d_build_gentleDeload', trainDays: [1, 5], longDays: [5], goalMode: 'build', weeks: 12, gentleDeload: true },
+      { label: '2d_build_stdDeload', trainDays: [1, 5], longDays: [5], goalMode: 'build', weeks: 12, gentleDeload: false },
+      { label: '6d_maintain_8w', trainDays: [0, 1, 2, 3, 4, 5], longDays: [5], goalMode: 'maintain', weeks: 8, gentleDeload: false },
+      { label: '4d_breakthrough_16w', trainDays: [0, 2, 4, 5], longDays: [5], goalMode: 'breakthrough', weeks: 16, gentleDeload: false }
+    ];
+    const edgeResults = edgeConfigs.map(ec => {
+      STATE = defaultState();
+      STATE.planConfig.trainDays = [...ec.trainDays];
+      STATE.planConfig.longDays = [...ec.longDays];
+      STATE.planConfig.goalMode = ec.goalMode;
+      STATE.planConfig.weeks = ec.weeks;
+      STATE.planConfig.gentleDeload = ec.gentleDeload;
+      generateFullPlan(false);
+      const inv = auditPlanInvariants(STATE.plan, STATE.planConfig);
+      return { label: ec.label, passed: inv.passed, total: inv.total, failed: inv.items.filter(x => !x.ok).map(x => x.id) };
+    });
+
+    return {
+      modClean, modNeg, modXssStr,
+      rampMetaClean, rampMetaBadStatus, rampMetaLo,
+      malMod, decMalMod, badCp1Msg, badPrefixMsg,
+      blockedByAudit, unionOk, unionWk0Locked, unionTodayProtected,
+      pendingAllSkipped, compPendingRejected, compHoldRejected, compAllOk, compDoneRejected, holdsReleased,
+      regCalled, pendingFlaggedReeval,
+      clearedCode,
+      evalMildLevel: evalMild.level, evalVas3Level: evalVas3.level, evalRedFlagLevel: evalRedFlag.level,
+      restRampCode: restRampPkt.verdict.code,
+      moveRampOk: moveRampRej.rejected.length > 0 && moveRampRej.applied.length === 0,
+      swapMedOk: swapMedRej.rejected.length > 0 && swapMedRej.applied.length === 0,
+      vfCodes: {
+        empty: vfEmpty.violations.map(v => v.code),
+        gel6: vfGel6.violations.map(v => v.code),
+        salt20: vfSalt20.violations.map(v => v.code),
+        caffLate: vfCaffLate.violations.map(v => v.code),
+        proto: vfProto.violations.map(v => v.code),
+        unlim500: vfUnlim500.violations.map(v => v.code),
+        underCarb: vfUnderCarb.violations.map(v => v.code)
+      },
+      hasMidBfLateCancel,
+      allCarbCount: allCarbEvs.length,
+      allCarbMinGap,
+      emptyPantryLen: emptyPantryStay.length,
+      edgeResults
+    };
+  } finally {
+    STATE = backup;
+  }
+})()`, ctx);
+
+// 33.1
+assert.equal(JSON.stringify(v0198Check.modClean), JSON.stringify({ repDelta: 2, stretchBand: 5, z2DeltaMin: 60 }), 'sanitizeDayMod must clamp highs & strip unknown/XSS keys');
+assert.equal(JSON.stringify(v0198Check.modNeg), JSON.stringify({ repDelta: -2, stretchBand: 1, z2DeltaMin: -30 }), 'sanitizeDayMod must clamp lows');
+assert.equal(JSON.stringify(v0198Check.modXssStr), JSON.stringify({}), 'sanitizeDayMod must drop non-numeric XSS strings');
+
+// 33.2
+assert.equal(JSON.stringify(v0198Check.rampMetaClean), JSON.stringify({ type: 'illness', daysOff: '4_7', site: 'knee_ant', step: 6, total: 6, status: 'active' }), 'sanitizeReturnRampMeta must strip unknown keys and clamp step/total');
+assert.equal(v0198Check.rampMetaBadStatus, null, 'sanitizeReturnRampMeta must reject unknown status');
+assert.equal(v0198Check.rampMetaLo.step, 1, 'sanitizeReturnRampMeta must clamp pending step >= 1');
+assert.equal(v0198Check.rampMetaLo.total, 1, 'sanitizeReturnRampMeta must clamp total >= 1');
+
+// 33.3
+assert.equal(JSON.stringify(v0198Check.malMod), JSON.stringify({ z2DeltaMin: 60 }), 'Archive validation must clean malicious mod XSS & clamp numbers');
+assert.equal(JSON.stringify(v0198Check.decMalMod), JSON.stringify({ z2DeltaMin: 60 }), 'decodeOfflinePlanToken must clean malicious mod XSS & clamp numbers');
+assert.equal(v0198Check.badCp1Msg, '离线密钥串格式无效或已损坏', `Invalid CP1 must throw friendly Chinese error, got: ${v0198Check.badCp1Msg}`);
+assert.equal(v0198Check.badPrefixMsg, '离线密钥串格式无效或已损坏', `Bad prefix must throw friendly Chinese error, got: ${v0198Check.badPrefixMsg}`);
+
+// 33.4
+assert.equal(v0198Check.blockedByAudit, false, 'applyCompactPlanArchive must hard-block audit-failing plan by default');
+assert.equal(v0198Check.unionOk, true, 'Valid archive must apply');
+assert.equal(v0198Check.unionWk0Locked, true, 'Archive import must preserve locked week protection union');
+assert.equal(v0198Check.unionTodayProtected, true, 'Archive import must preserve today redFlagSkipped protection union');
+
+// 33.5
+assert.equal(v0198Check.pendingAllSkipped, true, 'Steps 2..N must have skipped=true & _returnRampPending=true');
+assert.equal(v0198Check.compPendingRejected, true, 'completeReturnRampStep on pending step must return false');
+assert.equal(v0198Check.compHoldRejected, true, 'completeReturnRampStep on hold day must return false');
+assert.equal(v0198Check.compAllOk, true, 'Completing Step 1..N sequentially must succeed');
+assert.equal(v0198Check.compDoneRejected, true, 'completeReturnRampStep on done step must return false');
+assert.equal(v0198Check.holdsReleased, true, 'Completing Step 1..N must release all _returnRampHold days');
+assert.equal(v0198Check.regCalled, true, 'regressReturnRampStep on active Step 1 must succeed');
+assert.equal(v0198Check.pendingFlaggedReeval, true, 'regressReturnRampStep must flag remaining pending steps _returnRampNeedsReeval=true');
+
+// 33.6
+assert.equal(v0198Check.clearedCode, 'neck_down', `clearInjuryRedFlags must pick chronologically latest uncleared entry, got ${v0198Check.clearedCode}`);
+
+// 33.7
+assert.equal(v0198Check.evalMildLevel, 'yellow', `Cleared-only chronic + mild VAS<=2 must be yellow, got ${v0198Check.evalMildLevel}`);
+assert.equal(v0198Check.evalVas3Level, 'red', `Cleared-only chronic + VAS>=3 must be red, got ${v0198Check.evalVas3Level}`);
+assert.equal(v0198Check.evalRedFlagLevel, 'red', `redFlags:true must be red, got ${v0198Check.evalRedFlagLevel}`);
+
+// 33.8
+assert.equal(v0198Check.restRampCode, 'YELLOW', `buildDecisionPacket must return YELLOW on rest day inside active ramp window, got ${v0198Check.restRampCode}`);
+
+// 33.9
+assert.equal(v0198Check.moveRampOk, true, 'dryRunPlanEditIntent must block move touching _returnRamp* days');
+assert.equal(v0198Check.swapMedOk, true, 'dryRunPlanEditIntent must block swap into MEDIUM intensity on ramp day');
+
+// 33.10
+assert.ok(v0198Check.vfCodes.empty.includes('EMPTY_PROPOSAL'), `Expected EMPTY_PROPOSAL, got ${v0198Check.vfCodes.empty}`);
+assert.ok(v0198Check.vfCodes.gel6.includes('GEL_GAP_SHORT'), `Expected GEL_GAP_SHORT for qty:6 @30m, got ${v0198Check.vfCodes.gel6}`);
+assert.ok(v0198Check.vfCodes.salt20.includes('SALT_OVER_LIMIT') && v0198Check.vfCodes.salt20.includes('QTY_OVER_LIMIT'), `Expected SALT_OVER_LIMIT + QTY_OVER_LIMIT, got ${v0198Check.vfCodes.salt20}`);
+assert.ok(v0198Check.vfCodes.caffLate.includes('CAFF_TOO_LATE'), `Expected CAFF_TOO_LATE, got ${v0198Check.vfCodes.caffLate}`);
+assert.ok(v0198Check.vfCodes.proto.includes('UNKNOWN_SKU'), `Expected UNKNOWN_SKU for __proto__, got ${v0198Check.vfCodes.proto}`);
+assert.ok(v0198Check.vfCodes.unlim500.includes('QTY_OVER_LIMIT'), `Expected QTY_OVER_LIMIT for stock:0 qty:500, got ${v0198Check.vfCodes.unlim500}`);
+assert.ok(v0198Check.vfCodes.underCarb.includes('CARB_UNDER_TARGET'), `Expected CARB_UNDER_TARGET, got ${v0198Check.vfCodes.underCarb}`);
+
+// 33.11
+assert.equal(v0198Check.hasMidBfLateCancel, false, '180m Z5+ no-breakfast must NOT emit MID_BF_LATE_CANCEL');
+assert.ok(v0198Check.allCarbCount >= 2, `Expected >=2 solid/gel/caff-gel events in 180m Z2 solid+caff plan, got ${v0198Check.allCarbCount}`);
+assert.ok(v0198Check.allCarbMinGap >= 15, `Expected >=15m gap across ALL solid/gel/caff-gel events, got ${v0198Check.allCarbMinGap}`);
+
+// 33.12
+assert.equal(v0198Check.emptyPantryLen, 0, 'sanitizeFuelingPantry([], true) must stay []');
+
+// 33.13
+for (const er of v0198Check.edgeResults) {
+  assert.equal(er.passed, er.total, `Scheduler edge ${er.label} failed audit: ${JSON.stringify(er.failed)}`);
+}
+
+console.log(`✓ [33/33] v0.1.9.8 Security/Return-Ramp/AI-Fueling/Scheduler-Edge passed (mod/ramp sanitize, CP1 audit block+union, ramp state machine, chronic yellow/red, AI fueling 7 guards, allCarbGap=${v0198Check.allCarbMinGap}m, 4 edge configs 12/12)`);
 
 console.log('\nALL REGRESSION CHECKS PASSED.');

@@ -462,8 +462,9 @@ function auditPlanInvariants(plan = STATE.plan, cfg = STATE.planConfig) {
       if (d.role === 'LONG' && lim.satDurEn && m.durationMin > lim.satDurMax + 15) violations.daily_duration_cap.push(`W${wk.weekNum}L:${m.durationMin}m`);
     }
     const hasRedFlagSkip = wk.days.some(d => d.redFlagSkipped);
-    if (sesCnt === 0 && !wk.partial && !wk.isRaceWeek && !hasRedFlagSkip) violations.no_empty_training_week.push(`W${wk.weekNum}`);
-    if (!wk.isDeload && !wk.isTaper && !wk.partial && !wk.locked && !hasRedFlagSkip) {
+    const hasReturnRamp = wk.days.some(d => d._returnRampHold || d._returnRamp);
+    if (sesCnt === 0 && !wk.partial && !wk.isRaceWeek && !hasRedFlagSkip && !hasReturnRamp) violations.no_empty_training_week.push(`W${wk.weekNum}`);
+    if (!wk.isDeload && !wk.isTaper && !wk.partial && !wk.locked && !hasRedFlagSkip && !hasReturnRamp) {
       if (wkTss < 90 || (wk.targetWkTss && wk.targetWkTss > 150 && wkTss < wk.targetWkTss * 0.50)) {
         violations.under_delivery.push(`W${wk.weekNum}:${wkTss}/${wk.targetWkTss || '?'}`);
       }
@@ -859,14 +860,18 @@ function renderHistoryTab() {
     return dt >= sDate && dt <= eDate && isRideType(a.type);
   });
 
-  // v17.5: Fall back to current calendar week when no plan exists OR activeWeek is a future week with 0 rides while current calendar week has synced rides
+  // v17.5 / v0.1.9.8: Fall back to current calendar week when no plan exists OR activeWeek is a future week with 0 rides while current calendar week has synced rides; check ALL plan weeks for curCalMon before falling back to null
   let usePlanWk = !!planWk;
   if (planWk && planWk.startDate > todayStr) {
     const planActs = ridesInRange(planWk.startDate, addDays(planWk.startDate, 6));
     const calActs = ridesInRange(curCalMon, addDays(curCalMon, 6));
     if (!planActs.length && calActs.length) usePlanWk = false;
   }
-  const wk = usePlanWk ? planWk : null;
+  let wk = usePlanWk ? planWk : null;
+  if (!wk && STATE.plan && Array.isArray(STATE.plan.weeks)) {
+    const curMatchWk = STATE.plan.weeks.find(w => w && w.startDate && (w.startDate === curCalMon || (curCalMon >= w.startDate && curCalMon <= addDays(w.startDate, 6))));
+    if (curMatchWk) wk = curMatchWk;
+  }
   const wkStart = wk ? wk.startDate : curCalMon;
   const wkEnd = addDays(wkStart, 6);
   const wkActs = ridesInRange(wkStart, wkEnd);

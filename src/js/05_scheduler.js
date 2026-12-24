@@ -348,8 +348,11 @@ function buildWeekPlan(wNum, pool, prod, recentIds, contextOpts = {}) {
       targetWkTss = Math.min(targetWkTss, postDeloadCap);
     }
   } else {
-    // v17.3 (Q2): Wire gentleDeload 0.60 directly into deload target
-    targetWkTss = Math.round(refBuild * (cfg.gentleDeload ? 0.60 : (deloadDayDrop ? 0.61 : (goalMode === 'maintain' ? 0.68 : 0.73))));
+    // v17.3 (Q2) + v0.1.9.8: Wire gentleDeload 0.60 directly into deload target & cap vs prevBuildTss (<=0.72)
+    targetWkTss = Math.round(refBuild * (cfg.gentleDeload ? 0.60 : (deloadDayDrop ? 0.61 : (goalMode === 'maintain' ? 0.68 : 0.72))));
+    if (contextOpts.prevBuildTss > 0) {
+      targetWkTss = Math.min(targetWkTss, Math.round(contextOpts.prevBuildTss * (cfg.gentleDeload ? 0.65 : 0.72)));
+    }
   }
 
   const slotWeight = r => r === 'LONG' ? 1.85 : r === 'LONG_Z2' ? 1.45 : r.startsWith('HI') ? 1.05 : r === 'LOW' ? 0.62 : r === 'REC' ? 0.28 : 0;
@@ -578,14 +581,90 @@ function buildWeekPlan(wNum, pool, prod, recentIds, contextOpts = {}) {
         }
       }
     }
-  } else {
-    const delMax = Math.round(targetWkTss * 1.10);
-    if (calcWkTss() > delMax) {
-      for (const d of days) {
-        if (d.role === 'LONG' && d.workoutId && calcWkTss() > delMax) {
-          d.mod.z2DeltaMin = Math.max(-30, (d.mod.z2DeltaMin || 0) - 15);
+    // v0.1.9.8: Enforce post-deload TSS ceiling so 6d maintain W5 does not overshoot target
+    if (postDeloadCap != null && calcWkTss() > Math.round(postDeloadCap * 1.04)) {
+      const ceil = Math.round(postDeloadCap * 1.04);
+      for (let guard = 0; guard < 12 && calcWkTss() > ceil; guard++) {
+        let trimmed = false;
+        for (const rolePref of ['LOW', 'LONG', 'HI']) {
+          for (const d of days) {
+            if (d.role === rolePref && d.workoutId && calcWkTss() > ceil && (d.mod.z2DeltaMin || 0) > -25) {
+              const curM = calcMetricsFromSegments(getEffectiveSegments(CATALOG_BY_ID[d.workoutId], flt, d.mod));
+              if (curM.durationMin >= 35) {
+                d.mod.z2DeltaMin = Math.max(-25, (d.mod.z2DeltaMin || 0) - 10);
+                trimmed = true;
+                break;
+              }
+            }
+          }
+          if (trimmed) break;
+        }
+        if (!trimmed) break;
+      }
+    }
+    // v0.1.9.8: Apply 64.5 TSS/h weekly density trim on non-deload >=4-day weeks (clean margin below 65.0)
+    if (trainCount >= 4) {
+      const calcWkMin = () => days.reduce((acc, d) => {
+        if (!d.workoutId) return acc;
+        return acc + calcMetricsFromSegments(getEffectiveSegments(CATALOG_BY_ID[d.workoutId], flt, d.mod)).durationMin;
+      }, 0);
+      const wkDens = () => { const m = calcWkMin(); return m > 0 ? calcWkTss() / (m / 60) : 0; };
+      for (let guard = 0; guard < 24 && wkDens() > 64.5; guard++) {
+        let padded = false;
+        const wkCap = lim.wkTssEn ? lim.wkTssMax : 900;
+        for (const d of days) {
+          if ((d.role === 'LONG' || d.role === 'LOW') && d.workoutId && (d.mod.z2DeltaMin || 0) < 60) {
+            const isOut = d.workoutId.startsWith('OUTDOOR_');
+            const capDm = d.role === 'LONG' ? (isOut ? satMax : indoorSatMax) : wdMax;
+            const curM = calcMetricsFromSegments(getEffectiveSegments(CATALOG_BY_ID[d.workoutId], flt, d.mod));
+            if (curM.durationMin + 5 <= capDm && calcWkTss() + 4 <= wkCap) {
+              d.mod.z2DeltaMin = (d.mod.z2DeltaMin || 0) + 5;
+              padded = true;
+              if (wkDens() <= 64.5) break;
+            }
+          }
+        }
+        if (!padded) break;
+      }
+      if (wkDens() > 64.5) {
+        const easyZ2 = pool.filter(w => w.int === 'LOW' && /Z2|BASE|ENDUR/i.test(w.id) && (w.realDm || w.dm) >= 90)
+          .sort((a, b) => (a.tss / Math.max(1, a.realDm || a.dm)) - (b.tss / Math.max(1, b.realDm || b.dm)))[0];
+        if (easyZ2) {
+          for (const d of days) {
+            if (wkDens() <= 64.5) break;
+            if (d.role === 'LONG' && d.workoutId && d.workoutId !== easyZ2.id) {
+              const curW = CATALOG_BY_ID[d.workoutId];
+              if (curW && (curW.int !== 'LOW' || curW.tss / Math.max(1, curW.realDm || curW.dm) > easyZ2.tss / Math.max(1, easyZ2.realDm || easyZ2.dm))) {
+                const prevId = d.workoutId, prevMod = { ...d.mod };
+                const prevDens = wkDens();
+                d.workoutId = easyZ2.id;
+                d.mod = { ...d.mod, z2DeltaMin: Math.max(0, (d.mod.z2DeltaMin || 0)) };
+                if (wkDens() >= prevDens) { d.workoutId = prevId; d.mod = prevMod; }
+              }
+            }
+          }
         }
       }
+    }
+  } else {
+    const prevBuildCap = (isDeload && contextOpts.prevBuildTss > 0) ? Math.round(contextOpts.prevBuildTss * 0.72) : Infinity;
+    const delMax = Math.min(Math.round(targetWkTss * 1.10), prevBuildCap);
+    for (let guard = 0; guard < 8 && calcWkTss() > delMax; guard++) {
+      let trimmed = false;
+      for (const rolePref of ['LONG', 'LOW', 'HI']) {
+        for (const d of days) {
+          if (d.role === rolePref && d.workoutId && calcWkTss() > delMax && (d.mod.z2DeltaMin || 0) > -35) {
+            const curM = calcMetricsFromSegments(getEffectiveSegments(CATALOG_BY_ID[d.workoutId], flt, d.mod));
+            if (curM.durationMin >= 35) {
+              d.mod.z2DeltaMin = Math.max(-35, (d.mod.z2DeltaMin || 0) - 10);
+              trimmed = true;
+              break;
+            }
+          }
+        }
+        if (trimmed) break;
+      }
+      if (!trimmed) break;
     }
   }
 

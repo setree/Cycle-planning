@@ -136,9 +136,22 @@ function buildDecisionPacket(scope = 'health', opts = {}) {
   const gs = prod.guardrails || [];
   let todayRampDay = false;
   if (STATE.plan && Array.isArray(STATE.plan.weeks)) {
+    let rampMinDate = null, rampMaxDate = null;
     for (const wk of STATE.plan.weeks) {
-      const td = (wk.days || []).find(x => x && x.date === todayStr);
-      if (td) { todayRampDay = !!(td._returnRamp || td._returnRampPending || td._returnRampHold); break; }
+      for (const td of (wk.days || [])) {
+        if (!td || !td.date) continue;
+        if (td.date === todayStr && (td._returnRamp || td._returnRampPending || td._returnRampHold)) {
+          todayRampDay = true;
+        }
+        const isActiveWin = td._returnRampPending || td._returnRampHold || (td._returnRamp && (td._returnRamp.status === 'active' || td._returnRamp.status === 'pending' || td._returnRamp.status === 'hold'));
+        if (isActiveWin) {
+          if (!rampMinDate || td.date < rampMinDate) rampMinDate = td.date;
+          if (!rampMaxDate || td.date > rampMaxDate) rampMaxDate = td.date;
+        }
+      }
+    }
+    if (!todayRampDay && rampMinDate && rampMaxDate && todayStr >= rampMinDate && todayStr <= rampMaxDate) {
+      todayRampDay = true;
     }
   }
   const reasons = [];
@@ -687,6 +700,11 @@ function dryRunPlanEditIntent(intent, plan = STATE.plan, cfg = STATE.planConfig)
       if (!src || !dst) { rejected.push(`调课日期无效：${act.fromDate} → ${act.toDate}`); continue; }
       if (src.wk.locked || dst.wk.locked) { rejected.push(`云端锁定周不可改课（${src.d.date} / ${dst.d.date}）`); continue; }
       if (src.d.past || dst.d.past) { rejected.push(`已过去日期不可改课（${src.d.date} / ${dst.d.date}）`); continue; }
+      const srcIsRamp = !!(src.d._returnRamp || src.d._returnRampPending || src.d._returnRampHold);
+      const dstIsRamp = !!(dst.d._returnRamp || dst.d._returnRampPending || dst.d._returnRampHold);
+      if (srcIsRamp || dstIsRamp) {
+        rejected.push(`返训过渡期保护（${src.d.date} ↔ ${dst.d.date}）：禁止对调涉及返训阶梯或暂缓日的课表`); continue;
+      }
       const srcHasWork = !!(src.d.workoutId && !src.d.skipped);
       const dstHasWork = !!(dst.d.workoutId && !dst.d.skipped);
       const srcW = src.d.workoutId ? CATALOG_BY_ID[src.d.workoutId] : null;
@@ -755,8 +773,8 @@ function dryRunPlanEditIntent(intent, plan = STATE.plan, cfg = STATE.planConfig)
       if (!hit) { rejected.push(`日期不在计划内：${act.date}`); continue; }
       if (hit.wk.locked || hit.d.past) { rejected.push(`锁定或过去日期不可换课（${hit.d.date}）`); continue; }
       if (!w) { rejected.push(`课程库中不存在 ID「${cleanUntrustedText(wid, 30)}」，已拦截`); continue; }
-      if ((hit.d._returnRamp || hit.d._returnRampPending || hit.d._returnRampHold) && isHardRoleOrW(null, w)) {
-        rejected.push(`返训过渡期保护（${hit.d.date}）：禁止换入 HI/LONG 课程「${w.id}」`); continue;
+      if ((hit.d._returnRamp || hit.d._returnRampPending || hit.d._returnRampHold) && w.int !== 'LOW') {
+        rejected.push(`返训过渡期保护（${hit.d.date}）：仅允许换入低强度（LOW）课程，已拦截「${w.id}」（${w.int}）`); continue;
       }
       if (isRed && isRestrictedDate(hit.d.date)) {
         rejected.push(`健康红灯（${decision.verdict.label}）：禁止在 7 日恢复窗受限日 ${hit.d.date}（${todayStr}~${restrictEnd}）换入/新增训练，仅允许跳过/休息`); continue;

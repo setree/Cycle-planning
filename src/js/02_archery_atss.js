@@ -313,8 +313,9 @@ function defaultFuelingPantry() {
   ];
 }
 
-function sanitizeFuelingPantry(arr) {
-  if (!Array.isArray(arr) || !arr.length) return defaultFuelingPantry();
+function sanitizeFuelingPantry(arr, allowEmpty = false) {
+  if (!Array.isArray(arr)) return allowEmpty ? [] : defaultFuelingPantry();
+  if (!arr.length) return allowEmpty ? [] : defaultFuelingPantry();
   const validCats = ['gel', 'caff_gel', 'drink', 'salt', 'solid'];
   const clamp = (v, lo, hi, def = 0) => {
     const n = Number(v);
@@ -342,7 +343,7 @@ function sanitizeFuelingPantry(arr) {
       price: Math.round(clamp(raw.price, 0, 999, 0) * 10) / 10
     });
   }
-  return out.length ? out : defaultFuelingPantry();
+  return out.length ? out : (allowEmpty ? [] : defaultFuelingPantry());
 }
 
 function loadState() {
@@ -393,6 +394,23 @@ function loadState() {
           ...(parsed.durabilitySim && typeof parsed.durabilitySim === 'object' ? parsed.durabilitySim : {})
         }
       };
+      // v0.1.9.8 S1: Sanitize persisted plan day mod & _returnRamp metadata
+      if (STATE.plan && Array.isArray(STATE.plan.weeks)) {
+        const cleanDayMeta = d => {
+          if (!d || typeof d !== 'object') return;
+          d.mod = typeof sanitizeDayMod === 'function' ? sanitizeDayMod(d.mod) : {};
+          if (d._returnRamp != null) {
+            const cleanRamp = typeof sanitizeReturnRampMeta === 'function' ? sanitizeReturnRampMeta(d._returnRamp) : null;
+            if (cleanRamp) d._returnRamp = cleanRamp;
+            else delete d._returnRamp;
+          }
+        };
+        STATE.plan.weeks.forEach(wk => {
+          if (!wk || typeof wk !== 'object') return;
+          if (Array.isArray(wk.days)) wk.days.forEach(cleanDayMeta);
+          if (Array.isArray(wk.originalDays)) wk.originalDays.forEach(cleanDayMeta);
+        });
+      }
     }
     if (STATE.weeklyCrossByWeek) { Object.values(STATE.weeklyCrossByWeek).forEach(arr => { if (Array.isArray(arr)) arr.forEach(migrateArcheryItem); }); backfillCrossDates(STATE.plan); }
     if (Array.isArray(STATE.customWorkouts)) {

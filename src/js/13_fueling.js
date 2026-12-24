@@ -294,8 +294,9 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
 
   candEvents.sort((a, b) => (a.min - b.min) || (a.order - b.order));
   const fuelEvents = [];
-  const scheduledGelMins = [];
+  const scheduledSolidGelMins = [];
   let droppedForMidBfCount = 0;
+  let droppedForGelGapCount = 0;
   let droppedSolidCount = 0;
   let droppedMainGelUnits = 0;
   let droppedCaffCount = 0;
@@ -303,39 +304,46 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
   for (const ev of candEvents) {
     let safeT = adjustForBf(ev.min, ev.maxAllowedMin);
     if (safeT === null) {
-      droppedForMidBfCount++;
+      if (midBfActive) droppedForMidBfCount++;
+      else droppedForGelGapCount++;
       if (ev.kind === 'solid') droppedSolidCount += ev.countDelta;
       else if (ev.kind === 'mainGel') droppedMainGelUnits += ev.countDelta;
       else if (ev.kind === 'caffGel') droppedCaffCount += ev.countDelta;
       continue;
     }
-    // Global 15-min stagger between ANY two gel/caff-gel events (even without breakfast)
-    if (ev.kind === 'mainGel' || ev.kind === 'caffGel') {
-      const hasConflict = t => scheduledGelMins.some(gm => Math.abs(gm - t) < 15);
+    // Global 15-min stagger between ANY two solid / gel / caff-gel events (even without breakfast)
+    if (ev.kind === 'solid' || ev.kind === 'mainGel' || ev.kind === 'caffGel') {
+      const hasConflict = t => scheduledSolidGelMins.some(gm => Math.abs(gm - t) < 15);
+      const isInBfPause = t => midBfActive && (t >= midBfMin - 10 && t < midBfMin + midBfPauseMin);
       if (hasConflict(safeT)) {
-        const minAllowed = 15;
-        const maxAllowed = Math.max(minAllowed, ev.maxAllowedMin);
-        let found = null;
-        // Prefer nudging forward first, then backward
-        for (let step = 15; step <= Math.max(maxAllowed - safeT, safeT - minAllowed); step += 5) {
-          const fwd = safeT + step;
-          if (fwd <= maxAllowed && (!midBfActive || !(fwd >= midBfMin - 10 && fwd < midBfMin + midBfPauseMin)) && !hasConflict(fwd)) {
-            found = fwd; break;
+        const minAllowed = ev.kind === 'caffGel' ? 15 : 10;
+        const maxPrimary = ev.kind === 'caffGel'
+          ? Math.max(minAllowed, Math.min(ev.maxAllowedMin, durationMin - 45))
+          : Math.max(minAllowed, ev.maxAllowedMin);
+        const searchBounds = (lo, hi) => {
+          const span = Math.max(hi - safeT, safeT - lo, 0);
+          for (let step = 5; step <= span; step += 5) {
+            const bwd = safeT - step;
+            if (bwd >= lo && !isInBfPause(bwd) && !hasConflict(bwd)) return bwd;
+            const fwd = safeT + step;
+            if (fwd <= hi && !isInBfPause(fwd) && !hasConflict(fwd)) return fwd;
           }
-          const bwd = safeT - step;
-          if (bwd >= minAllowed && (!midBfActive || !(bwd >= midBfMin - 10 && bwd < midBfMin + midBfPauseMin)) && !hasConflict(bwd)) {
-            found = bwd; break;
-          }
+          return null;
+        };
+        let found = searchBounds(minAllowed, maxPrimary);
+        if (found === null && ev.kind === 'caffGel' && ev.maxAllowedMin > maxPrimary) {
+          found = searchBounds(minAllowed, Math.max(minAllowed, ev.maxAllowedMin));
         }
         if (found === null) {
-          droppedForMidBfCount++;
-          if (ev.kind === 'mainGel') droppedMainGelUnits += ev.countDelta;
+          droppedForGelGapCount++;
+          if (ev.kind === 'solid') droppedSolidCount += ev.countDelta;
+          else if (ev.kind === 'mainGel') droppedMainGelUnits += ev.countDelta;
           else if (ev.kind === 'caffGel') droppedCaffCount += ev.countDelta;
           continue;
         }
         safeT = found;
       }
-      scheduledGelMins.push(safeT);
+      scheduledSolidGelMins.push(safeT);
     }
     if (midBfActive && safeT >= midBfMin + midBfPauseMin) {
       lastPostBfMin = Math.max(lastPostBfMin, safeT);
@@ -567,11 +575,18 @@ function calcFuelingPlan(rawCfg, weightKg = 68, ftp = 180) {
     timeline.push({ min: midBfMin, timeStr: fmtT(midBfMin), km: kmAt(midBfMin), tag: '早餐站', title: `途中早餐休整（约 ${midBfCarbG}g 碳水 · ${midBfSodiumMg}mg 钠）`, detail: `餐后 ${midBfPauseMin} 分钟内不吃胶；重新出发前 15 分钟保持 Z1–Z2 缓骑`, carb: midBfCarbG, sodium: midBfSodiumMg });
   }
 
-  if (droppedForMidBfCount > 0) {
+  if (midBfActive && droppedForMidBfCount > 0) {
     warnings.push({
       level: 'warn',
       code: 'MID_BF_LATE_CANCEL',
       text: `途中早餐时间偏晚（餐后停胶窗至 ${fmtT(midBfMin + midBfPauseMin)}），已取消 ${droppedForMidBfCount} 项餐后停胶窗内的晚段能量胶/固态/咖啡因补给，并已从总碳水、总钠与打包清单全额回扣。`
+    });
+  }
+  if (droppedForGelGapCount > 0) {
+    warnings.push({
+      level: 'warn',
+      code: 'GEL_GAP_DROPPED',
+      text: `受 15 分钟最小间隔约束，${droppedForGelGapCount} 项补给未能排入时间轴，已从总碳水、总钠与打包清单全额回扣。`
     });
   }
 
@@ -735,9 +750,15 @@ let _prevFuelingConfig = null;
 let _lastValidAiProposal = null;
 
 function getFuelingPantry() {
-  if (!Array.isArray(STATE.fuelingPantry) || !STATE.fuelingPantry.length) {
-    STATE.fuelingPantry = typeof defaultFuelingPantry === 'function' ? defaultFuelingPantry() : [];
+  if (Array.isArray(STATE.fuelingPantry) && STATE.fuelingPantry.length > 0) {
+    STATE._pantryInit = true;
+    return STATE.fuelingPantry;
   }
+  if (STATE._pantryInit && Array.isArray(STATE.fuelingPantry)) {
+    return STATE.fuelingPantry;
+  }
+  STATE.fuelingPantry = typeof defaultFuelingPantry === 'function' ? defaultFuelingPantry() : [];
+  STATE._pantryInit = true;
   return STATE.fuelingPantry;
 }
 
@@ -769,7 +790,7 @@ function renderFuelingPantry() {
           <span class="text-[#F3F4F6] font-semibold truncate">${esc(sku.name)}</span>
           ${sku.dual ? '<span class="px-1 py-0.5 rounded bg-[#2ECC71]/15 text-[#2ECC71] text-[9px] font-mono">1:0.8</span>' : ''}
         </div>
-        <div class="text-[10px] font-mono text-[#8B949E] mt-0.5">${sku.carb}g碳水 · ${sku.sodium}mg钠${sku.caff ? ` · ${sku.caff}mg咖啡因` : ''} · 库存 ${sku.stock} · ¥${sku.price}</div>
+        <div class="text-[10px] font-mono text-[#8B949E] mt-0.5">${Number.isFinite(Number(sku.carb)) ? Number(sku.carb) : 0}g碳水 · ${Number.isFinite(Number(sku.sodium)) ? Number(sku.sodium) : 0}mg钠${Number(sku.caff) > 0 ? ` · ${Number(sku.caff)}mg咖啡因` : ''} · 库存 ${Number.isFinite(Number(sku.stock)) ? Math.max(0, Math.round(Number(sku.stock))) : 0} · ¥${Number.isFinite(Number(sku.price)) ? (Math.round(Number(sku.price) * 10) / 10) : 0}</div>
       </div>
       <div class="flex items-center gap-1 shrink-0">
         <button type="button" data-pantry-apply="${esc(sku.id)}" class="px-2 py-1 rounded bg-[#007CC3]/20 hover:bg-[#007CC3]/40 text-[#00A8E8] text-[10px] font-semibold transition">设为当前槽位</button>
@@ -804,6 +825,7 @@ function renderFuelingPantry() {
   listEl.querySelectorAll('[data-pantry-del]').forEach(btn => {
     btn.addEventListener('click', () => {
       const id = btn.dataset.pantryDel;
+      STATE._pantryInit = true;
       STATE.fuelingPantry = getFuelingPantry().filter(x => x.id !== id);
       saveState();
       renderFuelingTab();
@@ -821,10 +843,17 @@ function validateAiFuelingProposal(parsed, plan, pantry) {
       summary: null
     };
   }
+  if (parsed.items.length === 0) {
+    return {
+      ok: false,
+      violations: [{ code: 'EMPTY_PROPOSAL', label: '空方案', detail: 'AI 未返回任何补给条目' }],
+      summary: null
+    };
+  }
   const skuMap = new Map((Array.isArray(pantry) ? pantry : []).map(s => [String(s.id), s]));
-  const usedBySku = {};
+  const usedBySku = new Map();
   const gelTimes = [];
-  let totalCarbG = 0, dualCarbG = 0, totalSodiumMg = 0, totalCaffMg = 0;
+  let totalCarbG = 0, dualCarbG = 0, totalSodiumMg = 0, totalCaffMg = 0, totalSaltQty = 0;
   const cleanItems = [];
 
   for (const raw of parsed.items) {
@@ -844,25 +873,42 @@ function validateAiFuelingProposal(parsed, plan, pantry) {
       violations.push({ code: 'BAD_QTY', label: '数量非法', detail: `${sku.name} 数量须为非负整数` });
       continue;
     }
+    const maxItemQty = sku.category === 'salt' ? 12 : 24;
+    if (qty > maxItemQty) {
+      violations.push({ code: 'QTY_OVER_LIMIT', label: '单品数量超限', detail: `${sku.name} 数量 ${qty} 超过单次上限 ${maxItemQty}（库存 0=不限也受合理上限约束）` });
+    }
     if (!Number.isFinite(slotMin) || slotMin < 0 || slotMin > plan.durationMin) {
       violations.push({ code: 'BAD_TIME', label: '时间越界', detail: `${sku.name} 时间 ${slotMin}m 超出 [0, ${plan.durationMin}]m` });
       continue;
     }
-    usedBySku[skuId] = (usedBySku[skuId] || 0) + qty;
-    if (sku.stock > 0 && usedBySku[skuId] > sku.stock) {
-      violations.push({ code: 'STOCK_EXCEEDED', label: '库存不足', detail: `${sku.name} 需要 ${usedBySku[skuId]} 份，超过库存 ${sku.stock}` });
+    const prevUsed = usedBySku.get(skuId) || 0;
+    const nextUsed = prevUsed + qty;
+    usedBySku.set(skuId, nextUsed);
+    if (sku.stock > 0 && nextUsed > sku.stock) {
+      violations.push({ code: 'STOCK_EXCEEDED', label: '库存不足', detail: `${sku.name} 需要 ${nextUsed} 份，超过库存 ${sku.stock}` });
+    }
+    if (sku.category === 'salt' && qty > 0) {
+      totalSaltQty += qty;
     }
     if (plan.zone === 'Z5+' && sku.category === 'solid' && qty > 0) {
       violations.push({ code: 'SOLID_IN_Z5', label: 'Z5+ 不建议固态', detail: `${sku.name} 属于固态补给，Z5+ 高强度不建议食用` });
     }
+    if (sku.category === 'caff_gel' && qty > 0 && slotMin > plan.durationMin - 25) {
+      violations.push({ code: 'CAFF_TOO_LATE', label: '咖啡因时间过晚', detail: `${sku.name} 安排在 ${slotMin}m，距结束不足 25 分钟（须 ≤ ${Math.max(0, plan.durationMin - 25)}m）` });
+    }
     if ((sku.category === 'gel' || sku.category === 'caff_gel') && qty > 0) {
-      gelTimes.push(slotMin);
+      const expandN = Math.min(qty, 30);
+      for (let k = 0; k < expandN; k++) gelTimes.push(slotMin);
     }
     totalCarbG += sku.carb * qty;
     if (sku.dual) dualCarbG += sku.carb * qty;
     totalSodiumMg += sku.sodium * qty;
     totalCaffMg += sku.caff * qty;
     cleanItems.push({ skuId, sku, qty, slotMin });
+  }
+
+  if (totalSaltQty > 12) {
+    violations.push({ code: 'SALT_OVER_LIMIT', label: '盐丸超安全上限', detail: `总计 ${totalSaltQty} 粒盐丸，超过单次安全上限 12 粒` });
   }
 
   gelTimes.sort((a, b) => a - b);
@@ -881,6 +927,12 @@ function validateAiFuelingProposal(parsed, plan, pantry) {
 
   if (carbPerHr > carbCapPerHr) {
     violations.push({ code: 'CARB_OVER_CAP', label: `超出${dualRatio > 0 ? '双源' : '单源'}参考上限`, detail: `方案约 ${carbPerHr} g/h，高于训练参考上限 ${carbCapPerHr} g/h` });
+  }
+  if (plan.totalCarbTarget >= 40 && totalCarbG < plan.totalCarbTarget * 0.70) {
+    violations.push({ code: 'CARB_UNDER_TARGET', label: '总碳水严重不足', detail: `方案仅 ${totalCarbG}g，低于目标 ${plan.totalCarbTarget}g 的 70%（≥${Math.ceil(plan.totalCarbTarget * 0.70)}g）` });
+  }
+  if (plan.totalSodiumTarget > 0 && totalSodiumMg > Math.max(2500, plan.totalSodiumTarget * 1.5)) {
+    violations.push({ code: 'SODIUM_OVER_CAP', label: '总钠超安全上限', detail: `方案总钠 ${totalSodiumMg}mg 超过上限 ${Math.round(Math.max(2500, plan.totalSodiumTarget * 1.5))}mg` });
   }
   if (totalCaffMg > plan.maxSafeCaffMg) {
     violations.push({ code: 'CAFF_OVER_LIMIT', label: '超过咖啡因安全值', detail: `总量 ${totalCaffMg} mg 超过体重上限 ${plan.maxSafeCaffMg} mg` });
@@ -929,7 +981,9 @@ function syncFuelingInputsFromState() {
       : '当前单源 → 外源上限 60 g/h';
   }
   const undoBtn = document.getElementById('btn-fuel-ai-undo');
-  if (undoBtn) undoBtn.classList.toggle('hidden', !_prevFuelingConfig);
+  if (undoBtn) undoBtn.classList.toggle('hidden', !_prevFuelingConfig && !STATE.activeAiFuelingPlan);
+  const aiActiveBanner = document.getElementById('fuel-ai-active-banner');
+  if (aiActiveBanner) aiActiveBanner.classList.toggle('hidden', !STATE.activeAiFuelingPlan);
   const fuelAiBar = document.getElementById('fuel-ai-bar');
   if (fuelAiBar) fuelAiBar.classList.toggle('hidden', typeof isLlmEnabled !== 'function' || !isLlmEnabled());
   const pIn = document.getElementById('fuel-panel-indoor');
@@ -1098,6 +1152,52 @@ function renderFuelingTab() {
 
   const pkSub = document.getElementById('fuel-packing-sub');
   const pkGrid = document.getElementById('fuel-packing-grid');
+  const tlEl = document.getElementById('fuel-timeline-list');
+  const tlBadge = document.getElementById('fuel-timeline-badge');
+  const activeAiPlan = STATE.activeAiFuelingPlan && Array.isArray(STATE.activeAiFuelingPlan.items) ? STATE.activeAiFuelingPlan : null;
+  if (activeAiPlan) {
+    const aiSm = activeAiPlan.summary || {};
+    if (pkSub) pkSub.textContent = `AI 定制直出方案（${aiSm.carbPerHr || 0} g/h 碳水 · ${aiSm.totalSodiumMg || 0}mg 钠 · ${aiSm.totalCaffMg || 0}mg 咖啡因）`;
+    if (pkGrid) {
+      const grouped = new Map();
+      for (const it of activeAiPlan.items) {
+        if (!it || !it.qty) continue;
+        const prev = grouped.get(it.skuId);
+        if (prev) prev.qty += it.qty;
+        else grouped.set(it.skuId, { ...it });
+      }
+      pkGrid.innerHTML = Array.from(grouped.values()).map(it => {
+        const catLbl = PANTRY_CAT_LABELS[it.category] || it.category || '补给';
+        return `<div class="bg-[#0B0E11] border border-[#2ECC71]/40 rounded p-2.5 min-w-0">
+          <div class="text-[11px] text-[#2ECC71]">AI · ${esc(catLbl)}</div>
+          <div class="text-base font-bold font-mono text-[#F3F4F6] mt-0.5">${it.qty} 份</div>
+          <div class="text-[11px] text-[#8B949E] truncate">${esc(it.name || it.skuId)}</div>
+        </div>`;
+      }).join('') || '<div class="text-xs text-[#8B949E] col-span-full">AI 方案无有效条目</div>';
+    }
+    const sortedAi = [...activeAiPlan.items].filter(it => it && it.qty > 0).sort((a, b) => a.slotMin - b.slotMin);
+    if (tlBadge) tlBadge.textContent = `${sortedAi.length} 个 AI 节点 · 直出时间轴`;
+    if (tlEl) {
+      let cCarb = 0, cNa = 0;
+      tlEl.innerHTML = sortedAi.map(it => {
+        const itemC = (Number(it.carb) || 0) * (Number(it.qty) || 0);
+        const itemNa = (Number(it.sodium) || 0) * (Number(it.qty) || 0);
+        cCarb += itemC; cNa += itemNa;
+        const hh = Math.floor(it.slotMin / 60), mm = it.slotMin % 60;
+        const tStr = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+        const catLbl = PANTRY_CAT_LABELS[it.category] || it.category || '补给';
+        return `<div class="flex flex-wrap items-start gap-2.5 bg-[#0B0E11] border border-[#2ECC71]/30 rounded px-2.5 py-2 text-xs">
+          <div class="w-16 shrink-0 font-mono"><div class="font-bold text-[#2ECC71]">${tStr}</div><div class="text-[10px] text-[#8B949E]">${it.slotMin}m</div></div>
+          <span class="pill bg-[#151A21] border text-[#2ECC71] border-[#2ECC71]/40 shrink-0">AI·${esc(catLbl)}</span>
+          <div class="flex-1 min-w-0">
+            <div class="font-semibold text-[#F3F4F6]">${esc(it.name || it.skuId)} ×${it.qty}</div>
+            <div class="text-[11px] text-[#8B949E] mt-0.5">含 ${itemC}g 碳水 · ${itemNa}mg 钠${it.caff > 0 ? ` · ${it.caff * it.qty}mg 咖啡因` : ''}${it.dual ? ' · 1:0.8 双源' : ''}</div>
+          </div>
+          <div class="text-right font-mono text-[10px] text-[#8B949E] shrink-0"><div>累计 ${cCarb}g</div><div>${cNa}mg钠</div></div>
+        </div>`;
+      }).join('');
+    }
+  } else {
   if (pkSub) {
     if (plan.carryExceeded) {
       pkSub.innerHTML = `随车上限 ${plan.carryLimitPerLeg} 壶（需补水 ≥${plan.minRefillStops} 次，共 ${plan.bottlesTotal} 份） <button type="button" id="btn-pk-auto-refill" class="ml-1 px-2 py-0.5 rounded bg-[#007CC3] text-white text-[11px] font-semibold">自动设为 ${plan.minRefillStops} 次补水</button>`;
@@ -1135,8 +1235,6 @@ function renderFuelingTab() {
     `;
   }
 
-  const tlEl = document.getElementById('fuel-timeline-list');
-  const tlBadge = document.getElementById('fuel-timeline-badge');
   if (tlBadge) tlBadge.textContent = `${plan.timeline.length} 个节点 · 含水壶总累计`;
   if (tlEl) {
     tlEl.innerHTML = plan.timeline.map(it => {
@@ -1156,6 +1254,7 @@ function renderFuelingTab() {
         ${!it.isPre ? `<div class="text-right font-mono text-[10px] text-[#8B949E] shrink-0"><div>累计 ${it.cumCarb}g</div><div>${it.cumSodium}mg钠</div></div>` : ''}
       </div>`;
     }).join('');
+  }
   }
 
   const recEl = document.getElementById('fuel-recovery-card');
@@ -1341,17 +1440,27 @@ function bindFuelingEvents() {
     });
   }
 
-  // P1-D: Deterministic Undo for AI Fueling Plan
+  // P1-D / v0.1.9.8 NU-B: Deterministic Undo & Switch-back for AI Fueling Plan
+  const revertToLocalMatrix = (msg = '已切回本地确定性补给矩阵') => {
+    STATE.activeAiFuelingPlan = null;
+    if (_prevFuelingConfig) {
+      STATE.fuelingConfig = mergeFuelingConfig(_prevFuelingConfig);
+      _prevFuelingConfig = null;
+    }
+    saveState();
+    renderFuelingTab();
+    toast(msg, 'info');
+  };
   const btnFuelUndo = document.getElementById('btn-fuel-ai-undo');
   if (btnFuelUndo) {
     btnFuelUndo.addEventListener('click', () => {
-      if (!_prevFuelingConfig) return;
-      STATE.fuelingConfig = mergeFuelingConfig(_prevFuelingConfig);
-      _prevFuelingConfig = null;
-      saveState();
-      renderFuelingTab();
-      toast('已撤销 AI 补给方案，恢复之前配置', 'info');
+      if (!_prevFuelingConfig && !STATE.activeAiFuelingPlan) return;
+      revertToLocalMatrix('已撤销 AI 补给方案，恢复原始配置');
     });
+  }
+  const btnFuelSwitchBack = document.getElementById('btn-fuel-ai-switch-back');
+  if (btnFuelSwitchBack) {
+    btnFuelSwitchBack.addEventListener('click', () => revertToLocalMatrix('已切回本地矩阵方案'));
   }
 
   // v0.1.9.6 / v0.1.9.7: Simple AI One-Click Fueling Planner with Deterministic Validation
@@ -1441,18 +1550,37 @@ function bindFuelingEvents() {
             if (applyBtn) {
               applyBtn.addEventListener('click', () => {
                 if (!_lastValidAiProposal || !_lastValidAiProposal.summary) return;
-                _prevFuelingConfig = JSON.parse(JSON.stringify(mergeFuelingConfig(STATE.fuelingConfig)));
-                for (const it of _lastValidAiProposal.summary.items) {
-                  const s = it.sku;
-                  if (s.category === 'gel') STATE.fuelingConfig.gelMain = { ...STATE.fuelingConfig.gelMain, carb: s.carb, sodium: s.sodium, dual: !!s.dual };
-                  else if (s.category === 'caff_gel') STATE.fuelingConfig.gelCaff = { ...STATE.fuelingConfig.gelCaff, enabled: true, carb: s.carb, sodium: s.sodium, caff: s.caff, dual: !!s.dual };
-                  else if (s.category === 'drink') STATE.fuelingConfig.drink = { ...STATE.fuelingConfig.drink, carb: s.carb, sodium: s.sodium, dual: !!s.dual };
-                  else if (s.category === 'salt') STATE.fuelingConfig.saltCap = { ...STATE.fuelingConfig.saltCap, enabled: true, sodium: Math.max(50, s.sodium || 250) };
-                  else if (s.category === 'solid') STATE.fuelingConfig.solid = { ...STATE.fuelingConfig.solid, enabled: true, carb: s.carb, sodium: s.sodium };
+                if (!_prevFuelingConfig) {
+                  _prevFuelingConfig = JSON.parse(JSON.stringify(mergeFuelingConfig(STATE.fuelingConfig)));
                 }
+                const smApply = _lastValidAiProposal.summary;
+                STATE.activeAiFuelingPlan = {
+                  items: smApply.items.map(it => ({
+                    skuId: it.skuId,
+                    name: it.sku.name,
+                    category: it.sku.category,
+                    carb: +it.sku.carb || 0,
+                    sodium: +it.sku.sodium || 0,
+                    caff: +it.sku.caff || 0,
+                    dual: !!it.sku.dual,
+                    qty: it.qty,
+                    slotMin: it.slotMin
+                  })),
+                  note: parsed && parsed.note ? String(parsed.note).slice(0, 200) : '',
+                  appliedAt: new Date().toISOString(),
+                  summary: {
+                    totalCarbG: smApply.totalCarbG,
+                    carbPerHr: smApply.carbPerHr,
+                    dualRatio: smApply.dualRatio,
+                    carbCapPerHr: smApply.carbCapPerHr,
+                    totalSodiumMg: smApply.totalSodiumMg,
+                    sodiumPerHr: smApply.sodiumPerHr,
+                    totalCaffMg: smApply.totalCaffMg
+                  }
+                };
                 saveState();
                 renderFuelingTab();
-                toast('已应用校验通过的 AI 补给方案（可点击「撤销应用」恢复）', 'ok');
+                toast('已应用 AI 定制补给方案（清单与时间轴已切换，可随时切回本地矩阵）', 'ok');
               });
             }
           }

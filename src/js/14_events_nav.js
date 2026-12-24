@@ -41,6 +41,7 @@ document.querySelectorAll('#body-flag-group button[data-bflag]').forEach(btn => 
           {
             label: '我已恢复，解除红灯',
             cls: 'px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white',
+            keepOpen: true,
             onClick: () => {
               clearInjuryRedFlags(today);
               if (code === 'doms' || code === 'neck_up') {
@@ -55,6 +56,8 @@ document.querySelectorAll('#body-flag-group button[data-bflag]').forEach(btn => 
                   daysOff: getDefaultReturnDaysOff(STATE.injuryLog, today),
                   site: clr.site || 'knee_ant'
                 });
+              } else {
+                closeModal();
               }
             }
           }

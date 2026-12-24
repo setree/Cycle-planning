@@ -643,6 +643,15 @@ function renderMetabolicLab(allowChart = false) {
     phenotype: dSimState.phenotype
   });
   setTxt('dur-exo-carb-val', `${dSimState.exoCarbPerHr} g/h`);
+  const durDualHintEl = document.getElementById('dur-dual-ratio-hint');
+  if (durDualHintEl) {
+    const hasSyncRatio = dSimState.exoDualRatio !== null && dSimState.exoDualRatio !== undefined && Number.isFinite(Number(dSimState.exoDualRatio));
+    const effRatio = hasSyncRatio ? Math.max(0, Math.min(1, Number(dSimState.exoDualRatio))) : (dSimState.exoDualSource ? 1 : 0);
+    const effCap = effRatio > 0 ? Math.min(90, Math.round(60 + 30 * effRatio)) : 60;
+    durDualHintEl.textContent = hasSyncRatio
+      ? `已同步补给双源占比 ${Math.round(effRatio * 100)}% → 有效吸收上限 ${effCap} g/h`
+      : (dSimState.exoDualSource ? '双源模式 (100%) → 有效吸收上限 90 g/h' : '单源模式 → 有效吸收上限 60 g/h');
+  }
   setTxt('dur-power-pct-val', `${dSimState.powerPct}% FTP`);
   setTxt('dur-power-watts-sub', `约 ${durRes.targetWatts} W · 肌 ${durRes.muscleInitG}g / 肝 ${durRes.liverInitG}g`);
 
@@ -651,8 +660,11 @@ function renderMetabolicLab(allowChart = false) {
   const winTxt = (durRes.bonkMinLow == null && durRes.bonkMinHigh == null)
     ? '>360m'
     : `${fmtBonk(durRes.bonkMinLow)}–${fmtBonk(durRes.bonkMinHigh)}`;
+  const hasLockedStage = Array.isArray(durRes.timeline) && durRes.timeline.some(pt => pt.phase === 'locked');
   setTxt('dur-kpi-window', winTxt);
-  setTxt('dur-kpi-mid', `目标强度参考值 · 中性估算 ${fmtBonk(durRes.bonkMinMid)}（受限阶段详见下方提示）`);
+  setTxt('dur-kpi-mid', hasLockedStage
+    ? `含受限/锁定阶段 · 中性估算 ${fmtBonk(durRes.bonkMinMid)}（详见下方曲线与提示）`
+    : `目标强度参考值 · 中性估算 ${fmtBonk(durRes.bonkMinMid)}`);
   setTxt('dur-kpi-limiter', durRes.limiter);
   const gainTxt = (durRes.bonkMinMid == null && durRes.noCarbBonkMid != null)
     ? `>+${360 - durRes.noCarbBonkMid} min`

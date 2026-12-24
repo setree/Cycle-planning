@@ -261,6 +261,7 @@ async function pushEventsToIntervals(daysToPush, deleteFromDate = null) {
       continue;
     }
     if (d.redFlagSkipped) { skippedContract.push(`${d.date.slice(5)}(身体红旗休整)`); continue; }
+    if (d._returnRampPending || d._returnRampHold) { skippedContract.push(`${d.date.slice(5)}(${d._returnRampHold ? '返训暂缓' : '返训待解锁'})`); continue; }
     if (!d.workoutId || d.skipped) continue;
     if (completedDates.has(d.date)) { skippedContract.push(`${d.date.slice(5)}(已完成)`); continue; }
     if (occupiedDates.has(d.date)) { skippedContract.push(`${d.date.slice(5)}(已有手动安排)`); continue; }
@@ -527,7 +528,7 @@ function validateAndNormalizePlanArchive(raw) {
       if (typeof d.workoutId !== 'string' || !hasOwnKey(CATALOG_BY_ID, d.workoutId)) return null;
       workoutId = d.workoutId;
     }
-    const mod = (d.mod && typeof d.mod === 'object' && !Array.isArray(d.mod)) ? { ...d.mod } : {};
+    const mod = typeof sanitizeDayMod === 'function' ? sanitizeDayMod(d.mod) : {};
     const out = {
       date: d.date,
       dayIdx: idx,
@@ -538,11 +539,13 @@ function validateAndNormalizePlanArchive(raw) {
       mod
     };
     if (d.redFlagSkipped) out.redFlagSkipped = true;
-    if (d._returnRamp && typeof d._returnRamp === 'object' && !Array.isArray(d._returnRamp)) {
-      out._returnRamp = { ...d._returnRamp };
+    if (d._returnRamp != null) {
+      const cleanRamp = typeof sanitizeReturnRampMeta === 'function' ? sanitizeReturnRampMeta(d._returnRamp) : null;
+      if (cleanRamp) out._returnRamp = cleanRamp;
     }
     if (d._returnRampPending) out._returnRampPending = true;
     if (d._returnRampHold) out._returnRampHold = true;
+    if (d._returnRampNeedsReeval) out._returnRampNeedsReeval = true;
     return out;
   };
   const normWeeks = [];
@@ -683,12 +686,17 @@ function encodeOfflinePlanToken(arch) {
 
 function decodeOfflinePlanToken(token) {
   const raw = String(token || '').trim();
-  if (!raw.startsWith('CP1:')) return null;
-  const bin = atob(raw.slice(4));
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  const json = new TextDecoder().decode(bytes);
-  const obj = JSON.parse(json);
+  if (!raw.startsWith('CP1:')) throw new Error('离线密钥串格式无效或已损坏');
+  let obj;
+  try {
+    const bin = atob(raw.slice(4));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const json = new TextDecoder().decode(bytes);
+    obj = JSON.parse(json);
+  } catch (_) {
+    throw new Error('离线密钥串格式无效或已损坏');
+  }
   const check = validateAndNormalizePlanArchive(obj);
   return check.ok ? check.archive : null;
 }
@@ -710,18 +718,76 @@ function applyCompactPlanArchive(arch, opts = {}) {
     seed: norm.cfg.seed
   };
   const candPlan = JSON.parse(JSON.stringify(norm.plan));
+  // v0.1.9.8 S2: Preserve protection union (locked weeks & today redFlagSkipped / active RED injury)
+  const todayStr = localDateStr(new Date());
+  const curLockedDates = new Set();
+  const curRedFlagDates = new Set();
+  if (STATE.plan && Array.isArray(STATE.plan.weeks)) {
+    for (const cw of STATE.plan.weeks) {
+      if (cw && cw.locked) {
+        for (const cd of (cw.days || [])) { if (cd && cd.date) curLockedDates.add(cd.date); }
+      }
+      for (const cd of (cw.days || [])) {
+        if (cd && cd.date && cd.redFlagSkipped) curRedFlagDates.add(cd.date);
+      }
+    }
+  }
+  const injNow = typeof evaluateInjuryStatus === 'function' ? evaluateInjuryStatus(STATE.bodyStatus, STATE.injuryLog, todayStr) : { level: 'none' };
+  const preservedProtections = [];
+  for (const wk of candPlan.weeks) {
+    const coversLocked = (wk.days || []).some(d => d && curLockedDates.has(d.date));
+    if (coversLocked && !wk.locked) {
+      wk.locked = true;
+      preservedProtections.push(`W${wk.weekNum} 云端锁定保护`);
+    }
+    for (const d of (wk.days || [])) {
+      if (!d || !d.date) continue;
+      if (d.date === todayStr && (curRedFlagDates.has(d.date) || injNow.level === 'red') && !d.redFlagSkipped) {
+        d.redFlagSkipped = true;
+        d.skipped = true;
+        preservedProtections.push(`今日 (${todayStr.slice(5)}) 红灯休整保护`);
+      }
+    }
+  }
   const audit = (typeof auditPlanInvariants === 'function')
     ? auditPlanInvariants(candPlan, candConfig)
     : null;
+  const auditFailed = !!(audit && audit.passed < audit.total);
+  const allowAuditFail = !!(opts && opts.allowAuditFail === true);
 
   const commit = () => {
-    // Clear stale per-week undo snapshots to prevent cross-plan rollback corruption
-    STATE.undoByWeek = {};
-    STATE.planConfig = candConfig;
-    STATE.plan = candPlan;
-    STATE.activeWeek = 1;
-    saveState();
-    renderAll();
+    if (auditFailed && !allowAuditFail) {
+      if (typeof toast === 'function') toast(`档案导入已拦截：不变量审计未通过（${audit.passed}/${audit.total}）`, 'err');
+      return false;
+    }
+    // Backup previous state for atomic rollback if renderAll() throws
+    const prevUndo = STATE.undoByWeek;
+    const prevCfg = STATE.planConfig;
+    const prevPlan = STATE.plan;
+    const prevActiveWeek = STATE.activeWeek;
+    const prevArchives = Array.isArray(STATE.planArchives) ? [...STATE.planArchives] : STATE.planArchives;
+    try {
+      // Clear stale per-week undo snapshots to prevent cross-plan rollback corruption
+      STATE.undoByWeek = {};
+      STATE.planConfig = candConfig;
+      STATE.plan = candPlan;
+      STATE.activeWeek = 1;
+      if (opts && opts.saveArchiveOnConfirm) {
+        if (!Array.isArray(STATE.planArchives)) STATE.planArchives = [];
+        STATE.planArchives = [norm, ...STATE.planArchives.filter(x => x.key !== norm.key)].slice(0, 12);
+      }
+      renderAll();
+      saveState();
+    } catch (renderErr) {
+      STATE.undoByWeek = prevUndo;
+      STATE.planConfig = prevCfg;
+      STATE.plan = prevPlan;
+      STATE.activeWeek = prevActiveWeek;
+      STATE.planArchives = prevArchives;
+      try { renderAll(); } catch (_) {}
+      if (typeof toast === 'function') toast(`导入失败，已回滚：${renderErr.message || renderErr}`, 'err');
+      return false;
+    }
     if (typeof opts.onConfirmed === 'function') opts.onConfirmed(norm);
     return true;
   };
@@ -731,31 +797,38 @@ function applyCompactPlanArchive(arch, opts = {}) {
   }
 
   const auditLine = audit
-    ? (audit.passed === audit.total
+    ? (!auditFailed
       ? `<div class="text-emerald-300">不变量审计通过：${audit.passed}/${audit.total}</div>`
-      : `<div class="text-amber-300">不变量审计提示：${audit.passed}/${audit.total}（存在 ${audit.total - audit.passed} 项告警，建议载入后检查）</div>`)
+      : `<div class="text-rose-300 font-semibold">不变量审计未通过：${audit.passed}/${audit.total}（存在 ${audit.total - audit.passed} 项违反，已阻止导入替换）</div>`)
+    : '';
+  const protLine = preservedProtections.length
+    ? `<div class="text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded px-2 py-1">已自动保留当前安全保护：${esc([...new Set(preservedProtections)].join('、'))}</div>`
     : '';
   const hasLocks = candPlan.weeks.some(w => w.locked);
   const hasRamp = candPlan.weeks.some(w => (w.days || []).some(d => d._returnRamp || d._returnRampPending || d._returnRampHold));
+  const modalActions = [
+    { label: '取消', cls: 'px-3.5 py-1.5 rounded-lg bg-slate-700 text-xs text-slate-200' }
+  ];
+  if (!auditFailed || allowAuditFail) {
+    modalActions.push({
+      label: '确认导入并替换',
+      cls: 'px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white',
+      onClick: () => {
+        const ok = commit();
+        if (ok && !opts.onConfirmed) toast(`已载入计划档案「${norm.label}」（${norm.key}）`, 'ok');
+      }
+    });
+  }
   openModal(
     '确认导入计划档案',
     `<div class="space-y-2 text-xs text-slate-300 leading-relaxed">
       <div>即将替换当前本地计划为：<strong class="text-white">${esc(norm.label)}</strong>（<span class="font-mono text-sky-300">${esc(norm.key)}</span>）</div>
       <div class="text-[11px] text-slate-400">周期：${esc(candPlan.startDate)} 起 · ${candPlan.weeks.length} 周${hasLocks ? ' · 含云端锁定周' : ''}${hasRamp ? ' · 含返训保护标记' : ''}</div>
       ${auditLine}
+      ${protLine}
       <div class="text-[11px] text-amber-200/90">注意：导入将清空旧计划的周内撤销历史，并保留档案内的锁定与安全标记。</div>
     </div>`,
-    [
-      { label: '取消', cls: 'px-3.5 py-1.5 rounded-lg bg-slate-700 text-xs text-slate-200' },
-      {
-        label: '确认导入并替换',
-        cls: 'px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white',
-        onClick: () => {
-          commit();
-          if (!opts.onConfirmed) toast(`已载入计划档案「${norm.label}」（${norm.key}）`, 'ok');
-        }
-      }
-    ]
+    modalActions
   );
   return true;
 }
@@ -791,10 +864,26 @@ function renderPlanArchiveCard() {
   });
   box.querySelectorAll('[data-arch-del]').forEach(btn => {
     btn.addEventListener('click', () => {
-      STATE.planArchives = (STATE.planArchives || []).filter(x => x.key !== btn.dataset.archDel);
-      saveState();
-      renderPlanArchiveCard();
-      toast('已删除该本地档案', 'ok');
+      const delKey = btn.dataset.archDel;
+      const target = (STATE.planArchives || []).find(x => x.key === delKey);
+      if (!target) return;
+      openModal(
+        '确认删除本地计划档案',
+        `<div class="text-xs text-slate-300 leading-relaxed">确定删除本地档案 <strong class="text-white">${esc(String(target.label || '未命名计划').slice(0, 40))}</strong>（<span class="font-mono text-sky-300">${esc(String(target.key || ''))}</span>）？此操作仅移除本地缓存记录，不会影响云端已同步档案。</div>`,
+        [
+          { label: '取消', cls: 'px-3.5 py-1.5 rounded-lg bg-slate-700 text-xs text-slate-200' },
+          {
+            label: '确认删除',
+            cls: 'px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white',
+            onClick: () => {
+              STATE.planArchives = (STATE.planArchives || []).filter(x => x.key !== delKey);
+              saveState();
+              renderPlanArchiveCard();
+              toast('已删除该本地档案', 'ok');
+            }
+          }
+        ]
+      );
     });
   });
 }
@@ -911,14 +1000,16 @@ function initPlanArchiveEvents() {
         );
         if (!hit || !hit.description) { toast(`云端未找到密钥 ${key} 对应的计划档案`, 'warn'); return; }
         const arch = decodeOfflinePlanToken(String(hit.description).trim());
-        if (!arch) throw new Error('云端档案内容损坏');
-        if (!Array.isArray(STATE.planArchives)) STATE.planArchives = [];
+        if (!arch) throw new Error('离线密钥串格式无效或已损坏');
         arch.cloudSynced = true;
-        STATE.planArchives = [arch, ...STATE.planArchives.filter(x => x.key !== arch.key)].slice(0, 12);
+        // Do NOT write to STATE.planArchives before user confirms import modal
         applyCompactPlanArchive(arch, {
-          onConfirmed: (norm) => toast(`已从 Intervals.icu 云端导入计划「${norm.label}」（${key}）`, 'ok')
+          saveArchiveOnConfirm: true,
+          onConfirmed: (norm) => {
+            renderPlanArchiveCard();
+            toast(`已从 Intervals.icu 云端导入计划「${norm.label}」（${key}）`, 'ok');
+          }
         });
-        renderPlanArchiveCard();
       } catch (err) {
         toast(`云端检索失败：${err.message}`, 'err');
       } finally {

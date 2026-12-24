@@ -3,7 +3,7 @@ const WORKOUT_CATALOG = __CATALOG_JSON__;
 const CATALOG_BY_ID = Object.fromEntries(WORKOUT_CATALOG.map(w => [w.id, w]));
 
 // ==================== 2. PERSISTENT STATE (AUTO-SAVE) ====================
-const APP_VERSION = 'v0.1.9.7';
+const APP_VERSION = 'v0.1.9.8';
 const isRideType = t => /Ride$/i.test(String(t || ''));
 const zoneSec = z => { const v = (typeof z === 'number') ? z : (z && z.secs != null ? z.secs : 0); return (Number.isFinite(Number(v)) && Number(v) > 0) ? Number(v) : 0; };
 const hasOwnKey = (obj, k) => !!(obj && typeof k === 'string' && Object.prototype.hasOwnProperty.call(obj, k));
@@ -17,6 +17,50 @@ function isValidIsoDate(s) {
   if (m < 1 || m > 12 || day < 1 || day > 31) return false;
   const dt = new Date(Date.UTC(y, m - 1, day));
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === day;
+}
+
+const VALID_RAMP_TYPES = new Set(['illness', 'injury']);
+const VALID_RAMP_DAYS_OFF = new Set(['1_3', '4_7', '8_plus']);
+const VALID_RAMP_STATUSES = new Set(['active', 'pending', 'done', 'regressed', 'hold']);
+
+function sanitizeDayMod(mod) {
+  if (!mod || typeof mod !== 'object' || Array.isArray(mod)) return {};
+  const out = {};
+  if (hasOwnKey(mod, 'repDelta') && mod.repDelta !== '' && mod.repDelta != null) {
+    const n = Number(mod.repDelta);
+    if (Number.isFinite(n)) out.repDelta = Math.max(-2, Math.min(2, Math.round(n)));
+  }
+  if (hasOwnKey(mod, 'stretchBand') && mod.stretchBand !== '' && mod.stretchBand != null) {
+    const n = Number(mod.stretchBand);
+    if (Number.isFinite(n)) out.stretchBand = Math.max(1, Math.min(5, Math.round(n)));
+  }
+  if (hasOwnKey(mod, 'z2DeltaMin') && mod.z2DeltaMin !== '' && mod.z2DeltaMin != null) {
+    const n = Number(mod.z2DeltaMin);
+    if (Number.isFinite(n)) out.z2DeltaMin = Math.max(-30, Math.min(60, Math.round(n)));
+  }
+  return out;
+}
+
+function sanitizeReturnRampMeta(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const status = (typeof raw.status === 'string' && VALID_RAMP_STATUSES.has(raw.status)) ? raw.status : null;
+  if (!status) return null;
+  const type = (typeof raw.type === 'string' && VALID_RAMP_TYPES.has(raw.type)) ? raw.type : 'illness';
+  const daysOff = (typeof raw.daysOff === 'string' && VALID_RAMP_DAYS_OFF.has(raw.daysOff)) ? raw.daysOff : '4_7';
+  const site = (typeof raw.site === 'string' && typeof INJURY_SITE_META === 'object' && hasOwnKey(INJURY_SITE_META, raw.site)) ? raw.site : null;
+  const rawStep = Number(raw.step);
+  const stepMin = status === 'hold' ? 0 : 1;
+  const step = Number.isFinite(rawStep) ? Math.max(stepMin, Math.min(6, Math.round(rawStep))) : stepMin;
+  const rawTotal = Number(raw.total);
+  const total = Number.isFinite(rawTotal) ? Math.max(1, Math.min(6, Math.round(rawTotal))) : 1;
+  const out = { type, daysOff, site, step, total, status };
+  if (typeof raw.completedAt === 'string' && isValidIsoDate(raw.completedAt.slice(0, 10))) {
+    out.completedAt = raw.completedAt.slice(0, 10);
+  }
+  if (typeof raw.regressedAt === 'string' && isValidIsoDate(raw.regressedAt.slice(0, 10))) {
+    out.regressedAt = raw.regressedAt.slice(0, 10);
+  }
+  return out;
 }
 const STORAGE_KEY = 'CP_PLANNING_V21_STATE';
 const LEGACY_STORAGE_KEY = 'CAD_PLANNING_V21_STATE';
@@ -191,13 +235,20 @@ function clearInjuryRedFlags(todayStr) {
   let prevCode = (STATE.bodyStatus && STATE.bodyStatus.code) ? STATE.bodyStatus.code : 'ok';
   let prevSite = (STATE.bodyStatus && STATE.bodyStatus.site) ? STATE.bodyStatus.site : null;
   if (Array.isArray(STATE.injuryLog)) {
-    for (const x of STATE.injuryLog) {
-      if (!x || typeof x.date !== 'string') continue;
+    const uncleared = [];
+    STATE.injuryLog.forEach((x, idx) => {
+      if (!x || typeof x.date !== 'string') return;
       const d = x.date.slice(0, 10);
       if (isValidIsoDate(d) && d <= tStr && x.cleared !== true) {
-        if (prevCode === 'ok' || !prevCode) { prevCode = x.code; prevSite = x.site || null; }
-        x.cleared = true;
+        uncleared.push({ entry: x, date: d, idx });
       }
+    });
+    if (uncleared.length) {
+      // Pick chronologically latest uncleared entry (last on same-date tie)
+      const latest = uncleared.slice().sort((a, b) => a.date.localeCompare(b.date) || (a.idx - b.idx)).slice(-1)[0].entry;
+      prevCode = latest.code || prevCode;
+      prevSite = latest.site || null;
+      for (const item of uncleared) item.entry.cleared = true;
     }
   }
   STATE.lastInjuryCleared = { date: tStr, code: prevCode, site: prevSite };
@@ -221,13 +272,19 @@ function getInjuryChronicStatus(injuryLog, site, todayStr) {
   }
   const winStart = todayStr ? addDays(String(todayStr).slice(0, 10), -13) : '';
   const winDaySet = new Set();
+  let hasUnclearedInWin = false;
   for (const x of relevant) {
     const d = String(x.date).slice(0, 10);
-    if ((!winStart || d >= winStart) && (!todayStr || d <= todayStr)) winDaySet.add(d);
+    if ((!winStart || d >= winStart) && (!todayStr || d <= todayStr)) {
+      winDaySet.add(d);
+      if (x.cleared !== true) hasUnclearedInWin = true;
+    }
   }
   const recurrences14d = winDaySet.size;
   const isChronic = consecutiveDays >= 3 || recurrences14d >= 3;
-  return { isChronic, consecutiveDays, recurrences14d };
+  const hasUnclearedConsec = consecutiveDays >= 3 && relevant.some(x => x.cleared !== true && String(x.date).slice(0, 10) >= addDays(String(todayStr || '').slice(0, 10), -(consecutiveDays - 1)) && String(x.date).slice(0, 10) <= String(todayStr || '').slice(0, 10));
+  const hasUnclearedChronic = isChronic && (hasUnclearedInWin || hasUnclearedConsec);
+  return { isChronic, consecutiveDays, recurrences14d, hasUnclearedChronic };
 }
 
 function getUnclearedStickyRed(injuryLog, todayStr) {
@@ -268,7 +325,7 @@ function evaluateInjuryStatus(bodyStatus, injuryLog, todayStr) {
     const meta = INJURY_SITE_META[site];
     const chronic = getInjuryChronicStatus(injuryLog, site, todayStr);
     const siteHint = `${meta.label}：诱因——${meta.cause}；禁忌——${meta.avoid}；Fit 排查——${meta.fit}；观察——${meta.watch}；就医指征——${meta.redFlagGuide}。`;
-    if ((vas != null && vas >= 6) || redFlags || chronic.isChronic) {
+    if ((vas != null && vas >= 6) || redFlags || (chronic.isChronic && (chronic.hasUnclearedChronic || vas == null || vas >= 3))) {
       const why = [
         vas != null && vas >= 6 ? `重度疼痛 (VAS ${vas})` : '',
         redFlags ? '伴麻木/放射痛/肿胀/静息痛' : '',
@@ -287,6 +344,14 @@ function evaluateInjuryStatus(bodyStatus, injuryLog, todayStr) {
         restriction: 'rest',
         advice: `存在未清除的历史红灯记录（${stickyRec.date}），当前保持粘性红灯保护。待评估确认恢复后可点击「已评估/恢复确认」。${siteHint}`,
         label: `伤痛红灯持续（待复核 · ${meta.label}）`
+      };
+    }
+    if (chronic.isChronic && !chronic.hasUnclearedChronic && vas != null && vas <= 2 && !redFlags) {
+      return {
+        code, level: 'yellow', site, vas, redFlags, ...chronic, stickyRed: false,
+        restriction: 'no_hi_long',
+        advice: `慢性史监测黄灯（VAS ${vas}）：该部位曾有已清除的慢性劳损记录（14 天 ${chronic.recurrences14d} 次），今日轻度不适已降级为黄灯监测，禁高强/长骑。若痛感升至 ≥3 或出现红旗症状立即停练。${siteHint}`,
+        label: `伤痛监测黄灯（${meta.label} · 既往慢性史）`
       };
     }
     if (vas == null || vas >= 3) {
@@ -557,10 +622,11 @@ function applyReturnRampPlan(preview) {
     d.workoutId = t.newWorkout.id;
     d.role = t.newRole;
     d.mod = {};
-    d.skipped = false;
+    d.skipped = t.step > 1;
     d.redFlagSkipped = false;
     d._returnRampHold = false;
     d._returnRampPending = t.step > 1;
+    delete d._returnRampNeedsReeval;
     d._returnRamp = {
       type: preview.type,
       daysOff: preview.daysOff,
@@ -599,30 +665,60 @@ function applyReturnRampPlan(preview) {
   return count;
 }
 
-function completeReturnRampStep(weekNum, date) {
+function completeReturnRampStep(weekNum, date, opts = {}) {
   if (!STATE.plan || !Array.isArray(STATE.plan.weeks)) return false;
   const wk = STATE.plan.weeks.find(w => w.weekNum === weekNum);
   if (!wk || wk.locked) return false;
   const d = (wk.days || []).find(x => x.date === date);
-  if (!d || !d._returnRamp || d._returnRamp.step < 1) return false;
+  if (!d || !d._returnRamp || d._returnRamp.step < 1 || d._returnRamp.status !== 'active') return false;
   pushUndoSnapshot(wk);
   const curStep = d._returnRamp.step;
-  d._returnRamp = { ...d._returnRamp, status: 'done' };
+  const todayStr = localDateStr(new Date());
+  d._returnRamp = { ...d._returnRamp, status: 'done', completedAt: todayStr };
   d._returnRampPending = false;
+  delete d._returnRampNeedsReeval;
   let unlockedNext = false;
   for (const w of STATE.plan.weeks) {
     for (const nd of (w.days || [])) {
       if (nd._returnRamp && nd._returnRamp.step === curStep + 1 && nd._returnRamp.status === 'pending') {
         nd._returnRamp = { ...nd._returnRamp, status: 'active' };
         nd._returnRampPending = false;
+        nd.skipped = false;
+        delete nd._returnRampNeedsReeval;
         unlockedNext = true;
         break;
       }
     }
     if (unlockedNext) break;
   }
-  saveState();
-  renderAll();
+  // Check if all ramp steps across the plan are now done; if so, auto-release all hold days
+  const allSteps = [];
+  for (const w of STATE.plan.weeks) {
+    for (const nd of (w.days || [])) {
+      if (nd._returnRamp && nd._returnRamp.step >= 1) allSteps.push(nd);
+    }
+  }
+  if (allSteps.length > 0 && allSteps.every(nd => nd._returnRamp.status === 'done')) {
+    const releasedWks = new Set();
+    for (const w of STATE.plan.weeks) {
+      if (w.locked) continue;
+      for (const hd of (w.days || [])) {
+        if (hd._returnRampHold || (hd._returnRamp && hd._returnRamp.status === 'hold')) {
+          if (w.weekNum !== wk.weekNum && !releasedWks.has(w.weekNum)) {
+            pushUndoSnapshot(w);
+            releasedWks.add(w.weekNum);
+          }
+          hd.skipped = false;
+          delete hd._returnRampHold;
+          if (hd._returnRamp && hd._returnRamp.status === 'hold') delete hd._returnRamp;
+        }
+      }
+    }
+  }
+  if (!opts || opts.silent !== true) {
+    saveState();
+    renderAll();
+  }
   return true;
 }
 
@@ -631,11 +727,21 @@ function regressReturnRampStep(weekNum, date) {
   const wk = STATE.plan.weeks.find(w => w.weekNum === weekNum);
   if (!wk || wk.locked) return false;
   const d = (wk.days || []).find(x => x.date === date);
-  if (!d || !d._returnRamp || d._returnRamp.step < 1) return false;
+  if (!d || !d._returnRamp || d._returnRamp.step < 1 || d._returnRamp.status !== 'active') return false;
   pushUndoSnapshot(wk);
-  d._returnRamp = { ...d._returnRamp, status: 'regressed' };
+  const todayStr = localDateStr(new Date());
+  d._returnRamp = { ...d._returnRamp, status: 'regressed', regressedAt: todayStr };
   d._returnRampPending = false;
   d.skipped = true;
+  // Flag all remaining pending steps as requiring re-evaluation (no dead-end pending state)
+  for (const w of STATE.plan.weeks) {
+    for (const nd of (w.days || [])) {
+      if (nd._returnRamp && nd._returnRamp.status === 'pending') {
+        nd._returnRampNeedsReeval = true;
+        nd.skipped = true;
+      }
+    }
+  }
   saveState();
   renderAll();
   return true;

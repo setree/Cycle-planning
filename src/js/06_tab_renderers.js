@@ -429,12 +429,19 @@ function renderWorkoutsTab() {
     }
     const diffTags = [];
     if (orig) {
+      const safeMod = (m) => ({
+        repDelta: Number.isFinite(Number(m?.repDelta)) ? Math.max(-2, Math.min(2, Math.round(Number(m.repDelta)))) : 0,
+        stretchBand: Number.isFinite(Number(m?.stretchBand)) ? Math.max(1, Math.min(5, Math.round(Number(m.stretchBand)))) : 5,
+        z2DeltaMin: Number.isFinite(Number(m?.z2DeltaMin)) ? Math.max(-30, Math.min(60, Math.round(Number(m.z2DeltaMin)))) : 0
+      });
+      const curS = safeMod(d.mod);
+      const origS = safeMod(orig.mod);
       if (d.skipped !== orig.skipped) diffTags.push(d.skipped ? '已跳过' : '已恢复');
       else if (d.workoutId !== orig.workoutId) diffTags.push(d.workoutId ? '已换/顺延' : '改为休息');
       else {
-        if ((d.mod.repDelta || 0) !== (orig.mod?.repDelta || 0)) diffTags.push(`组数${d.mod.repDelta > 0 ? '+' : ''}${d.mod.repDelta}`);
-        if ((d.mod.stretchBand || 5) !== (orig.mod?.stretchBand || 5)) diffTags.push(`Band ${d.mod.stretchBand}`);
-        if ((d.mod.z2DeltaMin || 0) !== (orig.mod?.z2DeltaMin || 0)) diffTags.push(`Z2 ${d.mod.z2DeltaMin > 0 ? '+' : ''}${d.mod.z2DeltaMin}m`);
+        if (curS.repDelta !== origS.repDelta) diffTags.push(`组数${curS.repDelta > 0 ? '+' : ''}${curS.repDelta}`);
+        if (curS.stretchBand !== origS.stretchBand) diffTags.push(`Band ${curS.stretchBand}`);
+        if (curS.z2DeltaMin !== origS.z2DeltaMin) diffTags.push(`Z2 ${curS.z2DeltaMin > 0 ? '+' : ''}${curS.z2DeltaMin}m`);
       }
     }
     const isMod = diffTags.length > 0;
@@ -459,7 +466,7 @@ function renderWorkoutsTab() {
           <span class="font-bold text-slate-200">${DAY_NAMES[idx]}</span>
           <span class="font-mono text-[11px] text-slate-400">${esc(String(d.date || '').slice(5))}</span>
         </div>
-        ${(isMod || rampBadge) ? `<div class="mt-1 flex flex-wrap gap-1">${isMod ? `<span class="inline-block text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">${diffTags.join(' · ')}</span>` : ''}${rampBadge}</div>` : ''}
+        ${(isMod || rampBadge) ? `<div class="mt-1 flex flex-wrap gap-1">${isMod ? `<span class="inline-block text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">${esc(diffTags.join(' · '))}</span>` : ''}${rampBadge}</div>` : ''}
         <div class="text-xs font-semibold mt-1.5 line-clamp-2 ${w && !d.skipped ? 'text-white' : 'text-slate-500'}">
           ${d.past ? (hasDoneRide ? (w ? `${esc(w.n)} · 已完成` : '已完成骑行') : '已过去（建表前）') : (d.skipped ? (d._returnRampHold ? '返训暂缓（REST）' : '已跳过（漏练不补）') : (w ? esc(w.n) : '完全休息日'))}
         </div>
@@ -888,7 +895,7 @@ function renderPlannerTab() {
           ${rampRowBadge}
           ${isMod ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono">${origM.tss}→${curM.tss} TSS</span>` : ''}
         </div>
-        ${w && !d.skipped ? `<div class="text-[11px] text-slate-400 font-mono mt-0.5">${curM.durationMin}m · 恢复 Band ${d.mod.stretchBand||5} · 组数 ${d.mod.repDelta||0} · 尾段Z2 ${d.mod.z2DeltaMin||0}m</div>` : ''}
+        ${w && !d.skipped ? `<div class="text-[11px] text-slate-400 font-mono mt-0.5">${curM.durationMin}m · 恢复 Band ${esc(String(Number.isFinite(Number(d.mod?.stretchBand)) ? Math.max(1, Math.min(5, Math.round(Number(d.mod.stretchBand)))) : 5))} · 组数 ${esc(String(Number.isFinite(Number(d.mod?.repDelta)) ? Math.max(-2, Math.min(2, Math.round(Number(d.mod.repDelta)))) : 0))} · 尾段Z2 ${esc(String(Number.isFinite(Number(d.mod?.z2DeltaMin)) ? Math.max(-30, Math.min(60, Math.round(Number(d.mod.z2DeltaMin)))) : 0))}m</div>` : ''}
       </div>
       <div class="flex flex-wrap gap-1.5">
         ${d._returnRamp && d._returnRamp.step >= 1 && d._returnRamp.status === 'active' ? `<button data-act="ret-pass" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-emerald-600/80 hover:bg-emerald-500 text-[11px] text-white font-semibold${disCls}">完成本步</button><button data-act="ret-regress" data-idx="${idx}"${disAttr} class="px-2 py-1 rounded bg-rose-700/80 hover:bg-rose-600 text-[11px] text-white${disCls}">加重回退</button>` : ''}
@@ -922,6 +929,36 @@ function renderPlannerTab() {
       const isRampDay = !!(d._returnRamp || d._returnRampPending || d._returnRampHold);
       if (isRampDay && (act === 'z2+10' || act === 'rep+1' || act === 'shift')) {
         toast('返训过渡期禁止加量、加组或顺延', 'warn'); return;
+      }
+      if (isRampDay && (act === 'reset-day' || act === 'skip')) {
+        const isReset = act === 'reset-day';
+        openModal(
+          isReset ? '解除返训保护并复位' : '解除返训保护并切换跳过状态',
+          `<div class="text-xs text-slate-300 leading-relaxed">当日（<strong class="text-white">${esc(d.date)}</strong>）处于<strong class="text-amber-300">伤后/病后返训保护</strong>中。${isReset ? '复位为初始课表将移除返训阶梯/暂缓保护标记，可能恢复高强或长骑课表。' : '手动切换跳过/恢复将移除该日的返训锁定标记。'}确认继续吗？</div>`,
+          [
+            { label: '保持返训保护', cls: 'px-3.5 py-1.5 rounded-lg bg-slate-700 text-xs text-slate-200' },
+            {
+              label: isReset ? '确认复位并解除保护' : '确认切换并解除保护',
+              cls: 'px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white',
+              onClick: () => {
+                pushUndoSnapshot(wk);
+                if (isReset && wk.originalDays && wk.originalDays[idx]) {
+                  wk.days[idx] = JSON.parse(JSON.stringify(wk.originalDays[idx]));
+                  toast(`已复位 ${DAY_NAMES[idx]} 初始课表并解除返训保护`, 'warn');
+                } else {
+                  d.skipped = !d.skipped;
+                  delete d._returnRamp;
+                  delete d._returnRampPending;
+                  delete d._returnRampHold;
+                  delete d._returnRampNeedsReeval;
+                  toast(d.skipped ? '已标记跳过并解除返训保护' : '已恢复该日课表并解除返训保护', 'warn');
+                }
+                saveState(); renderAll();
+              }
+            }
+          ]
+        );
+        return;
       }
       if (act === 'shift' && wk.days[idx + 1].role === 'LONG' && wk.days[idx + 1].workoutId) {
         toast('警告：顺延将与次日长距离冲突，已拦截！请手动换课或跳过。', 'warn'); return;
