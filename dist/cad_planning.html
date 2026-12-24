@@ -6569,8 +6569,8 @@ function buildPlanProposals() {
         if (hasEditable) {
           proposals.push({
             id: pid, kind: 'injury_return_ramp', weekNum: curWk ? curWk.weekNum : null,
-            title: '伤病/病休后渐进返训建议（3 次骑行过渡）',
-            desc: `你在 ${STATE.lastInjuryCleared.date} 解除了红灯保护。建议将接下来 3 堂未锁定的骑行课调整为：Z1 唤醒 (≤45m) → 轻松 Z2 (≤60m) → 常规 Z2 (≤75m)，期间不安排高强间歇。`
+            title: '伤病/病休后渐进返训建议（按分型与停练天数）',
+            desc: `你在 ${STATE.lastInjuryCleared.date} 解除了红灯保护。点击「采纳调整」打开恢复阶梯预览（按病后/伤后与停练天数自动匹配低强度过渡课表，并附部位禁忌与 24h 通行标准）。`
           });
         }
       }
@@ -9568,7 +9568,7 @@ function initPlanArchiveEvents() {
   if (btnCloud) {
     btnCloud.addEventListener('click', async () => {
       if (!STATE.plan || !Array.isArray(STATE.plan.weeks)) { toast('请先生成训练计划后再建档', 'warn'); return; }
-      const id = STATE.settings.athleteId, apiKey = STATE.settings.apiKey;
+      const id = (STATE.settings.icuId || '').trim(), apiKey = (STATE.settings.icuKey || '').trim();
       if (!id || !apiKey) { toast('请先在「系统设置」配置 Intervals.icu 凭证', 'warn'); return; }
       const label = document.getElementById('arch-label-input')?.value?.trim() || '';
       const arch = buildCompactPlanArchive(label);
@@ -9634,7 +9634,7 @@ function initPlanArchiveEvents() {
         toast(`已从本地档案库导入计划「${localHit.label}」（${key}）`, 'ok');
         return;
       }
-      const id = STATE.settings.athleteId, apiKey = STATE.settings.apiKey;
+      const id = (STATE.settings.icuId || '').trim(), apiKey = (STATE.settings.icuKey || '').trim();
       if (!id || !apiKey) { toast(`本地未找到密钥 ${key}；如需从云端检索，请先配置 Intervals.icu 凭证`, 'warn'); return; }
       btnImp.disabled = true;
       try {
@@ -11346,9 +11346,11 @@ function syncFuelingInputsFromState() {
   const invSum = document.getElementById('fuel-inv-summary');
   if (invSum) {
     const g = cfg.gelMain || {};
-    const d = cfg.drinkMix || {};
+    const d = cfg.drink || {};
+    const gc = cfg.gelCaff || {};
+    const sc = cfg.saltCap || {};
     const s = cfg.solid || {};
-    invSum.textContent = `主力胶 ${g.carb || 0}g/${g.na || 0}mg${g.dual ? '(1:0.8)' : ''} · 冲剂 ${d.carb || 0}g/${d.na || 0}mg${cfg.saltEnabled ? ' · 盐丸开启' : ''}${cfg.solidEnabled ? ` · 固态 ${s.carb || 0}g` : ''}`;
+    invSum.textContent = `主力胶 ${g.carb || 0}g/${g.sodium || 0}mg${g.dual ? '(1:0.8)' : ''}${gc.enabled ? ` · 咖啡因胶 ${gc.carb || 0}g/${gc.caff || 0}mg` : ''} · 冲剂 ${d.carb || 0}g/${d.sodium || 0}mg${sc.enabled ? ' · 盐丸开启' : ''}${s.enabled ? ` · 固态 ${s.carb || 0}g` : ''}`;
   }
   const fuelAiBar = document.getElementById('fuel-ai-bar');
   if (fuelAiBar) fuelAiBar.classList.toggle('hidden', typeof isLlmEnabled !== 'function' || !isLlmEnabled());
@@ -11736,10 +11738,10 @@ function bindFuelingEvents() {
       try {
         const inv = {
           gelMain: cfg.gelMain,
-          gelCaff: cfg.caffGelEnabled ? cfg.gelCaff : null,
-          drinkMix: cfg.drinkMix,
-          salt: cfg.saltEnabled ? cfg.saltCap : null,
-          solid: cfg.solidEnabled ? cfg.solid : null
+          gelCaff: (cfg.gelCaff && cfg.gelCaff.enabled) ? cfg.gelCaff : null,
+          drink: cfg.drink,
+          saltCap: (cfg.saltCap && cfg.saltCap.enabled) ? cfg.saltCap : null,
+          solid: (cfg.solid && cfg.solid.enabled) ? cfg.solid : null
         };
         const prompt = `你是运动营养助理。请根据以下补给计算器参数与用户「我的补给库」已有补给品，用简洁中文一键生成一份可执行补给方案（含：①出发携带清单 ②按时间节点的补给节奏 ③水钠/胃肠舒适提示）。注意：严禁突破双源碳水上限（90g/h，单源60g/h），咖啡因与高强度固态限制以本地矩阵结果为准。\n参数摘要：模式 ${plan.mode}，时长 ${plan.durationMin}m，强度 ${plan.zone}，目标碳水 ${plan.carbPerHr}g/h，饮水 ${plan.fluidPerHr}ml/h，钠 ${plan.sodiumPerHr}mg/h。\n补给库：${JSON.stringify(inv)}`;
         const reply = await callLlmCoach(prompt, { contextPacket: { mode: plan.mode, durationMin: plan.durationMin, zone: plan.zone, carbPerHr: plan.carbPerHr, fluidPerHr: plan.fluidPerHr, sodiumPerHr: plan.sodiumPerHr, inventory: inv } });
@@ -11830,7 +11832,7 @@ if (injSyncCatSel) injSyncCatSel.addEventListener('change', () => { injSyncCatSe
 const btnInjSyncIcu = document.getElementById('btn-injury-sync-icu');
 if (btnInjSyncIcu) {
   btnInjSyncIcu.addEventListener('click', async () => {
-    const id = STATE.settings.athleteId, key = STATE.settings.apiKey;
+    const id = (STATE.settings.icuId || '').trim(), key = (STATE.settings.icuKey || '').trim();
     if (!id || !key) { toast('请先在「系统设置」填入 Intervals.icu Athlete ID 与 API Key', 'warn'); return; }
     const sDate = document.getElementById('inj-sync-start')?.value || '';
     const eDate = document.getElementById('inj-sync-end')?.value || '';

@@ -74,7 +74,7 @@ if (injSyncCatSel) injSyncCatSel.addEventListener('change', () => { injSyncCatSe
 const btnInjSyncIcu = document.getElementById('btn-injury-sync-icu');
 if (btnInjSyncIcu) {
   btnInjSyncIcu.addEventListener('click', async () => {
-    const id = STATE.settings.athleteId, key = STATE.settings.apiKey;
+    const id = (STATE.settings.icuId || '').trim(), key = (STATE.settings.icuKey || '').trim();
     if (!id || !key) { toast('请先在「系统设置」填入 Intervals.icu Athlete ID 与 API Key', 'warn'); return; }
     const sDate = document.getElementById('inj-sync-start')?.value || '';
     const eDate = document.getElementById('inj-sync-end')?.value || '';

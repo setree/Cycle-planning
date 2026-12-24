@@ -670,7 +670,7 @@ function initPlanArchiveEvents() {
   if (btnCloud) {
     btnCloud.addEventListener('click', async () => {
       if (!STATE.plan || !Array.isArray(STATE.plan.weeks)) { toast('请先生成训练计划后再建档', 'warn'); return; }
-      const id = STATE.settings.athleteId, apiKey = STATE.settings.apiKey;
+      const id = (STATE.settings.icuId || '').trim(), apiKey = (STATE.settings.icuKey || '').trim();
       if (!id || !apiKey) { toast('请先在「系统设置」配置 Intervals.icu 凭证', 'warn'); return; }
       const label = document.getElementById('arch-label-input')?.value?.trim() || '';
       const arch = buildCompactPlanArchive(label);
@@ -736,7 +736,7 @@ function initPlanArchiveEvents() {
         toast(`已从本地档案库导入计划「${localHit.label}」（${key}）`, 'ok');
         return;
       }
-      const id = STATE.settings.athleteId, apiKey = STATE.settings.apiKey;
+      const id = (STATE.settings.icuId || '').trim(), apiKey = (STATE.settings.icuKey || '').trim();
       if (!id || !apiKey) { toast(`本地未找到密钥 ${key}；如需从云端检索，请先配置 Intervals.icu 凭证`, 'warn'); return; }
       btnImp.disabled = true;
       try {

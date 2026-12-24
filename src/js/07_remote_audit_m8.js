@@ -743,8 +743,8 @@ function buildPlanProposals() {
         if (hasEditable) {
           proposals.push({
             id: pid, kind: 'injury_return_ramp', weekNum: curWk ? curWk.weekNum : null,
-            title: '伤病/病休后渐进返训建议（3 次骑行过渡）',
-            desc: `你在 ${STATE.lastInjuryCleared.date} 解除了红灯保护。建议将接下来 3 堂未锁定的骑行课调整为：Z1 唤醒 (≤45m) → 轻松 Z2 (≤60m) → 常规 Z2 (≤75m)，期间不安排高强间歇。`
+            title: '伤病/病休后渐进返训建议（按分型与停练天数）',
+            desc: `你在 ${STATE.lastInjuryCleared.date} 解除了红灯保护。点击「采纳调整」打开恢复阶梯预览（按病后/伤后与停练天数自动匹配低强度过渡课表，并附部位禁忌与 24h 通行标准）。`
           });
         }
       }

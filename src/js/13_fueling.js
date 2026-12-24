@@ -699,9 +699,11 @@ function syncFuelingInputsFromState() {
   const invSum = document.getElementById('fuel-inv-summary');
   if (invSum) {
     const g = cfg.gelMain || {};
-    const d = cfg.drinkMix || {};
+    const d = cfg.drink || {};
+    const gc = cfg.gelCaff || {};
+    const sc = cfg.saltCap || {};
     const s = cfg.solid || {};
-    invSum.textContent = `主力胶 ${g.carb || 0}g/${g.na || 0}mg${g.dual ? '(1:0.8)' : ''} · 冲剂 ${d.carb || 0}g/${d.na || 0}mg${cfg.saltEnabled ? ' · 盐丸开启' : ''}${cfg.solidEnabled ? ` · 固态 ${s.carb || 0}g` : ''}`;
+    invSum.textContent = `主力胶 ${g.carb || 0}g/${g.sodium || 0}mg${g.dual ? '(1:0.8)' : ''}${gc.enabled ? ` · 咖啡因胶 ${gc.carb || 0}g/${gc.caff || 0}mg` : ''} · 冲剂 ${d.carb || 0}g/${d.sodium || 0}mg${sc.enabled ? ' · 盐丸开启' : ''}${s.enabled ? ` · 固态 ${s.carb || 0}g` : ''}`;
   }
   const fuelAiBar = document.getElementById('fuel-ai-bar');
   if (fuelAiBar) fuelAiBar.classList.toggle('hidden', typeof isLlmEnabled !== 'function' || !isLlmEnabled());
@@ -1089,10 +1091,10 @@ function bindFuelingEvents() {
       try {
         const inv = {
           gelMain: cfg.gelMain,
-          gelCaff: cfg.caffGelEnabled ? cfg.gelCaff : null,
-          drinkMix: cfg.drinkMix,
-          salt: cfg.saltEnabled ? cfg.saltCap : null,
-          solid: cfg.solidEnabled ? cfg.solid : null
+          gelCaff: (cfg.gelCaff && cfg.gelCaff.enabled) ? cfg.gelCaff : null,
+          drink: cfg.drink,
+          saltCap: (cfg.saltCap && cfg.saltCap.enabled) ? cfg.saltCap : null,
+          solid: (cfg.solid && cfg.solid.enabled) ? cfg.solid : null
         };
         const prompt = `你是运动营养助理。请根据以下补给计算器参数与用户「我的补给库」已有补给品，用简洁中文一键生成一份可执行补给方案（含：①出发携带清单 ②按时间节点的补给节奏 ③水钠/胃肠舒适提示）。注意：严禁突破双源碳水上限（90g/h，单源60g/h），咖啡因与高强度固态限制以本地矩阵结果为准。\n参数摘要：模式 ${plan.mode}，时长 ${plan.durationMin}m，强度 ${plan.zone}，目标碳水 ${plan.carbPerHr}g/h，饮水 ${plan.fluidPerHr}ml/h，钠 ${plan.sodiumPerHr}mg/h。\n补给库：${JSON.stringify(inv)}`;
         const reply = await callLlmCoach(prompt, { contextPacket: { mode: plan.mode, durationMin: plan.durationMin, zone: plan.zone, carbPerHr: plan.carbPerHr, fluidPerHr: plan.fluidPerHr, sodiumPerHr: plan.sodiumPerHr, inventory: inv } });
